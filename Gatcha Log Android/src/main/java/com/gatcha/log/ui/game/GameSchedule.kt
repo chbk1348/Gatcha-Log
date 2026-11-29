@@ -73,6 +73,10 @@ import com.gatcha.log.data.LineupItem
 import com.gatcha.log.data.REWARD_COLLAPSED_COUNT
 import com.gatcha.log.data.pickupLineup
 import com.gatcha.log.ui.components.GldsButton
+import com.gatcha.log.ui.components.GlgDropdownItem
+import com.gatcha.log.ui.components.GlgDropdownMark
+import com.gatcha.log.ui.components.GlgDropdownMenu
+import com.gatcha.log.ui.components.GlgHeaderDropdownPill
 import com.gatcha.log.ui.components.GldsSize
 import com.gatcha.log.ui.components.GldsVariant
 import com.gatcha.log.data.ScheduleLogic
@@ -329,15 +333,25 @@ fun GameScheduleFullPage(
     // 관리의 기준인데 `startMillis` 를 쓰지 않았다.
     // 이제 시작·마감을 한 축에 얹고 **주 단위**로 끊는다 — 가챠 운영이 주간 리셋·주 단위
     // 이벤트로 돌아가서 "이번 주에 뭘 해야 하나"가 실제 질문이다.
-    val entries = remember(banners, events, challenges) {
+    // 게임 드롭다운 — 화면 안에서만 기억한다(탭 전환 · 회전 · 새로고침엔 유지, 페이지를 나가면 「전체」). iOS `@State game`.
+    var game by rememberSaveable { mutableStateOf("all") }
+    val games = remember(banners, events, challenges, game) {
+        ScheduleLogic.scheduleGames(banners, events, challenges, game)
+    }
+    // 요약 · 주간 보드 · 콜라보가 같은 거른 원천을 쓴다.
+    val src = remember(banners, events, challenges, game) {
+        ScheduleLogic.sourcesFor(banners, events, challenges, game)
+    }
+    val entries = remember(src) {
         (
-            ScheduleLogic.buildSchedule(banners, events, challenges) +
-                buildStartEntries(banners)
+            ScheduleLogic.buildSchedule(src.banners, src.events, src.challenges) +
+                buildStartEntries(src.banners)
             ).sortedBy { it.target }
     }
     val weeks = remember(entries) { buildWeeks(entries) }
-    val undated = remember(banners) { ScheduleLogic.undatedPickups(banners) }
-    val summary = remember(banners, entries) { ScheduleLogic.summarize(banners, entries) }
+    val undated = remember(src) { ScheduleLogic.undatedPickups(src.banners) }
+    val summary = remember(src, entries) { ScheduleLogic.summarize(src.banners, entries) }
+    val selectedEmpty = ScheduleLogic.isSelectedEmpty(game, weeks, undated)
     // 남은 시간 갱신 기준 — 24시간 안쪽 일정이 있을 때만 초 단위.
     val now = rememberScheduleNow(entries.map { it.target })
 
@@ -406,7 +420,8 @@ fun GameScheduleFullPage(
                     // 오프라인 행사는 **콜라보보다도 위**다. 주간 표는 게임 안에서 벌어지는
                     // 일만 다루는데, 이건 날짜를 비워 두고 움직여야 하는 유일한 일정이다
                     // (게다가 나흘 하고 끝난다). 개막 D-60 안쪽에만 끼어들고 그 밖엔 사라진다.
-                    hoyoland?.let { h ->
+                    // 호요랜드는 특정 게임 일정이 아니라 「전체」에서만.
+                    if (game == "all") hoyoland?.let { h ->
                         item(key = "hoyoland") {
                             // 첫 섹션(배너 · 요약)의 일부 — 개막 D-60 밖이면 빠지므로 따로 섹션을 세우지 않는다(10/1).
                             // 카드 없이 한 줄 + 아래 헤어라인(10/6) — 줄이 아래 14 를 갖고, 헤어라인 뒤 16 은 예전 카드 아래 간격.
@@ -439,7 +454,10 @@ fun GameScheduleFullPage(
                         }
                         if (weeks.isNotEmpty()) GiBand()
                     }
-                    weeks.forEachIndexed { i, w ->
+                    // 고른 게임 일정이 새로고침 뒤 0건 — 빈 주 넷을 늘어놓지 않고 한 줄로 알린다. 선택은 그대로 둔다.
+                    if (selectedEmpty) item(key = "empty") {
+                        ScheduleGameEmpty(GameData.games.firstOrNull { it.key == game }?.shortName ?: game) { game = "all" }
+                    } else weeks.forEachIndexed { i, w ->
                         val key = "week-$i"
                         // key 는 **전부** 준다 — 일부만 주면 재구성 때 아이템 매칭이 어긋난다.
                         stickyHeader(key = key) { WeekHeaderCard(w, pinned = pinnedKey == key) }
@@ -452,7 +470,53 @@ fun GameScheduleFullPage(
                 }
             }
         }
-        GlgDetailHeaderOverlay("게임 일정", onBack, scrolled)
+        GlgDetailHeaderOverlay("게임 일정", onBack, scrolled) {
+            // 주년 탭에선 숨기되 값은 기억한다 — 일정 탭으로 돌아오면 그대로.
+            if (tab == 0) ScheduleGameAction(games, game) { game = it }
+        }
+    }
+}
+
+/**
+ * 일정 탭의 **게임 드롭다운** — 헤더 우측. 공지 페이지 [NewsFilterAction] 과 같은 부품 · 같은 모양.
+ * [games] 가 비면(일정 있는 게임이 둘 미만) 알약을 세우지 않는다. iOS `GameSchedulePage.gameMenu`.
+ */
+@Composable
+private fun ScheduleGameAction(games: List<Game>, game: String, onGame: (String) -> Unit) {
+    if (games.isEmpty()) return
+    val selected = games.firstOrNull { it.key == game }
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        GlgHeaderDropdownPill(
+            label = selected?.shortName ?: "전체",
+            selected = selected != null,
+            color = selected?.color?.toColor() ?: LocalAccent.current,
+        ) { menuOpen = true }
+        GlgDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, alignEnd = true) {
+            GlgDropdownItem(
+                text = "전체", selected = game == "all", mark = GlgDropdownMark.Radio,
+                onClick = { menuOpen = false; onGame("all") },
+            )
+            games.forEach { g ->
+                GlgDropdownItem(
+                    text = g.shortName, selected = game == g.key, mark = GlgDropdownMark.Radio,
+                    onClick = { menuOpen = false; onGame(g.key) },
+                )
+            }
+        }
+    }
+}
+
+/** 고른 게임 일정이 0건일 때 목록 자리 — 안내 한 줄 + 「전체 보기」. iOS `GameSchedulePage.gameEmpty`. */
+@Composable
+private fun ScheduleGameEmpty(name: String, onShowAll: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("진행 중인 $name 일정이 없어요", fontSize = 14.sp, color = TextSecondary, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        GldsButton("전체 보기", onShowAll, variant = GldsVariant.Secondary, size = GldsSize.S)
     }
 }
 

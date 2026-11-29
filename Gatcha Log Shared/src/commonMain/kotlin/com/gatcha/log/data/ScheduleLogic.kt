@@ -80,6 +80,13 @@ data class ScheduleSummary(
     val extras: Int,
 )
 
+/** 일정 원천 3종 묶음 — 게임 드롭다운으로 거른 결과([ScheduleLogic.sourcesFor]). */
+data class ScheduleSources(
+    val banners: List<GachaBanner>,
+    val events: List<GameEvent>,
+    val challenges: List<GameChallenge>,
+)
+
 /** 버전 단위 묶음 — (게임, 버전) 하나당 카드 한 장. */
 data class VersionGroup(
     val game: Game,
@@ -181,6 +188,58 @@ object ScheduleLogic {
     /** 종료 시각이 미공지라 타임라인에 올릴 수 없는 픽업(콜라보 등). 상단 고정 카드용. */
     fun undatedPickups(banners: List<GachaBanner>): List<GachaBanner> =
         banners.filter { it.isEndUnknown }
+
+    // ── 상세 페이지: 게임 드롭다운 ──────────────────────────────────────────
+    // 요약 3칸 · 주간 보드 · 콜라보가 **같은 거른 원천**에서 나오도록 거르기를 여기 한 곳에 둔다.
+
+    /**
+     * 원천 3종을 [gameKey] 게임 것만 남긴다. "all" 이면 그대로.
+     * 이벤트 · 콘텐츠의 게임 키는 [buildSchedule] 과 같은 규칙(모르는 이름은 이름 그대로)으로 잡는다.
+     */
+    fun sourcesFor(
+        banners: List<GachaBanner>,
+        events: List<GameEvent>,
+        challenges: List<GameChallenge>,
+        gameKey: String,
+    ): ScheduleSources {
+        if (gameKey == "all") return ScheduleSources(banners, events, challenges)
+        val name = GameData.games.firstOrNull { it.key == gameKey }?.displayName
+        return ScheduleSources(
+            banners.filter { it.game == name },
+            events.filter { gameKeyOf(it.game) == gameKey },
+            challenges.filter { gameKeyOf(it.game) == gameKey },
+        )
+    }
+
+    private fun gameKeyOf(game: String): String = GameData.byNameOrNull(game)?.key ?: game
+
+    /**
+     * 드롭다운에 올릴 게임 — 일정이 있는 게임만, [GameData.games] 순서. 맨 앞 「전체」는 화면이 붙인다.
+     *
+     * 「일정이 있다」 = 주간 보드 4주([buildWeeks]) 안에 줄이 있거나(시작 줄 포함) 종료 미정 픽업이 있다.
+     * [selected] 게임은 새로고침 뒤 0건이 돼도 남긴다 — 고른 항목이 메뉴에서 사라지면 지금 무엇에 걸려 있는지 못 읽는다.
+     * 일정 있는 게임이 둘 미만이고 「전체」를 보고 있으면 **빈 목록** — 화면은 알약을 숨긴다.
+     */
+    fun scheduleGames(
+        banners: List<GachaBanner>,
+        events: List<GameEvent>,
+        challenges: List<GameChallenge>,
+        selected: String,
+        nowMillis: Long = currentTimeMillis(),
+    ): List<Game> {
+        val entries = buildSchedule(banners, events, challenges) + buildStartEntries(banners, nowMillis)
+        val keys = buildWeeks(entries, nowMillis).flatMap { w -> w.entries.map { it.gameKey } }.toSet() +
+            undatedPickups(banners).mapNotNull { GameData.byNameOrNull(it.game)?.key }
+        if (keys.size < 2 && selected == "all") return emptyList()
+        return GameData.games.filter { it.key in keys || it.key == selected }
+    }
+
+    /**
+     * 고른 게임의 일정이 0건인가 — 그때 화면은 4주 빈 주 대신 안내 한 줄 + 「전체 보기」를 둔다.
+     * 「전체」는 늘 false 다(빈 주를 그대로 보여 준다 — [buildWeeks]).
+     */
+    fun isSelectedEmpty(gameKey: String, weeks: List<ScheduleWeek>, undated: List<GachaBanner>): Boolean =
+        gameKey != "all" && undated.isEmpty() && weeks.all { it.entries.isEmpty() }
 
     /** 상세 페이지 상단 요약 3칸 — 이번 주 마감 / 진행 중 픽업 / 이벤트·콘텐츠. */
     fun summarize(

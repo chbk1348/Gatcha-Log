@@ -613,6 +613,8 @@ struct GameSchedulePage: View {
     @State private var tab = 0
     @State private var sched = SchedulePageData()
     @State private var showHoyoland = false
+    /// 게임 드롭다운 — 화면 안에서만 기억한다(탭 전환 · 새로고침엔 유지, 페이지를 나가면 「전체」). Android `rememberSaveable game`.
+    @State private var game = "all"
     /// 보상 목록을 펼쳐 둔 일정들(열쇠는 게임 · 제목 · 시각 — Android `rememberSaveable(e.gameKey, e.title, e.target)` 과 같다).
     ///
     /// **줄이 아니라 페이지가 든다**(10/13). 줄은 `LazyVStack` 안에 있어 화면 밖으로 나가거나 목록이 다시 짜이면 새로 만들어지는데,
@@ -644,7 +646,8 @@ struct GameSchedulePage: View {
                 // 오프라인 행사는 **콜라보보다도 위**다. 주간 표는 게임 안에서 벌어지는 일만
                 // 다루는데, 이건 날짜를 비워 두고 움직여야 하는 유일한 일정이다(게다가 나흘 하고
                 // 끝난다). 개막 D-60 안쪽에만 끼어들고 그 밖엔 뷰가 스스로 사라진다.
-                HoyolandScheduleBanner(onOpen: { showHoyoland = true })
+                // 호요랜드는 특정 게임 일정이 아니라 「전체」에서만.
+                if game == "all" { HoyolandScheduleBanner(onOpen: { showHoyoland = true }) }
                 // 콜라보는 **맨 위**. 종료 시각이 미공지라 시간 축에 못 올리는데, 맨 아래에 두면
                 // 진행 중인 한정 콜라보를 스크롤 끝까지 내려야 본다 — 놓치면 되돌릴 수 없는
                 // 일정이 가장 늦게 읽혔다.
@@ -661,6 +664,10 @@ struct GameSchedulePage: View {
                 }
                 .padding(.horizontal, 20).padding(.bottom, 20)
                 if !sched.weeks.isEmpty { GiBand() }
+                // 고른 게임 일정이 새로고침 뒤 0건 — 빈 주 넷을 늘어놓지 않고 한 줄로 알린다. 선택은 그대로 둔다.
+                if sched.selectedEmpty {
+                    gameEmpty
+                } else {
                 ForEach(Array(sched.weeks.enumerated()), id: \.offset) { i, w in
                     Section {
                         WeekEntries(week: w, openRewards: $openRewards)
@@ -669,6 +676,7 @@ struct GameSchedulePage: View {
                     } header: {
                         WeekHeader(week: w)
                     }
+                }
                 }
                 }
             }
@@ -682,10 +690,54 @@ struct GameSchedulePage: View {
         .refreshable { await store.refreshGameInfoAndWait() }
         .glgPageTitle("게임 일정")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { gameMenu }
         .navigationDestination(isPresented: $showHoyoland) { HoyolandDetailView(store: store) }
         // 일정 집계는 필터/원본이 바뀔 때만. 예전엔 body 첫 줄에서 5종을 조건 없이 계산해,
         // '주년' 탭을 보고 있어도(그때는 하나도 안 쓰는데) 세그먼트를 누를 때마다 전부 다시 돌았다.
-        .task(id: scheduleKey) { sched = Self.buildSchedule(store: store) }
+        .task(id: scheduleKey) { sched = Self.buildSchedule(store: store, game: game) }
+    }
+
+    /// 일정 탭의 **게임 드롭다운** — 툴바 우측 메뉴. 공지 `filterMenu` 와 같은 모양(Android `ScheduleGameAction`).
+    /// `sched.games` 가 비면(일정 있는 게임이 둘 미만) 세우지 않는다. 주년 탭에선 숨기되 값은 기억한다.
+    @ToolbarContentBuilder
+    private var gameMenu: some ToolbarContent {
+        if tab == 0 && !sched.games.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                let selected = sched.games.first { $0.key == game }
+                Menu {
+                    Picker("게임 선택", selection: $game.animation(.easeInOut(duration: 0.2))) {
+                        Text("전체").tag("all")
+                        ForEach(sched.games, id: \.key) { g in
+                            Text(g.shortName).tag(g.key)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        if let selected {
+                            Circle().fill(Color(argb64: selected.color)).frame(width: 8, height: 8)
+                        }
+                        Text(selected?.shortName ?? "전체")
+                            .font(.pretendard(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(selected != nil ? GLGColor.textPrimary : GLGColor.textSecondary)
+                }
+                .accessibilityLabel("게임 선택 · \(selected?.shortName ?? "전체")")
+            }
+        }
+    }
+
+    /// 고른 게임 일정이 0건일 때 목록 자리 — 안내 한 줄 + 「전체 보기」. Android `ScheduleGameEmpty`.
+    private var gameEmpty: some View {
+        let name = GLGGames.all.first { $0.key == game }?.shortName ?? game
+        return VStack(spacing: 12) {
+            Text("진행 중인 \(name) 일정이 없어요")
+                .font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary)
+                .multilineTextAlignment(.center)
+            GldsButton(title: "전체 보기", variant: .secondary, size: .s, fullWidth: false) { game = "all" }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
     }
 
     /// 일정 탭이 쓰는 집계 묶음.
@@ -693,6 +745,10 @@ struct GameSchedulePage: View {
         var weeks: [ScheduleWeek] = []
         var undated: [GachaBanner] = []
         var summary: ScheduleSummary? = nil
+        /// 드롭다운 게임(「전체」 제외). 비면 알약을 숨긴다.
+        var games: [Game] = []
+        /// 고른 게임의 일정이 0건 — 주 넷 대신 안내 한 줄.
+        var selectedEmpty = false
     }
 
     /// 재계산 트리거 — 원본 3종이 바뀔 때만 다시 만든다.
@@ -704,25 +760,35 @@ struct GameSchedulePage: View {
         let banners: [GachaBanner]
         let events: [GameEvent]
         let challenges: [GameChallenge]
+        let game: String
     }
 
     private var scheduleKey: ScheduleKey {
         ScheduleKey(banners: store.activeBanners,
-                    events: store.gameEvents, challenges: store.challenges)
+                    events: store.gameEvents, challenges: store.challenges, game: game)
     }
 
-    private static func buildSchedule(store: SpendingStore) -> SchedulePageData {
+    private static func buildSchedule(store: SpendingStore, game: String) -> SchedulePageData {
         let now = nowMs()
+        // 요약 · 주간 보드 · 콜라보가 같은 거른 원천을 쓴다(Android 와 같다).
+        let src = ScheduleLogic.shared.sourcesFor(
+            banners: store.activeBanners, events: store.gameEvents, challenges: store.challenges, gameKey: game)
         // 마감 + **시작**을 한 축에. 예전엔 종료만 모아서 다음 픽업이 언제 시작하는지 알 수 없었다.
         let entries = (
             ScheduleLogic.shared.buildSchedule(
-                banners: store.activeBanners, events: store.gameEvents, challenges: store.challenges)
-            + ScheduleLogicKt.buildStartEntries(banners: store.activeBanners, nowMillis: now)
+                banners: src.banners, events: src.events, challenges: src.challenges)
+            + ScheduleLogicKt.buildStartEntries(banners: src.banners, nowMillis: now)
         ).sorted { $0.target < $1.target }
+        let weeks = ScheduleLogicKt.buildWeeks(entries: entries, nowMillis: now, weeks: 4)
+        let undated = ScheduleLogic.shared.undatedPickups(banners: src.banners)
         return SchedulePageData(
-            weeks: ScheduleLogicKt.buildWeeks(entries: entries, nowMillis: now, weeks: 4),
-            undated: ScheduleLogic.shared.undatedPickups(banners: store.activeBanners),
-            summary: ScheduleLogic.shared.summarize(banners: store.activeBanners, entries: entries, nowMillis: now)
+            weeks: weeks,
+            undated: undated,
+            summary: ScheduleLogic.shared.summarize(banners: src.banners, entries: entries, nowMillis: now),
+            games: ScheduleLogic.shared.scheduleGames(
+                banners: store.activeBanners, events: store.gameEvents, challenges: store.challenges,
+                selected: game, nowMillis: now),
+            selectedEmpty: ScheduleLogic.shared.isSelectedEmpty(gameKey: game, weeks: weeks, undated: undated)
         )
     }
 }
