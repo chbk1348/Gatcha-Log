@@ -905,12 +905,12 @@ fun GlgChip(
 // D 칩 토큰 — idle 아웃라인/글자색. (칩 규격을 따르는 다른 버튼도 참조하도록 internal)
 /**
  * GLDS 탭 한 칸 높이 — 32 → 40(GLDS 2.1 · 10/15 탭 시안 C). 누름 영역을 넓혔다.
- * 11/29 Thin: 40 → 28(트랙 46 → 34), 사용자 지시. 누름 영역 = 칸(28).
+ * 11/29 Thin: 40 → 28(트랙 46 → 34), 사용자 지시. 같은 날 실기기 확인 뒤 34(트랙 40)로 다시 올렸다. 누름 영역 = 칸(34).
  */
-private val GlgSegmentHeight = 28.dp
+private val GlgSegmentHeight = 34.dp
 
-/** 둘째 줄(요일)이 붙는 칸 높이 — 두 줄이 눌리지 않게 값을 못 박는다(46 → 52). 11/29 Thin: 52 → 40(트랙 46), 사용자 지시. */
-private val GlgSegmentHeightTwoLine = 40.dp
+/** 둘째 줄(요일)이 붙는 칸 높이 — 두 줄이 눌리지 않게 값을 못 박는다(46 → 52). 11/29 Thin: 52 → 40(트랙 46) → 같은 날 46(트랙 52)으로 재조정, 사용자 지시. */
+private val GlgSegmentHeightTwoLine = 46.dp
 
 /** GLDS 탭 트랙 — 섹션 사이 띠와 같은 #F2F4F6. */
 private val GldsTabsTrack = Color(0xFFF2F4F6)
@@ -935,6 +935,7 @@ private val GldsTabsSubText = Color(0xFF8A9491)
  * 안쪽 1 [DividerColor] · [LiftShadow]) 반경 11 · 라벨 14(선택 Bold 짙은 강조색, 아니면 SemiBold #6C727A) · 서브 12.
  * 2.0 의 Primary(흰 트랙 + 강조색 알약) · Neutral(회색 트랙 + 흰 알약) 둘을 **규칙 하나로 합쳤다**(10/15 지시).
  * **11/29 Thin**(사용자 지시) — 칸 40 → 28 · 트랙 46 → 34(서브라벨 칸 52 → 40 · 트랙 46) · 반경 14/11 → 12/9(알약 = 트랙 − 안쪽 3).
+ * 같은 날 실기기 확인 뒤 칸 34 · 트랙 40(서브라벨 칸 46 · 트랙 52) · 반경 14/11 로 재조정(사용자 지시).
  * 크기 인자를 두지 않고 앱 전체 값을 바꿨다. 라벨 · 알약 면 · 그림자는 그대로.
  */
 @Composable
@@ -961,11 +962,11 @@ fun GldsTabs(
     val twoLine = subLabels != null
     val cellHeight = if (twoLine) GlgSegmentHeightTwoLine else GlgSegmentHeight
     val selText = selectedColors?.getOrNull(sel) ?: deep
-    val pill = RoundedCornerShape(9.dp)
+    val pill = RoundedCornerShape(11.dp)
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(GldsTabsTrack)
             .padding(3.dp),
     ) {
@@ -991,7 +992,7 @@ fun GldsTabs(
                     Modifier
                         .weight(1f)
                         .height(cellHeight)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .clickable { onSelect(i) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
