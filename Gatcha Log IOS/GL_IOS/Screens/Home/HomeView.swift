@@ -86,13 +86,6 @@ struct HomeView: View {
                 .simultaneousGesture(TapGesture().onEnded { store.markAlertsRead(alerts.map { $0.key }) })
             }
         }
-        // iOS 18 아이폰 — 시스템 바 대신 GLDS 탭 헤더(10/15, Android `HomeHeader` 와 같은 구성). 위 툴바는 iOS 26 · iPad 몫이다.
-        // 프로필과 알림을 **캡슐 하나**로 묶고 사이에 세로선 — 둘 다 '나'에 관한 것이라 붙여 둔다. 캡슐은 왼쪽, 오른쪽은 비운다.
-        .gldsTabHeader18 {
-            homeHeaderCapsule(shownAlerts, unread: unread)
-        } trailing: {
-            EmptyView()
-        }
         .navigationDestination(isPresented: $showHoyoland) { HoyolandDetailView(store: store) }
         // 호요랜드가 열려 있는 동안 iOS 18 의 '+' 를 감춘다 — 행사 페이지에서 지출 추가는 할 일이 아니고,
         // 떠 있는 버튼이 목록 · 배치도를 가렸다(2026-09-28 지적).
@@ -139,41 +132,6 @@ struct HomeView: View {
                                onGameInfo: { onSwitchTab(2) },
                                onDismiss: { store.dismissAlert($0.key) },
                                onDismissAll: { store.dismissAlerts(alerts.map { $0.key }) })
-    }
-
-    /// iOS 18 아이폰 홈 헤더 캡슐 [프로필 | 알림](10/15, Android `HomeHeader`).
-    /// 안쪽 여백 0 — 프로필 칸이 왼쪽 4 · 오른쪽 14 를, 알림 칸(52)이 오른쪽 둥근 끝을 스스로 갖는다. 사진(36)은 48 가운데 — 위아래 6.
-    /// 알림 배지는 지금 iOS 그대로 종 아이콘의 점(IconBellBadge)이다 — Android 의 숫자 원은 iOS 에 없던 모양이라 들이지 않았다.
-    private func homeHeaderCapsule(_ shownAlerts: [HomeAlert], unread: Int) -> some View {
-        GldsHeaderGroup(inset: 0) {
-            Menu {
-                profileMenuItems
-            } label: {
-                HStack(spacing: 8) {
-                    ProfileAvatarView(photoUrl: store.account.isGuest ? nil : store.account.photoUrl, size: 36)
-                    Text(nickname)
-                        .font(.pretendard(size: 16, weight: .bold))
-                        .foregroundStyle(GLGColor.textPrimary)
-                        .lineLimit(1)
-                }
-                .padding(.leading, 4).padding(.trailing, 14)
-                .frame(height: GldsHeader18.element)
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(GldsHeaderButtonStyle())
-            .tint(GLGColor.textPrimary)
-            NavigationLink {
-                notificationPage(shownAlerts)
-            } label: {
-                // 52 — 둥근 오른쪽 끝을 더 받는다(시안 48 + 칸 커진 만큼, Android 와 같다).
-                GldsHeaderIcon(name: unread > 0 ? "IconBellBadge" : "IconBell", label: "알림")
-                    .gldsHeaderCell(width: GldsHeader18.element + 4)
-            }
-            .buttonStyle(GldsHeaderButtonStyle())
-            .foregroundStyle(GLGColor.textPrimary)
-            .simultaneousGesture(TapGesture().onEnded { store.markAlertsRead(alerts.map { $0.key }) })
-        }
     }
 
     /// 홈 3.0 — 「지출」 묶음 → 10 띠 → 「게임」 묶음. 묶음 안 섹션 사이는 좌우 20 헤어라인(Android HomeContent 와 같다).

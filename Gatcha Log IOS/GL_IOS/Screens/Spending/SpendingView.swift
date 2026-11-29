@@ -221,27 +221,6 @@ struct SpendingView: View {
                 }
             }
         }
-        // iOS 18 아이폰 — 시스템 바 대신 GLDS 탭 헤더(10/15, Android SpendingScreen 과 같은 구성).
-        // 왼쪽 = 보기 전환 [캘린더 | 인사이트] 캡슐, 오른쪽 = 「선택」 원. 선택 모드에선 둘 다 비운다(위 툴바와 같다) —
-        // 헤더 높이는 그대로라 목록이 위로 튀지 않는다.
-        .gldsTabHeader18 {
-            if !selectionMode {
-                GldsHeaderGroup {
-                    NavigationLink { calendarPage } label: {
-                        GldsHeaderIcon(name: "IconCalendar", label: "캘린더").gldsHeaderCell()
-                    }
-                    NavigationLink { insightPage } label: {
-                        GldsHeaderIcon(name: "IconInsight", label: "인사이트").gldsHeaderCell()
-                    }
-                }
-                .buttonStyle(GldsHeaderButtonStyle())
-                .foregroundStyle(GLGColor.textPrimary)
-            }
-        } trailing: {
-            if !selectionMode {
-                GldsHeaderCircleButton(icon: "IconSelect", label: "선택") { selectionMode = true; selectedIds = [] }
-            }
-        }
         // 선택 하단바 — overlay 가 아닌 safeAreaInset 으로 배치해 스크롤 콘텐츠를 그만큼 위로 인셋한다.
         // (overlay 는 콘텐츠를 안 밀어 최하단 항목이 바에 가려져 선택 불가였음)
         .safeAreaInset(edge: .bottom, spacing: 0) {

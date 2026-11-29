@@ -426,10 +426,6 @@ struct EnkaRosterPage: View {
     @State private var element = "" // ""=전체
     @State private var path = "" // ""=전체 (HSR)
     @State private var query = ""
-    /// iOS 18 아이폰 — 이름 검색 입력칸을 펼쳤는가(10/15). 시스템 바를 숨기면 바에 매달린 검색 막대(`.searchable`)도
-    /// 같이 사라져, Android 처럼 헤더 돋보기로 본문 맨 위에 입력칸을 연다.
-    @State private var searchOpen18 = false
-    @FocusState private var searchFocus18: Bool
 
     /// 열 수 — 60명 넘는 계정은 3열이 훨씬 덜 스크롤한다. 기본은 2열(넓은 카드가 읽기 쉽다).
     @AppStorage("roster_cols") private var colCount = 2
@@ -578,39 +574,7 @@ struct EnkaRosterPage: View {
         .background(Color.white)
         // 전체 보기/탭 어떤 경로로 진입해도 해당 게임 결과 보장(캐시 적중 시 즉시 반영).
         .task { store.autoLoadEnka(game: game, force: false) }
-        // iOS 18 아이폰 GLDS 헤더(10/15) — 붙어 있는 셋 [열 전환 | 필터 | 검색] 을 캡슐 하나로.
-        .glgPageTitle("보유 캐릭터 · " + (game == "genshin" ? "원신" : game == "zzz" ? "젠레스" : "스타레일")) {
-            GldsHeaderGroup {
-                GldsHeaderCellButton(icon: colCount >= 3 ? "IconGrid3" : "IconGrid2",
-                                     label: colCount >= 3 ? "2열로 보기" : "3열로 보기") {
-                    colCount = colCount >= 3 ? 2 : 3
-                }
-                Menu { rosterFilterItems(elements: elements, paths: paths) } label: {
-                    // 걸린 필터 수 배지(10/15, Android 와 같다) — 칩이 없어 화면에서 조건이 안 보이므로 여기서 알린다.
-                    let active = (rarity != 0 ? 1 : 0) + (element.isEmpty ? 0 : 1) + (path.isEmpty ? 0 : 1)
-                    GldsHeaderIcon(name: "IconFilter", label: active > 0 ? "필터 \(active)개 적용됨" : "필터").gldsHeaderCell()
-                        .overlay(alignment: .topTrailing) {
-                            if active > 0 { GldsHeaderBadge(count: active).offset(x: 5, y: -5) }
-                        }
-                }
-                .menuStyle(.button)
-                .buttonStyle(GldsHeaderButtonStyle())
-                .foregroundStyle(GLGColor.textPrimary)
-                // 닫을 때 검색어도 지운다 — 남겨두면 목록이 걸러진 채로 이유가 화면에서 사라진다(Android 와 같다).
-                GldsHeaderCellButton(icon: searchOpen18 ? "IconClose" : "IconSearch",
-                                     label: searchOpen18 ? "검색 닫기" : "이름으로 검색") {
-                    if searchOpen18 { query = "" }
-                    searchOpen18.toggle()
-                }
-            }
-        }
-        // iOS 18 아이폰 이름 검색(10/15, Android 와 같다) — 헤더 돋보기로 열면 **헤더가 아래로 늘어나** 입력필드 S 38 이 선다.
-        // 수정자 바깥에 걸어야 헤더(수정자 안)가 이 값을 받는다.
-        .environment(\.gldsHeaderExtension, GldsHeader18.isActive && searchOpen18 ? AnyView(
-            GldsTextField(placeholder: "캐릭터 이름 검색", text: $query, size: .s, trailingIcon: .search, focus: $searchFocus18)
-                // 열자마자 칠 수 있어야 한다 — 버튼을 누르고 다시 입력칸을 누르게 하면 두 번 일이다.
-                .onAppear { searchFocus18 = true }
-        ) : nil)
+        .glgPageTitle("보유 캐릭터 · " + (game == "genshin" ? "원신" : game == "zzz" ? "젠레스" : "스타레일"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // 열 전환 — 선택은 남는다(매번 바꾸게 하면 안 쓴다).
@@ -818,19 +782,9 @@ struct EnkaStatPageBody: View {
                 }
             }
         }
-        .glgHiddenTitleWithoutHeader18(char.name)
+        .glgHiddenTitle(char.name)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(GLGHiddenToolbarBackground(hidden: !pastHero))
-        // iOS 18 아이폰 GLDS 헤더(10/15, Android 캐릭터 상세와 같다) — 히어로 위에서는 ‹ 원 하나에 면 흰색 55% ·
-        // 아이콘 히어로 글자색, 맨 위를 벗어나면 [‹ | 이름] 캡슐 · 흰 면으로 돌아오고 상태바 스크림이 켜진다.
-        // 히어로가 상태바까지 색을 올리므로 본문을 밀지 않고 위에 얹는다(overlay) — 히어로가 헤더만큼 스스로 내려간다.
-        .gldsPageHeader18(pastHero ? char.name : "", tint: pastHero ? nil : heroInk,
-                          fill: pastHero ? nil : GldsHeader18.heroFill, scrim: pastHero, overlay: true) {
-            if CharDisplayKt.usesArtifactScore(gameKey: game) {
-                GldsHeaderCircleButton(icon: "IconAdjust", label: "점수 기준", tint: pastHero ? nil : heroInk,
-                                       fill: pastHero ? nil : GldsHeader18.heroFill) { basisOpen = true }
-            }
-        }
         .animation(.easeInOut(duration: 0.18), value: pastHero)
         .sheet(isPresented: $basisOpen) { keyStatSheet }
     }
@@ -914,9 +868,8 @@ struct EnkaStatPageBody: View {
     }
 
     /// 히어로 위쪽 여백 — 상태바(topInset) 아래로 시스템 바 버튼과 겹치지 않을 만큼 38.
-    /// iOS 18 아이폰은 GLDS 헤더(64)를 위에 얹으므로 그 아래 12 — Android(상태바 + 헤더 + 12)와 같다(10/15).
     private func heroTopPad(_ topInset: CGFloat) -> CGFloat {
-        GldsHeader18.isActive ? topInset + GldsHeader18.pageHeight + 12 : topInset + 38
+        topInset + 38
     }
 
     /// 툴바 아이콘 색을 **직접 정해야 하는 구간인가**(iOS 18). iOS 26+ 는 유리 캡슐이 대비를 만든다.

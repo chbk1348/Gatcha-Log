@@ -105,11 +105,6 @@ struct CombatClearHeroPage: View {
         .modifier(GLGHiddenToolbarBackground(hidden: !pastHero))
         .animation(.easeInOut(duration: 0.18), value: pastHero)
         .toolbar { toolbarItems(p) }
-        // iOS 18 아이폰 GLDS 헤더 — [‹ | 엔드콘텐츠] + 게임 알약 + 새로고침 원. 히어로 위에서는 면 흰 55% · 아이콘 히어로 글자색.
-        .gldsPageHeader18("엔드콘텐츠", tint: heroTint18(p), fill: pastHero ? nil : GldsHeader18.heroFill,
-                          scrim: pastHero, overlay: true) {
-            trailing18(p)
-        }
     }
 
     // ── 헤더 ──
@@ -154,33 +149,6 @@ struct CombatClearHeroPage: View {
             .disabled(store.combatClearsLoading)
             .accessibilityLabel("새로고침")
         }
-    }
-
-    /// iOS 18 아이폰 헤더 아이콘 색 — 히어로 위에서만 히어로 글자색, 지나면 본문색(nil).
-    private func heroTint18(_ p: Pick?) -> Color? {
-        guard !pastHero, let p else { return nil }
-        return ink(p.mode)
-    }
-
-    /// iOS 18 아이폰 헤더 오른쪽 — 게임 알약 + 새로고침 원(툴바와 같은 동작). iOS 18 헤더는 곧 걷을 예정이라 알약은 흰 면 그대로다.
-    @ViewBuilder
-    private func trailing18(_ p: Pick?) -> some View {
-        if let p, p.games.count > 1 {
-            Menu {
-                Picker("게임 선택", selection: gameBinding(p)) {
-                    ForEach(p.games, id: \.self) { g in Text(shortName(g)).tag(g) }
-                }
-            } label: {
-                GldsHeaderDropdownPillLabel(label: shortName(p.game))
-            }
-            .menuStyle(.button)
-            .buttonStyle(GldsHeaderButtonStyle())
-        }
-        GldsHeaderCircleButton(icon: "IconRefresh", label: "새로고침", loading: store.combatClearsLoading,
-                               tint: heroTint18(p), fill: pastHero ? nil : GldsHeader18.heroFill) {
-            store.refreshCombatClears(force: true)
-        }
-        .disabled(store.combatClearsLoading)
     }
 
     // ── 본문 ──
@@ -255,8 +223,8 @@ struct CombatClearHeroPage: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 22)
-        // 상태바(topInset) 아래에서 시작한다 — 지출 상세 히어로와 같은 값. iOS 18 아이폰은 GLDS 헤더(64) 아래 12(Android 와 같다).
-        .padding(.top, GldsHeader18.isActive ? topInset + GldsHeader18.pageHeight + 12 : topInset + 26)
+        // 상태바(topInset) 아래에서 시작한다 — 지출 상세 히어로와 같은 값.
+        .padding(.top, topInset + 26)
         .frame(maxWidth: .infinity, alignment: .leading)
         // `padding(.top, -800)` — 아래로 당겼을 때(바운스) 히어로 위가 드러나 흰 배경이 비치지 않게.
         .background(
