@@ -88,18 +88,12 @@ struct SpendingView: View {
         }
     }
 
-    /// 두 하위 화면은 뜨고 사라질 때 `store.spendingSubpageOpen` 을 세운다(27.52.0) — iOS 18 의 탭바 위 '+' 가 그동안 숨는다.
-    /// 툴바(iOS 26) · GLDS 헤더(iOS 18) 가 같은 목적지를 쓴다.
     private var calendarPage: some View {
         CalendarView(store: store)
-            .onAppear { store.spendingSubpageOpen = true }
-            .onDisappear { store.spendingSubpageOpen = false }
     }
 
     private var insightPage: some View {
         SpendingInsightView(store: store)
-            .onAppear { store.spendingSubpageOpen = true }
-            .onDisappear { store.spendingSubpageOpen = false }
     }
 
     private var listContent: some View {
@@ -197,8 +191,6 @@ struct SpendingView: View {
         // 버튼이 각각 독립된 원형으로 떨어진다. (iOS 25 이하는 원래 묶이지 않아 스페이서가 불필요)
         .toolbar {
             if !selectionMode {
-                // 두 하위 화면은 뜨고 사라질 때 `store.spendingSubpageOpen` 을 세운다(27.52.0) — iOS 18 의 탭바 위 '+' 가
-                // 그동안 숨는다. 뷰 기반 링크라 ContentView 의 경로(spendingPath)로는 열렸는지 알 수 없다.
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         calendarPage
@@ -264,10 +256,7 @@ struct SpendingView: View {
                         .font(.pretendard(size: 18, weight: .bold))
                         .frame(width: 26, height: 26)
                 }
-                // iOS 26+ 는 시스템 글래스 원형, iOS 18 은 불투명 흰 원(→ glgFloatingCircleButton).
-                // 지름은 바로 아래 '추가' 버튼과 같게 맞춘다 — 우측 하단에 세로로 나란히 뜬다.
-                // iOS 18 아이폰은 아래 '추가' 원(떠 있는 탭 툴바)과 **같은 모양**으로 그린다 — 크기는 48 그대로, 아이콘은 강조색
-                // (iOS 26 · Android 와 같다, 10/14).
+                // 시스템 글래스 원형(→ glgFloatingCircleButton). 아이콘은 강조색(Android 와 같다, 10/14).
                 .modifier(ScrollTopStyle(tint: accent.primary))
                 .gldsToastObstacle()
                 // 우측 자리도 '추가' 버튼에 맞춘다 — 두 원이 세로로 정확히 겹쳐 보여야 한다.
@@ -275,27 +264,19 @@ struct SpendingView: View {
                 // 같게 두면 가운데가 4pt 어긋났다(10/12 지적). '추가' 원과 같은 폭의 칸을 잡고 그 가운데에 세운다.
                 .frame(width: alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.diameter : nil)
                 .padding(.trailing, alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.trailingInset : GLGLegacyAddButton.trailingInset)
-                // iOS 18 에선 같은 우측 하단에 '추가' 원형 버튼이 떠 있어 **정확히 포개졌다.**
-                // 기준 좌표계가 서로 달라(추가=TabView 바깥/여긴 탭 안쪽) 눈으로는 둘 다
-                // "바닥에서 조금 띄운" 값인데 실제 높이가 같아진다. 그만큼 위로 비켜난다.
-                // iOS 26+ 는 '추가'가 탭바 안이라 여백이 0 이고 배치도 그대로다.
-                // iOS 18 아이폰은 탭 화면이 이미 툴바 위 [GLGFloatingTabBar.contentGap](= 캡슐과 '추가' 원 사이)에서 끝나므로 0.
-                .padding(.bottom, GLGFloatingTabBar.isActive ? 0 : 12 + GLGLegacyAddButton.contentClearanceIfNeeded)
+                // '추가'는 탭바 쪽 시스템 원이라 이 버튼은 탭 화면 바닥에서 12 만 띄운다.
+                .padding(.bottom, 12)
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
         }
     }
 
-    /// 맨 위로 버튼 모양 — iOS 18 아이폰은 떠 있는 탭 툴바의 '추가' 원과 같게([glgTabBarCircle]), 그 밖은 예전 그대로.
+    /// 맨 위로 버튼 모양 — 떠 있는 원(지름 48).
     private struct ScrollTopStyle: ViewModifier {
         let tint: Color
         func body(content: Content) -> some View {
-            if GLGFloatingTabBar.isActive {
-                content.buttonStyle(.plain).foregroundStyle(tint).glgTabBarCircle(diameter: GLGLegacyAddButton.size)
-            } else {
-                content.glgFloatingCircleButton(tint: tint, diameter: GLGLegacyAddButton.size)
-            }
+            content.glgFloatingCircleButton(tint: tint, diameter: GLGLegacyAddButton.size)
         }
     }
 
@@ -304,9 +285,7 @@ struct SpendingView: View {
 
     /// '맨 위로'를 탭 바의 '추가' 원에 가운데 맞추는가 — iOS 26+ **아이폰만**. 듀오 · 아이패드는 '추가'가 옆 · 위에 있다.
     private var alignsScrollTopWithTabBarAdd: Bool {
-        if #available(iOS 26.0, *) { return GLGFormFactor.current == .phone }
-        // iOS 18 아이폰도 '추가'가 떠 있는 탭 툴바 옆 원이다(10/14, [GLGFloatingTabBar]) — 같은 자리 · 같은 지름.
-        return GLGFloatingTabBar.isActive
+        GLGFormFactor.current == .phone
     }
 
 
@@ -395,9 +374,8 @@ struct SpendingView: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
         .modifier(SystemGlassBar())
         .padding(.horizontal, 16)
-        // 하단 툴바와 사이 = 캡슐과 + 원 사이(7.3, 10/15 — 예전엔 8 을 더 띄워 넓었다). iOS 18 아이폰은 탭 화면이 이미 툴바 위
-        // 7.3 에서 끝나 0, 그 밖은 「맨 위로」 원과 같은 12(+ 원 윗변 위 7.3 이 된다).
-        .padding(.bottom, GLGFloatingTabBar.isActive ? 0 : 12)
+        // 하단 툴바와 사이 — 「맨 위로」 원과 같은 12(10/15 — 예전엔 8 을 더 띄워 넓었다).
+        .padding(.bottom, 12)
     }
 
 

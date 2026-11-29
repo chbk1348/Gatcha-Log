@@ -670,13 +670,6 @@ final class SpendingStore {
      바인딩을 줄줄이 내려야 한다. 스토어에 두면 어디서든 같은 신호를 쓸 수 있다.
      */
     var hidesAddButton: Bool = false
-    /// 홈에서 호요랜드 페이지가 열려 있는가 — iOS 18(탭바 위 '+' 오버레이)에서 그동안 '추가'를 감춘다.
-    /// 호요랜드의 하위 페이지(굿즈 · 부스 · 배치도 …)는 같은 스택 위에 쌓이므로 홈으로 돌아올 때까지 참이다.
-    /// 홈에서 하위 페이지(호요랜드 · 예산 관리)가 열려 있는가 — 그동안 '+' 를 감춘다.
-    var homeSubpageOpen: Bool = false
-    /// 지출 탭에서 캘린더 · 인사이트가 열려 있는가 — 위와 같은 까닭으로 그동안 '+' 를 감춘다(27.52.0).
-    /// 둘은 툴바의 뷰 기반 `NavigationLink` 로 열려 ContentView 의 경로(spendingPath)에 안 잡힌다. 상세는 경로로 본다.
-    var spendingSubpageOpen: Bool = false
 
     // MARK: - 개발자 메뉴 (디버그 빌드 전용)
     // 어떤 UI 는 특정 상태에서만 나타나 눈으로 확인할 방법이 없다(3게임 행동력 가득의 비상벨 등).
