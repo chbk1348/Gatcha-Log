@@ -74,6 +74,8 @@ struct GLGBadge: View {
 /// **GLDS 탭 2.1**(10/15 탭 시안 C 「회색 트랙 · 흰 알약」) — Android `GldsTabs` 와 같은 값.
 /// 트랙 #F2F4F6 · 반경 14 · 안쪽 3 · 칸 40(서브라벨 52) · 알약은 헤더 · 툴바와 같은 흰 면(안쪽 1 #F0F0F0 · 그림자 6% · 10 · y2) 반경 11 ·
 /// 라벨 14(선택 Bold 짙은 강조색, 아니면 SemiBold #6C727A) · 서브 12. 2.0 의 Primary · Neutral 둘을 규칙 하나로 합쳤다(10/15 지시).
+/// **11/29 Thin**(사용자 지시) — 칸 40 → 28 · 트랙 46 → 34(서브라벨 칸 52 → 40 · 트랙 46) · 반경 14/11 → 12/9(알약 = 트랙 − 안쪽 3).
+/// 크기 인자를 두지 않고 앱 전체 값을 바꿨다. 라벨 · 알약 면 · 그림자는 그대로. 누름 영역 = 칸(28).
 struct GldsTabs: View {
     let labels: [String]
     /// 라벨 아래 붙는 작은 둘째 줄(요일 등). 주면 칸이 두 줄 높이가 된다.
@@ -83,7 +85,7 @@ struct GldsTabs: View {
     @Binding var selection: Int
     @Environment(\.glgAccent) private var accent
 
-    private var height: CGFloat { subLabels == nil ? 40 : 52 }
+    private var height: CGFloat { subLabels == nil ? 28 : 40 }
     private var sel: Int { min(max(selection, 0), max(labels.count - 1, 0)) }
     private var selText: Color {
         if let c = selectedColors, sel < c.count { return c[sel] }
@@ -98,9 +100,9 @@ struct GldsTabs: View {
             GeometryReader { geo in
                 let cell = geo.size.width / CGFloat(labels.count)
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Color.white)
-                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color(hex: 0xFFF0F0F0), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color(hex: 0xFFF0F0F0), lineWidth: 1))
                         .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
                         .frame(width: cell, height: height)
                         .offset(x: cell * CGFloat(sel))
@@ -130,7 +132,7 @@ struct GldsTabs: View {
             }
             .frame(height: height)
             .padding(3)
-            .background(Color(hex: 0xFFF2F4F6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Color(hex: 0xFFF2F4F6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
