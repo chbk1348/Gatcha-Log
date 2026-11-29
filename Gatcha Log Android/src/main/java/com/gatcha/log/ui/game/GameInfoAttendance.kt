@@ -386,7 +386,7 @@ private fun GameTaskRow(g: DailyGameTasks, inProgress: Boolean, enabled: Boolean
     ) {
         Box(Modifier.width(3.dp).height(16.dp).clip(CircleShape).background(g.colorArgb.toColor()))
         Spacer(Modifier.width(10.dp))
-        Text(g.gameShort, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(g.gameShort, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.width(10.dp))
         Text(
             g.summary, fontSize = 12.5.sp, color = TextSecondary,

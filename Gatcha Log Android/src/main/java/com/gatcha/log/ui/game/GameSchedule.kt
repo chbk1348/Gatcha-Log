@@ -677,7 +677,7 @@ private fun ScheduleRow(e: ScheduleEntry, now: Long) {
                             ScheduleMark.START -> "시작까지"
                             ScheduleMark.END -> "종료까지"
                         },
-                        11.sp, markColor, fontWeight = FontWeight.SemiBold,
+                        12.sp, markColor, fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.width(4.dp))
                     Box(

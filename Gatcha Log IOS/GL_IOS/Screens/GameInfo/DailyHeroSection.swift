@@ -289,7 +289,7 @@ struct DailyHeroSection: View {
     private func gameTaskRow(_ g: DailyGameTasks) -> some View {
         HStack(spacing: 10) {
             Capsule().fill(Color(argb64: g.colorArgb)).frame(width: 3, height: 16)
-            Text(g.gameShort).font(.pretendard(size: 13, weight: .bold))
+            Text(g.gameShort).font(.pretendard(size: 14, weight: .bold))
                 .foregroundStyle(GLGColor.textPrimary)
             Text(g.summary).font(.pretendard(size: 12.5))
                 .foregroundStyle(GLGColor.textSecondary)

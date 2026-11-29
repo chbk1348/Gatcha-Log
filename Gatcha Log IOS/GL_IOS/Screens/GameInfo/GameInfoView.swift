@@ -1137,7 +1137,7 @@ private struct ScheduleRow: View {
                     // 종류는 **남은 시간 바로 앞**에 붙인다. 앞서 게임 배지 옆에 따로 세워 봤는데,
                     // 정작 "무엇까지 얼마 남았나"는 한 덩어리로 읽히는 말이라 줄 양끝으로 갈라
                     // 놓으면 눈이 두 번 움직인다. (그 전엔 ▲▼◆ 였고, 방향만 있고 뜻이 없었다.)
-                    Text(markLabel(mark)).font(.pretendard(size: 11, weight: .semibold))
+                    Text(markLabel(mark)).font(.pretendard(size: 12, weight: .semibold))
                         .foregroundStyle(markColor(mark))
                     TimelineView(.periodic(from: .now, by: isImminent(targetMillis: entry.target, nowMillis: nowMS()) ? 1 : 60)) { ctx in
                         let now = Int64(ctx.date.timeIntervalSince1970 * 1000)
