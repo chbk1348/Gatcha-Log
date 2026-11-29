@@ -61,7 +61,7 @@ object ChangeLog {
     val GROUP_ORDER: List<ChangeKind> = listOf(ChangeKind.NEW, ChangeKind.FIX, ChangeKind.IMP, ChangeKind.SEC)
 
     /** 헤더 메타 — 업데이트 기간 라벨. */
-    const val periodLabel: String = "2026.05.23 ~ 10.15"
+    const val periodLabel: String = "2026.05.23 ~ 11.29"
 
     /**
      * 강제 업데이트 최소 지원 버전코드(version.json 의 minVersionCode 와 동일하게 유지).
@@ -70,6 +70,20 @@ object ChangeLog {
     const val minSupportedVersionCode: Long = 275100
 
     val entries: List<ChangeEntry> = buildList {
+        // 날짜는 잠정이다 — 배포일이 정해지면 맞춘다. 전투 콘텐츠 진행도 · 클리어 편성 확장판.
+        // 이 사이클에서 생겼다 고친 것(이상 중재 파서 · 접힌 칸 이름 폭)과 개발자 메뉴 · 빌드 도구 갱신은 뺐다.
+        add(ChangeEntry("27.60.0", "2026.11.29", items = listOf(
+            // ── 신규 ──
+            new("스타레일 이상 중재 · 시뮬레이션 우주 · 화폐전쟁 진행도와 클리어 편성 추가"),
+            new("원신 지맥 제압전 진행도와 클리어 편성 추가"),
+            new("젠레스 임계 시뮬레이션 · 모의 세계 섬멸전 진행도와 클리어 편성 추가"),
+            new("전투 기록 게임마다 계정 통계 표시 (활동 일수 · 업적 · 캐릭터)"),
+            // ── 개선 ──
+            imp("게임 정보의 작은 글자를 키우고 수입 일지 비중 막대를 굵게 조정"),
+            imp("온보딩에서 HoYoLAB 연동 시 게임 계정 확인 요청 축소"),
+            // ── 수정 ──
+            fix("홈 알림 배지가 테두리에 가려지던 문제 수정 (Android)"),
+        )))
         // 2026-10-15 배포(파이널). 10/13~15 의 디자인 개편(헤더 · 탭 · 칩 · 메뉴 · 토스트 · 아이콘)은 화면별로 낱낱이 적지 않고
         // 한 줄로 묶었다. 네트워크 속도 개선판: 요청을 줄이고, 받는 대로 그리고, 느린 출처를 기다리지 않는다.
         // 내부 처리(재시도 조건 · 라이브/정본 동시 요청 · 백그라운드 점검 병렬화)는 유저가 겪는 변화로만 적는다.
