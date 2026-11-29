@@ -1130,7 +1130,8 @@ fun GlgCircleIconButton(
             Box(Modifier.alpha(if (enabled || loading) 1f else 0.35f)) { GlgHeaderIcon(icon, contentDescription, fg, GlgHeaderIconSize, loading) }
         }
         if (badgeCount > 0) {
-            GlgHeaderBadge(badgeCount, Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+            // 묶음 칸([GlgHeaderGroupItem])과 같은 5 · 5 걸침(GLDS 「숫자 배지」).
+            GlgHeaderBadge(badgeCount, Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp))
         }
     }
     }
