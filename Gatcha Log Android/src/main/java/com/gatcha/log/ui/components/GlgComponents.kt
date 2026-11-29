@@ -43,6 +43,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
@@ -437,7 +441,12 @@ private val GlgHeaderGroupInset = 4.dp
  */
 internal fun Modifier.glgHeaderSurface(shape: Shape = GlgHeaderCapsule, fill: Color? = null): Modifier =
     if (fill != null) this.background(fill, shape)
-    else this.dropShadow(shape, LiftShadow).background(Color.White, shape).border(1.dp, DividerColor, shape)
+    else this.dropShadow(shape, LiftShadow).background(Color.White, shape)
+        // border() 는 내용 뒤에 그려 걸친 배지를 덮는다 — 테두리를 내용보다 먼저(배지 아래에) 그린다.
+        .drawBehind {
+            val w = 1.dp.toPx()
+            inset(w / 2) { drawOutline(shape.createOutline(size, layoutDirection, this), DividerColor, style = Stroke(w)) }
+        }
 
 private enum class GlgHeaderGroupSlot { Items, Dividers }
 
