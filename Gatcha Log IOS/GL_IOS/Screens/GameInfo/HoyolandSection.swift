@@ -3,7 +3,7 @@ import Shared
 
 // ── 호요랜드(호요버스 한국 오프라인 행사) ─────────────────────────────────────
 // 일정·장소·참여 게임·프로그램이 모두 확정됐고 **예매만 미공개**다.
-// 내용은 전부 shared 의 HoyolandEvent 에서 온다(원격 hoyoland.json → 실패 시 번들 폴백) —
+// 내용은 전부 shared 의 HoyolandEvent 에서 온다(원격 hoyoland_v2.json → 실패 시 번들 폴백) —
 // 이 파일에는 표시 규격만 둔다. Android 대응 = HoyolandSection.kt.
 
 /// 네이버 지도가 안 열릴 때 폴백 — 문자열이 URL 로 안 서면 이 값도 nil 이라 링크를 아예 안 만든다.

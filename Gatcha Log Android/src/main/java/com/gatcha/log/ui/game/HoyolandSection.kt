@@ -126,7 +126,7 @@ import com.gatcha.log.ui.theme.glgStandardSpec
 
 // ── 호요랜드(호요버스 한국 오프라인 행사) ─────────────────────────────────────
 // 일정·장소·참여 게임·프로그램이 모두 확정됐고 **예매만 미공개**다.
-// 내용은 전부 shared 의 HoyolandEvent 에서 온다(원격 hoyoland.json → 실패 시 번들 폴백) —
+// 내용은 전부 shared 의 HoyolandEvent 에서 온다(원격 hoyoland_v2.json → 실패 시 번들 폴백) —
 // 이 파일에는 표시 규격만 둔다. iOS 대응 = HoyolandSection.swift.
 
 /**
