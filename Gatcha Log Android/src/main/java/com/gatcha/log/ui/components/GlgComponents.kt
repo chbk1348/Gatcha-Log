@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Icon
@@ -363,6 +364,9 @@ fun GlgHeaderTitlePill(title: String, modifier: Modifier = Modifier) {
  *
  * [selected] 면 [color] 로 채우고 글자를 희게 뒤집는다 — 지금 무엇에 좁혀져 있는지가
  * 색만으로 읽혀서 따로 표식을 붙일 필요가 없다. 고르지 않은 상태는 흰 면 · 본문색이라 [color] 를 쓰지 않는다(C, 10/15).
+ *
+ * [background] · [tint] 는 색이 깔린 히어로 위에서만(엔드콘텐츠 게임 선택, 27.60.0) — 고르지 않은 알약의 면과 글자색.
+ * [GlgCircleIconButton] 의 `background` · `tint` 와 같은 규칙이다. null 이면 흰 면 · 본문색.
  */
 @Composable
 fun GlgHeaderDropdownPill(
@@ -370,8 +374,11 @@ fun GlgHeaderDropdownPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     color: Color = LocalAccent.current,
+    background: Color? = null,
+    tint: Color? = null,
     onClick: () -> Unit,
 ) {
+    val fg = tint ?: TextPrimary
     // 합친 헤더 캡슐 안이면 고르지 않은 알약은 면 없이 글자만, 고른 알약은 그림자 없이 색 면만.
     GlgMergeTrailDivider {
     val merged = LocalGlgHeaderMerged.current != GlgHeaderMerge.None
@@ -383,7 +390,7 @@ fun GlgHeaderDropdownPill(
                     selected && merged -> Modifier.background(color, GlgHeaderCapsule)
                     selected -> Modifier.dropShadow(GlgHeaderCapsule, LiftShadow).background(color, GlgHeaderCapsule)
                     merged -> Modifier
-                    else -> Modifier.glgHeaderSurface()
+                    else -> Modifier.glgHeaderSurface(fill = background)
                 }
             )
             .clickable { onClick() }
@@ -392,13 +399,13 @@ fun GlgHeaderDropdownPill(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 줄 상자를 글자에 맞춘다 — 기본 Text 는 폰트 패딩 때문에 고정 높이 안에서 아래로 처진다.
-        GlgBadgeText(label, 15.sp, if (selected) Color.White else TextPrimary)
-        Spacer(Modifier.width(5.dp))
-        Text(
-            "▾",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Black,
-            color = if (selected) Color.White.copy(alpha = 0.9f) else TextPrimary.copy(alpha = 0.75f),
+        GlgBadgeText(label, 15.sp, if (selected) Color.White else fg)
+        // 펼침 표시는 GLDS 칩 dropdown 과 같은 셰브론 18 · 간격 4(글자 「▾」 를 걷었다).
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Default.KeyboardArrowDown, null,
+            tint = if (selected) Color.White.copy(alpha = 0.9f) else fg.copy(alpha = 0.75f),
+            modifier = Modifier.size(18.dp),
         )
     }
     }

@@ -2,97 +2,45 @@ import SwiftUI
 import Shared
 
 // ════════════════════════════════════════════════════════════════════════════
-// 클리어 편성 — 엔드 콘텐츠를 어떤 캐릭터로 깼는지.
+// 엔드콘텐츠(27.60.0 「클리어 편성」에서 이름을 바꿨다) — 엔드 콘텐츠를 어떤 캐릭터로 깼는지.
 //
 // 데이터는 나선 비경·혼돈의 기억 응답에 원래 들어 있던 층별 투입 캐릭터다(GL_Shared CombatClear).
-// **모드 하나 = 섹션 하나**(10/1 카드 면 걷음). 이번/지난 시즌은 섹션 머리의 세그먼트로 바꿔 본다 —
-// 시즌마다 카드를 내면 같은 모드가 두 번 나와 목록이 두 배가 되고 지난 기록이 과대 표시된다.
-// **요약 먼저 · 층 접기** — 별 총합과 진행 막대를 먼저 보이고, 층은 맨 위 층만 펼친다.
+// **한 번에 한 모드**(27.60.0 새 구조) — 게임은 헤더(iOS 26 툴바 메뉴 · iOS 18 드롭다운 알약), 모드는 히어로 아래 칩으로 고른다.
+// 히어로(게임색 파스텔 — 지출 상세 히어로와 같은 규칙)에 모드 결과 큰 값 + 이 시즌 주력, 아래 「편성」 장부는
+// 층마다 [층 · 결과 | 편성들]을 늘 펼쳐 둔다(층별 접기 · 펴기를 걷었다).
+// 이번/지난 시즌은 「편성」 머리의 세그먼트로 바꿔 본다 — 히어로도 같은 시즌을 따라간다.
 // (Android CombatClearSection 패리티)
 // ════════════════════════════════════════════════════════════════════════════
 
-private let starGold = Color(red: 0.949, green: 0.698, blue: 0.200)
-private let starPartial = Color(hex: 0xFFF8DE9C)
-private let firstHalfColor = Color(hex: 0xFF2F5BBF)
-private let firstHalfTint = Color(hex: 0xFFE4ECFB)
-private let secondHalfBar = Color(hex: 0xFFC46A1F)
-private let secondHalfText = Color(hex: 0xFFA8561A)
-private let secondHalfTint = Color(hex: 0xFFFBEBDC)
-private let panelFill = Color(hex: 0xFFF8F8F8)
-private let panelDivider = Color(hex: 0xFFECECEC)
-/// 접힌 층을 이만큼만 보여 준다(펼친 1 + 접힌 3). 나머지는 「더 보기」로.
+/// 별 아이콘 금색 — GLDS 5성 금색(#D8A12E).
+private let starGold = Color(hex: 0xFFD8A12E)
+private let portraitFill = Color(hex: 0xFFF7F8FA)
+/// 처음 보여 줄 장부 줄 수 — 나머지는 「N개 {단위} 더 보기」 뒤로.
 private let visibleFloors = 4
 
+/// 페이지 상태(미연동 · 첫 로딩 · 전부 실패 · 기록 없음) — 시안이 없어 예전 모양 그대로다.
+/// 기록이 있으면 호출부(GameInfoView)가 [CombatClearHeroPage] 를 띄운다.
 struct CombatClearSection: View {
-    @Environment(\.glgAccent) private var accent
     let store: SpendingStore
-    /// nil = 첫 게임(고른 게임이 목록에서 사라져도 첫 게임).
-    @State private var selectedGame: String?
-
-    private var modes: [CombatModeClears] {
-        CombatClearLogic.shared.byMode(clears: store.combatClears)
-    }
 
     var body: some View {
-        Group {
-            if !store.hoyolabConfig.isLinked {
-                emptyNote("HoYoLAB을 연동하면 클리어 편성을 볼 수 있어요")
-            } else if modes.isEmpty {
-                // 로딩 중이 아닌데 비었다면 정말로 기록이 없는 것 — 둘을 구분해서 안내한다.
-                // 불러오는 동안은 **스켈레톤**(9/30) — 모드 카드와 같은 모양이라 다 불러오면 그 자리에 그대로 채워진다.
-                if store.combatClearsLoading {
-                    CombatClearSkeleton()
-                } else if store.combatClearsFailed {
-                    // 조회 실패는 '기록 없음'과 다르다 — 사유를 밝히고 재시도를 준다.
-                    VStack(spacing: 6) {
-                        Text("불러오지 못했어요").font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
-                        GldsButton(title: "다시 시도", variant: .secondary, size: .s, fullWidth: false) { store.refreshCombatClears(force: true) }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(32)
-                } else {
-                    emptyNote("아직 클리어 기록이 없어요")
-                }
-            } else {
-                let all = modes
-                let games = CombatClearLogic.shared.games(modes: all)
-                // 고른 게임이 없거나 새로고침 뒤 사라졌으면 첫 게임으로 본다.
-                let game = selectedGame.flatMap { games.contains($0) ? $0 : nil } ?? games.first
-                let shown = game.map { g in all.filter { $0.game == g } } ?? all
-                // 카드 없이 모드 하나 = 섹션 하나(10/1) — 사이는 GiBand. 좌우 20 은 섹션이 스스로 둔다
-                // (sectionPage flat 은 좌우 0 을 준다).
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    // 게임이 하나뿐이면 거를 게 없다 — 칩을 숨긴다.
-                    if games.count > 1 {
-                        gameChips(games, selected: game)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
-                    }
-                    ForEach(Array(shown.enumerated()), id: \.offset) { i, m in
-                        if i > 0 { GiBand() }
-                        // 필터가 바뀌면 맨 위 모드가 달라진다 — 첫 모드 여부까지 식별자에 넣어 펼침 기본값을 다시 잡는다.
-                        ModeCard(mode: m, initiallyExpanded: i == 0, isLast: i == shown.count - 1)
-                            .id("\(m.game)|\(m.mode)|\(i == 0)")
-                    }
-                }
+        if !store.hoyolabConfig.isLinked {
+            emptyNote("HoYoLAB 을 연동하면 엔드콘텐츠 편성을 볼 수 있어요")
+        } else if store.combatClearsLoading {
+            // 불러오는 동안은 **스켈레톤**(9/30) — 다 불러오면 그 자리에 채워진다.
+            CombatClearSkeleton()
+        } else if store.combatClearsFailed {
+            // 조회 실패는 '기록 없음'과 다르다 — 사유를 밝히고 재시도를 준다.
+            VStack(spacing: 6) {
+                Text("불러오지 못했어요").font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                GldsButton(title: "다시 시도", variant: .secondary, size: .s, fullWidth: false) { store.refreshCombatClears(force: true) }
             }
+            .frame(maxWidth: .infinity)
+            .padding(32)
+        } else {
+            // 로딩 중이 아닌데 비었다면 정말로 기록이 없는 것 — 둘을 구분해서 안내한다.
+            emptyNote("아직 엔드콘텐츠 기록이 없어요")
         }
-        // 진입할 때 받는다 — 시즌 2개치라 무거워서 게임정보 새로고침에 얹지 않았다.
-        .task { store.refreshCombatClears() }
-    }
-
-    /// 게임 필터 — 하나만 고르는 배타 선택이라 **GLDS 탭**(9/30), 고른 칸은 게임색. Android 와 같다.
-    private func gameChips(_ games: [String], selected: String?) -> some View {
-        GldsTabs(
-            labels: games.map { GameData.shared.byNameOrNull(name: $0)?.shortName ?? $0 },
-            selectedColors: games.map { g in
-                GameData.shared.byNameOrNull(name: g).map { Color(argb64: $0.color) } ?? accent.primary
-            },
-            selection: Binding(
-                get: { selected.flatMap { games.firstIndex(of: $0) } ?? 0 },
-                set: { i in selectedGame = games[i] }
-            )
-        )
     }
 
     private func emptyNote(_ text: String) -> some View {
@@ -105,492 +53,464 @@ struct CombatClearSection: View {
     }
 }
 
-private struct ModeCard: View {
-    let mode: CombatModeClears
-    /// 첫 카드만 펼쳐 둔다 — 나머지는 요약 한 줄로 접어 스크롤을 줄인다.
-    @State private var expanded: Bool
-    @State private var showPrevious = false
-    /// 시즌별(키 = 지난 시즌 여부) 펼친 층 이름. 없으면 맨 위 층만 펼친 기본값.
-    @State private var openRooms: [Bool: Set<String>] = [:]
-    @State private var showAll: Set<Bool> = []
-    /// 페이지 맨 아래 모드인가 — 그때는 아래 20 을 그대로 둔다.
-    let isLast: Bool
+/// 엔드콘텐츠 본 화면 — 히어로 + 모드 칩 + 「편성」 장부. 기록이 하나라도 있을 때만 그린다(없으면 [CombatClearSection]).
+/// 히어로가 상태바 · 헤더 뒤까지 색을 올리므로 지출 상세(`SpendingDetailView`)와 같은 틀을 쓴다.
+struct CombatClearHeroPage: View {
+    let store: SpendingStore
+    /// nil = 첫 게임(고른 게임이 목록에서 사라져도 첫 게임).
+    @State private var selectedGame: String?
+    /// nil = 그 게임의 첫 모드. 게임을 바꾸면 nil 로 돌아간다.
+    @State private var selectedMode: String?
+    /// 모드별(키 = 게임|모드) 지난 시즌 보기.
+    @State private var showPrevious: Set<String> = []
+    /// 모드 · 시즌별(키 = 게임|모드|이번 시즌 여부) 「더 보기」를 눌렀는가.
+    @State private var showAll: Set<String> = []
+    /// 맨 위를 벗어났는가(11/29 결정, 예전엔 히어로 끝). 헤더 아이콘 색·바 배경이 여기에 달려 있다.
+    @State private var pastHero = false
 
-    init(mode: CombatModeClears, initiallyExpanded: Bool, isLast: Bool) {
-        self.mode = mode
-        self.isLast = isLast
-        _expanded = State(initialValue: initiallyExpanded)
+    private struct Pick {
+        let games: [String]
+        let game: String
+        let modes: [CombatModeClears]
+        let mode: CombatModeClears
+        let clear: CombatClear
+        let key: String
     }
 
-    private var hasCurrent: Bool { mode.current?.hasLineup == true }
-    /// 이번 시즌 미도전이면 지난 시즌만 있다 — 그때는 토글 없이 지난 시즌을 보인다.
-    private var usingPrevious: Bool { (showPrevious || !hasCurrent) && mode.hasPrevious }
-    private var clear: CombatClear? { usingPrevious ? mode.previous : mode.current }
+    /// 지금 고른 게임 · 모드 · 시즌 — body 한 번에 한 번만 센다.
+    private var pick: Pick? {
+        let all = CombatClearLogic.shared.byMode(clears: store.combatClears)
+        let games = CombatClearLogic.shared.games(modes: all)
+        guard let game = selectedGame.flatMap({ games.contains($0) ? $0 : nil }) ?? games.first else { return nil }
+        let modes = all.filter { $0.game == game }
+        guard let mode = modes.first(where: { $0.mode == selectedMode }) ?? modes.first else { return nil }
+        let key = "\(mode.game)|\(mode.mode)"
+        // 이번 시즌 미도전이면 지난 시즌을 바로 보여 준다 — 빈 화면에 토글만 남으면 고장 난 것처럼 보인다.
+        let usePrevious = mode.current == nil || (showPrevious.contains(key) && mode.previous != nil)
+        guard let clear = usePrevious ? mode.previous : mode.current else { return nil }
+        return Pick(games: games, game: game, modes: modes, mode: mode, clear: clear, key: key)
+    }
 
-    // 카드 면을 걷었다(10/1) — 섹션 규격(좌우 20 · 위 22 · 아래 20). 접힘/펼침 · 누르는 자리는 그대로.
     var body: some View {
-        Group {
-            if !mode.emptyNote.isEmpty {
-                // 편성이 한 건도 없는 모드 — 펼칠 것이 없으니 접기 없이 제목 + 안내 한 줄(10/6).
-                // 섹션 규격 그대로: 좌우 20 · 위 22 · 아래 20 · 제목 17 → 14 → 본문 14. (Android 와 같다)
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) { gameTag; modeTitle }
-                    Text(mode.emptyNote)
-                        .font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        let p = pick
+        // 안전 영역 높이를 **여기서** 읽는다 — 아래 ScrollView 는 상단까지 올라가 그 안에서는 inset 이 0 이다(지출 상세와 같다).
+        GeometryReader { proxy in
+            if let p { content(p, topInset: proxy.safeAreaInsets.top) }
+        }
+        .background(Color.white.ignoresSafeArea())
+        .navigationTitle("엔드콘텐츠")
+        .toolbar(removing: GLGFormFactor.current == .duo ? .title : nil)
+        .navigationBarTitleDisplayMode(.inline)
+        // 히어로 위에서는 바 배경을 걷어 히어로 색이 상태바까지 이어지게 한다(지출 상세와 같다).
+        .modifier(GLGHiddenToolbarBackground(hidden: !pastHero))
+        .animation(.easeInOut(duration: 0.18), value: pastHero)
+        .toolbar { toolbarItems(p) }
+        // iOS 18 아이폰 GLDS 헤더 — [‹ | 엔드콘텐츠] + 게임 알약 + 새로고침 원. 히어로 위에서는 면 흰 55% · 아이콘 히어로 글자색.
+        .gldsPageHeader18("엔드콘텐츠", tint: heroTint18(p), fill: pastHero ? nil : GldsHeader18.heroFill,
+                          scrim: pastHero, overlay: true) {
+            trailing18(p)
+        }
+    }
+
+    // ── 헤더 ──
+
+    private func shortName(_ g: String) -> String { GameData.shared.byNameOrNull(name: g)?.shortName ?? g }
+
+    private func gameBinding(_ p: Pick?) -> Binding<String> {
+        Binding(get: { p?.game ?? "" }, set: { selectedGame = $0; selectedMode = nil })
+    }
+
+    /// iOS 26 · iPad 툴바 — 게임 메뉴(게임이 둘 이상일 때) + 새로고침.
+    @ToolbarContentBuilder
+    private func toolbarItems(_ p: Pick?) -> some ToolbarContent {
+        if let p, p.games.count > 1 {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("게임 선택", selection: gameBinding(p)) {
+                        ForEach(p.games, id: \.self) { g in Text(shortName(g)).tag(g) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(shortName(p.game)).font(.pretendard(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(GLGColor.textPrimary)
                 }
-                .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
-            } else if expanded, let clear {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
-                    SeasonBody(
-                        clear: clear,
-                        openRooms: Binding(
-                            get: { openRooms[usingPrevious] },
-                            set: { openRooms[usingPrevious] = $0 }
-                        ),
-                        showAll: Binding(
-                            get: { showAll.contains(usingPrevious) },
-                            set: { if $0 { showAll.insert(usingPrevious) } else { showAll.remove(usingPrevious) } }
-                        )
-                    )
-                }
-                // 펼친 모드는 마지막이 층 줄 · 더 보기(아래 약 12)라 섹션 아래 8 — 띠까지 눈에 20(10/1).
-                // 안내 글(note)로 끝나거나 페이지 맨 아래면 20.
-                .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, isLast || !clear.note.isEmpty ? 20 : 8)
-            } else {
-                // 접힌 줄은 섹션 여백을 버튼 라벨 안에서 준다 — 화면 폭 전체가 눌린다.
-                collapsedRow
+                .accessibilityLabel("게임 선택 · \(shortName(p.game))")
+            }
+            // iOS 26 은 붙은 툴바 항목을 한 캡슐로 묶는다 — 스페이서로 갈라 메뉴 · 새로고침을 따로 세운다(지출 상세와 같다).
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
         }
+        ToolbarItem(placement: .topBarTrailing) {
+            // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
+            // 아이콘과 스피너를 **겹쳐 두고 보이기만** 바꾼다(9/30) — 내용을 갈아 끼우면 헤더 글래스 버튼이
+            // 지웠다 다시 그려져 누를 때마다 사라졌다 나타났다.
+            Button { store.refreshCombatClears(force: true) } label: {
+                ZStack {
+                    GLGLineIcon("IconRefresh", label: "새로고침").opacity(store.combatClearsLoading ? 0 : 1)
+                    if store.combatClearsLoading { GldsSpinner(size: 17, lineWidth: 2) }
+                }
+            }
+            .disabled(store.combatClearsLoading)
+            .accessibilityLabel("새로고침")
+        }
+    }
+
+    /// iOS 18 아이폰 헤더 아이콘 색 — 히어로 위에서만 히어로 글자색, 지나면 본문색(nil).
+    private func heroTint18(_ p: Pick?) -> Color? {
+        guard !pastHero, let p else { return nil }
+        return ink(p.mode)
+    }
+
+    /// iOS 18 아이폰 헤더 오른쪽 — 게임 알약 + 새로고침 원(툴바와 같은 동작). iOS 18 헤더는 곧 걷을 예정이라 알약은 흰 면 그대로다.
+    @ViewBuilder
+    private func trailing18(_ p: Pick?) -> some View {
+        if let p, p.games.count > 1 {
+            Menu {
+                Picker("게임 선택", selection: gameBinding(p)) {
+                    ForEach(p.games, id: \.self) { g in Text(shortName(g)).tag(g) }
+                }
+            } label: {
+                GldsHeaderDropdownPillLabel(label: shortName(p.game))
+            }
+            .menuStyle(.button)
+            .buttonStyle(GldsHeaderButtonStyle())
+        }
+        GldsHeaderCircleButton(icon: "IconRefresh", label: "새로고침", loading: store.combatClearsLoading,
+                               tint: heroTint18(p), fill: pastHero ? nil : GldsHeader18.heroFill) {
+            store.refreshCombatClears(force: true)
+        }
+        .disabled(store.combatClearsLoading)
+    }
+
+    // ── 본문 ──
+
+    /// 파스텔 위에 얹는 글자색 — 게임색을 검정 쪽으로 눌러 같은 계열을 유지한다(지출 상세 히어로와 같은 값).
+    private func ink(_ m: CombatModeClears) -> Color { Color(argb64: m.gameColor).mix(with: .black, by: 0.62) }
+
+    private func content(_ p: Pick, topInset: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                hero(p, topInset: topInset)
+                // 히어로 바로 아래엔 띠를 두지 않는다 — 히어로의 둥근 아래 모서리가 회색 띠 위에 떠 보인다.
+                modeChips(p)
+                // 미도전 모드는 히어로의 안내 한 줄로 끝난다 — 편성 섹션 없음.
+                if p.mode.emptyNote.isEmpty { lineupSection(p) }
+            }
+        }
+        .scrollIndicators(.hidden)
+        // 히어로 색이 상태바까지 이어지도록 스크롤 영역을 위로 올린다. 히어로가 `topInset` 만큼 스스로 내려간다.
+        .ignoresSafeArea(.container, edges: .top)
+        // 히어로 하단이 바 아래로 사라지는 순간을 경계로 삼는다(지출 상세와 같다).
+        // 결정(11/29): 맨 위를 벗어나는 순간(scroll > 0)으로 앞당긴다 — 히어로 위로 본문이 올라오며 헤더 버튼과 겹쳐 보였다(Android 와 같다).
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top > 0
+        } action: { _, newValue in
+            pastHero = newValue
+        }
+    }
+
+    /// 히어로 — 모드 · 시즌 → 큰 값(값 한 모양) → 보조 줄 → 이 시즌 가장 많이 쓴 캐릭터.
+    private func hero(_ p: Pick, topInset: CGFloat) -> some View {
+        let base = Color(argb64: p.mode.gameColor)
+        let ink = self.ink(p.mode)
+        let logic = CombatClearLogic.shared
+        let roster = Array(p.clear.roster.prefix(6))
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(logic.heroLabel(clear: p.clear))
+                .font(.pretendard(size: 13, weight: .bold)).foregroundStyle(ink.opacity(0.72)).lineLimit(1)
+            if !p.mode.emptyNote.isEmpty {
+                // 미도전 — 큰 값 자리에 안내 한 줄(27.60.0 시안 밖 기본값). 주력 줄도 없다.
+                Text(p.mode.emptyNote)
+                    .font(.pretendard(size: 17, weight: .bold)).foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+            } else {
+                let value = logic.value(clear: p.clear)
+                // 점수 모드인데 점수가 안 왔으면 큰 값 자리 없이 라벨 · 보조만(「★0」을 그리지 않는다, Android 와 같다).
+                if !value.value.isEmpty {
+                    ClearValueView(value: value, color: ink, big: true).padding(.top, 6)
+                }
+                Text(logic.heroSub(clear: p.clear))
+                    .font(.pretendard(size: 13)).foregroundStyle(ink.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, value.value.isEmpty ? 6 : 4)
+                if !roster.isEmpty {
+                    Text(logic.rosterTitle(clear: p.clear))
+                        .font(.pretendard(size: 13, weight: .bold)).foregroundStyle(ink.opacity(0.72))
+                        .padding(.top, 18)
+                    // 6칸 고정 — 적게 쓴 시즌도 초상이 같은 자리에 선다(Android 와 같다).
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(0..<6, id: \.self) { i in
+                            Group {
+                                if i < roster.count { HeroAvatar(avatar: roster[i], ink: ink) } else { Color.clear.frame(height: 1) }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    // 머리 → 링 8(원까지 10) — 시안 .mrow margin-top 10 은 원 기준이고 링 2 는 바깥이다(Android 와 같다).
+                    .padding(.top, 8)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 22)
+        // 상태바(topInset) 아래에서 시작한다 — 지출 상세 히어로와 같은 값. iOS 18 아이폰은 GLDS 헤더(64) 아래 12(Android 와 같다).
+        .padding(.top, GldsHeader18.isActive ? topInset + GldsHeader18.pageHeight + 12 : topInset + 26)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // `padding(.top, -800)` — 아래로 당겼을 때(바운스) 히어로 위가 드러나 흰 배경이 비치지 않게.
+        .background(
+            UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [base.mix(with: .white, by: 0.80), base.mix(with: .white, by: 0.66)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                .padding(.top, -800)
+                .ignoresSafeArea(edges: .horizontal)
+        )
     }
 
-    /// 게임 태그 — 색 점만으로는 무슨 게임인지 알 수 없다 — 짧은 태그를 함께 둔다(GI·HSR 표기와 동일 체계).
-    private var gameTag: some View {
-        Text(mode.gameShort)
-            .font(.pretendard(size: 12, weight: .bold)) // 10 → 12(10/1)
-            .foregroundStyle(Color(argb64: mode.gameColor))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color(argb64: mode.gameColor).opacity(0.12))
-            )
+    /// 모드 칩 — 가로 스크롤 한 줄. 고른 칩은 게임색 12% 면 + 히어로 글자색. 선택이 바뀌면 그 칩이 보이게 민다.
+    private func modeChips(_ p: Pick) -> some View {
+        let base = Color(argb64: p.mode.gameColor)
+        let ink = self.ink(p.mode)
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(p.modes, id: \.mode) { m in
+                        GldsChip(label: m.mode, selected: m.mode == p.mode.mode, color: base, selectedContentColor: ink) {
+                            selectedMode = m.mode
+                        }
+                        .id(m.mode)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+            // anchor 없이 — 이미 보이면 움직이지 않고, 가려졌으면 보일 만큼만 민다.
+            .onChange(of: p.mode.mode) { _, new in withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(new) } }
+        }
+        .padding(.top, 16)
     }
 
-    private var modeTitle: some View {
-        Text(mode.mode)
-            .font(.pretendard(size: 17, weight: .bold)) // 섹션 제목 규격 17(10/1)
-            .foregroundStyle(GLGColor.textPrimary)
-            .lineLimit(1)
-    }
-
-    /// 게임 태그 + 모드명 + (두 시즌이 다 있을 때만) 시즌 세그먼트.
-    private var header: some View {
-        HStack(spacing: 8) {
-            gameTag
-            modeTitle
-            Spacer(minLength: 8)
-            if hasCurrent && mode.hasPrevious {
-                // GLDS 탭(2.1 규칙 하나) — Android SeasonSegment 와 같은 168 폭.
+    /// 「편성」 섹션 — 머리(+ 두 시즌이 다 있으면 시즌 탭) → 장부 줄 → 더 보기 → 안내 한 줄.
+    private func lineupSection(_ p: Pick) -> some View {
+        let rooms = CombatClearLogic.shared.displayRooms(clear: p.clear)
+        let allKey = "\(p.key)|\(p.clear.current)"
+        let visible = showAll.contains(allKey) ? rooms : Array(rooms.prefix(visibleFloors))
+        // 한 모드 안에 라벨 있는 줄(전반 · 후반)이 하나라도 있으면 모든 줄이 라벨 칸 28 을 비워 초상 세로축을 맞춘다.
+        let labeled = rooms.contains { !$0.secondHalf.isEmpty }
+        let hasTabs = p.mode.current != nil && p.mode.previous != nil
+        return GldsSection("편성") {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(visible.enumerated()), id: \.offset) { _, room in
+                    LedgerRow(room: room, season: p.clear.season, labeled: labeled)
+                }
+                if visible.count < rooms.count {
+                    // 버튼 글자 시작선을 방 이름 시작선에 맞춘다 — 버튼 좌우 여백 12 만큼 왼쪽으로 당긴다.
+                    GldsButton(title: CombatClearLogic.shared.moreLabel(mode: p.mode.mode, remaining: Int32(rooms.count - visible.count)),
+                               variant: .text, size: .xs, fullWidth: false) {
+                        withAnimation(.easeInOut(duration: 0.2)) { _ = showAll.insert(allKey) }
+                    }
+                    .padding(.top, 4)
+                    .offset(x: -12)
+                }
+                // 편성 상세가 안 오는 층(시유 방어전 1~3층) 안내 — 목록에서 말없이 빠지면 누락처럼 보인다.
+                if !p.clear.note.isEmpty {
+                    GldsHairline()
+                    Text(p.clear.note)
+                        .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 12)
+                }
+            }
+        } trailing: {
+            if hasTabs {
+                // GLDS 탭 — Android SeasonSegment 와 같은 168 폭.
                 GldsTabs(labels: ["이번 시즌", "지난 시즌"], selection: Binding(
-                    get: { showPrevious ? 1 : 0 }, set: { showPrevious = $0 == 1 }
+                    get: { showPrevious.contains(p.key) ? 1 : 0 },
+                    set: { if $0 == 1 { showPrevious.insert(p.key) } else { showPrevious.remove(p.key) } }
                 ))
                 .frame(width: 168)
             }
         }
     }
+}
 
+/// 값 한 모양 — [별 아이콘] V [/D]. 히어로(32 · 별 24 칸)와 장부(15 · 별 14 칸)가 같이 쓴다(Android ValueRow).
+private struct ClearValueView: View {
+    let value: ClearValue
+    let color: Color
+    let big: Bool
 
-    /// 접힌 카드 — 태그 + 모드명 + 별 요약 + 화살표. 누르면 펼친다.
-    private var collapsedRow: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.2)) { expanded = true }
-        } label: {
-            HStack(spacing: 8) {
-                gameTag
-                modeTitle
-                Spacer(minLength: 8)
-                if let clear {
-                    if clear.scoreLabel.isEmpty {
-                        StarTotal(summary: CombatClearLogic.shared.summary(clear: clear), size: 14, denominatorSize: 12)
-                    } else {
-                        // 평가 모드(시유 방어전) — 별 대신 "S+ · 점수 / 만점".
-                        Text(clear.scoreLabel)
-                            .font(.pretendard(size: 13, weight: .bold))
-                            .foregroundStyle(GLGColor.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(GLGColor.textSecondary)
+    var body: some View {
+        HStack(alignment: .center, spacing: big ? 6 : 3) {
+            if value.star {
+                // Android Material Star 24/14 칸의 별 크기(약 20/12)에 맞춘다.
+                Image(systemName: "star.fill")
+                    .resizable().scaledToFit()
+                    .frame(width: big ? 20 : 12, height: big ? 20 : 12)
+                    .foregroundStyle(starGold)
             }
-            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 20)
-            .contentShape(Rectangle())
+            HStack(alignment: .firstTextBaseline, spacing: big ? 4 : 0) {
+                Text(value.value)
+                    .font(.pretendard(size: big ? 32 : 15, weight: big ? .black : .bold))
+                    .tracking(big ? -0.5 : 0)
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                if !value.of.isEmpty {
+                    Text(value.of)
+                        .font(.pretendard(size: big ? 17 : 13, weight: big ? .bold : .medium))
+                        .foregroundStyle(big ? color.opacity(0.55) : GLGColor.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
         }
-        .buttonStyle(.plain)
+        // 아이콘엔 설명을 달지 않는다 — 숫자만 읽히면 무엇의 개수인지 알 수 없어 한 덩어리로 읽힌다.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(value.star
+            ? (value.of.isEmpty ? "별 \(value.value)" : "별 \(value.value) / \(value.of.dropFirst())")
+            : value.value)
     }
 }
 
-/// 시즌 하나 = 요약 + 진행 막대 + 주력 스트립 + 층 목록.
-private struct SeasonBody: View {
-    let clear: CombatClear
-    @Binding var openRooms: Set<String>?
-    @Binding var showAll: Bool
-    @Environment(\.glgAccent) private var accent
+/// 히어로 주력 초상 — 44 · 흰 72% 면 · 흰 링 2 + 이름 12 ink.
+private struct HeroAvatar: View {
+    let avatar: CombatAvatar
+    let ink: Color
 
     var body: some View {
-        let summary = CombatClearLogic.shared.summary(clear: clear)
-        let rooms = CombatClearLogic.shared.displayRooms(clear: clear)
-        let roster = clear.roster
-        let usage = clear.usage
-        // 기본은 맨 위(가장 높은) 층만 펼친다.
-        let open = openRooms ?? Set(rooms.prefix(1).map(\.name))
-        let visible = showAll ? rooms : Array(rooms.prefix(visibleFloors))
-        VStack(alignment: .leading, spacing: 14) {
-            summaryBlock(summary)
-            // 만점을 모르면(점수 기반 모드) 채울 기준이 없다 — 막대를 그리지 않는다. 평가 모드도 별 막대는 뺀다.
-            if summary.maxStars > 0 && clear.scoreLabel.isEmpty {
-                HStack(spacing: 3) {
-                    ForEach(Array(rooms.enumerated()), id: \.offset) { _, r in
-                        Capsule()
-                            .fill(r.stars >= r.maxStars ? starGold : r.stars > 0 ? starPartial : GLGColor.divider)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 6)
+        VStack(spacing: 4) {
+            GLGRemoteImage(url: URL(string: avatar.iconUrl), side: 44) { Color.clear }
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.white.opacity(0.72)))
+                .clipShape(Circle())
+                // 링은 원 바깥 2 — 링까지 48 칸, 이름은 원에서 6 아래(링 2 + 4).
+                .padding(2)
+                .background(Circle().fill(Color.white.opacity(0.9)))
+            if !avatar.name.isEmpty {
+                Text(avatar.name)
+                    .font(.pretendard(size: 12)).foregroundStyle(ink)
+                    .lineLimit(1).padding(.horizontal, 2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 장부 한 줄 — 타이틀 줄 [방 이름 6 보조(스타라이즈 · 시각/점수) … 값] → 10 → 편성들(전체 폭). 위에 헤어라인.
+private struct LedgerRow: View {
+    let room: CombatRoom
+    let season: String
+    let labeled: Bool
+
+    var body: some View {
+        let value = CombatClearLogic.shared.roomValue(room: room)
+        let meta = CombatClearLogic.shared.roomMeta(room: room, season: season)
+        let split = !room.secondHalf.isEmpty
+        // 두 줄의 초상 칸 수를 맞춘다 — 화폐전쟁 앞줄 4 · 뒷줄 5 도 세로로 줄이 선다.
+        let slots = max(room.firstHalf.filter { !$0.isBuddy }.count, room.secondHalf.filter { !$0.isBuddy }.count)
+        VStack(spacing: 0) {
+            GldsHairline()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    // 값은 줄지 않는다(fixedSize) — 남은 폭은 이름이 먼저 갖고(layoutPriority 1) 보조가 먼저 줄어든다(Android 와 같다).
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        // 시즌명 접두 · 스타라이즈 꼬리만 뗀다 — 규칙은 Shared CombatClearLogic.roomLabel.
+                        Text(CombatClearLogic.shared.roomLabel(name: room.name, season: season))
+                            .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        if !meta.isEmpty {
+                            Text(meta)
+                                .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !value.value.isEmpty {
+                        ClearValueView(value: value, color: GLGColor.textPrimary, big: false).fixedSize()
                     }
                 }
-                .accessibilityHidden(true)
+                // 편성은 늘 펼친다 — "누구로 깼는지"가 이 화면의 전부라 접어 두면 한 번 더 눌러야 보였다.
+                VStack(spacing: 10) {
+                    // 한 편성뿐인 모드(현실 속 환상극)는 라벨이 없다 — '전반' 이 붙으면 후반이 빠진 것처럼 읽힌다.
+                    TeamRow(label: split ? room.firstLabel : nil, reserveLabel: labeled, team: room.firstHalf, slots: slots)
+                    if split { TeamRow(label: room.secondLabel, reserveLabel: labeled, team: room.secondHalf, slots: slots) }
+                }
+                .frame(maxWidth: .infinity)
             }
-            if !roster.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("이 시즌 주력")
-                        .font(.pretendard(size: 13, weight: .bold)) // 11 → 13(10/1)
-                        .foregroundStyle(GLGColor.textSecondary)
-                    // 6명을 좌우 끝까지 벌린다 — 왼쪽에 몰아두면 오른쪽이 통째로 비어 화면이 치우쳐 보인다.
-                    // (Compose 패리티: CombatClearSection.kt 의 Arrangement.SpaceBetween)
-                    HStack(spacing: 0) {
-                        ForEach(Array(roster.prefix(6).enumerated()), id: \.element.id) { i, a in
-                            if i > 0 { Spacer(minLength: 4) }
-                            AvatarChip(avatar: a, count: usage[KotlinInt(int: a.id)]?.intValue ?? 0,
-                                       side: 44, cell: 52, nameSize: 10)
-                        }
+            .padding(.vertical, 14)
+        }
+    }
+}
+
+/// 편성 한 줄 — [라벨 칸 28] + 초상 칸(균등 폭).
+/// 젠레스 뱅부는 **세로 구분선 뒤**에 따로 둔다(9/30) — 요원과 같은 줄에 섞이면 네 번째 요원처럼 읽혔다.
+/// 칸은 **모두 같은 폭**(요원 · 뱅부) — 구분선은 1pt 라 간격을 흐트러뜨리지 않는다(Android 와 같다).
+private struct TeamRow: View {
+    let label: String?
+    let reserveLabel: Bool
+    let team: [CombatAvatar]
+    let slots: Int
+
+    var body: some View {
+        let agents = team.filter { !$0.isBuddy }
+        if !team.isEmpty {
+            HStack(alignment: .top, spacing: 0) {
+                if reserveLabel {
+                    Text(label ?? "")
+                        .font(.pretendard(size: 12, weight: .bold)).foregroundStyle(GLGColor.textSecondary)
+                        .lineLimit(1)
+                        .frame(width: 28, height: 36, alignment: .leading)
+                }
+                ForEach(0..<slots, id: \.self) { i in
+                    Group {
+                        if i < agents.count { Portrait(avatar: agents[i]) } else { Color.clear.frame(height: 1) }
                     }
                     .frame(maxWidth: .infinity)
                 }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(visible.enumerated()), id: \.offset) { _, room in
-                    GiHairline()
-                    let isOpen = open.contains(room.name)
-                    RoomRow(room: room, season: clear.season, expanded: isOpen) {
-                        var next = open
-                        if isOpen { next.remove(room.name) } else { next.insert(room.name) }
-                        withAnimation(.easeInOut(duration: 0.2)) { openRooms = next }
-                    }
-                }
-                if !showAll && rooms.count > visibleFloors {
-                    GiHairline()
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showAll = true }
-                    } label: {
-                        Text("아래 \(rooms.count - visibleFloors)개 층 더 보기")
-                            .font(.pretendard(size: 13, weight: .bold))
-                            .foregroundStyle(accent.deep)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            // Android 와 같은 위 14 · 아래 12(10/1) — 섹션 아래 8 과 합쳐 띠까지 눈에 20.
-                            .padding(.top, 14).padding(.bottom, 12)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                // 편성 상세가 안 오는 층(시유 방어전 1~3층) 안내 — 목록에서 말없이 빠지면 누락처럼 보인다.
-                if !clear.note.isEmpty {
-                    GiHairline()
-                    Text(clear.note)
-                        .font(.pretendard(size: 12))
-                        .foregroundStyle(GLGColor.textSecondary)
-                        .padding(.top, 12)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// "★ 35 / 36" + 시즌명 · N개 층 기록. 만점을 모르면 분모를 뺀다.
-    private func summaryBlock(_ s: ClearSummary) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 10) {
-            if clear.scoreLabel.isEmpty {
-                StarTotal(summary: s, size: 26, denominatorSize: 15)
-            } else {
-                Text(clear.scoreLabel)
-                    .font(.pretendard(size: 20, weight: .bold))
-                    .foregroundStyle(GLGColor.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            Text(clear.season.isEmpty ? "\(s.rooms)개 층 기록" : "\(clear.season) · \(s.rooms)개 층 기록")
-                .font(.pretendard(size: 13))
-                .foregroundStyle(GLGColor.textSecondary)
-                .lineLimit(1)
-        }
-    }
-}
-
-/// "★ 35 / 36" — 만점을 모르면(maxStars == 0) 분모를 뺀다.
-private struct StarTotal: View {
-    let summary: ClearSummary
-    let size: CGFloat
-    let denominatorSize: CGFloat
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("★ \(summary.stars)")
-                .font(.pretendard(size: size, weight: .bold))
-                .foregroundStyle(GLGColor.textPrimary)
-            if summary.maxStars > 0 {
-                Text(" / \(summary.maxStars)")
-                    .font(.pretendard(size: denominatorSize, weight: .medium))
-                    .foregroundStyle(GLGColor.textSecondary)
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary.maxStars > 0 ? "별 \(summary.stars) / \(summary.maxStars)" : "별 \(summary.stars)")
-    }
-}
-
-private struct RoomRow: View {
-    let room: CombatRoom
-    let season: String
-    let expanded: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        if expanded {
-            VStack(alignment: .leading, spacing: 10) {
-                Button(action: toggle) {
-                    HStack(spacing: 8) {
-                        floorName
-                        stars
-                        Spacer(minLength: 8)
-                        if !room.detail.isEmpty {
-                            Text(room.detail)
-                                .font(.pretendard(size: 12))
-                                .foregroundStyle(GLGColor.textSecondary)
-                                .lineLimit(1)
-                        }
-                        chevron("chevron.up")
-                    }
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                panel
-            }
-            .padding(.vertical, 12)
-        } else {
-            Button(action: toggle) {
-                HStack(spacing: 8) {
-                    floorName.frame(minWidth: 36, alignment: .leading)
-                    stars
-                    Spacer(minLength: 4)
-                    // 좁은 폭에서 8명이 안 들어가면 전반만 보인다 — 겹치거나 잘리는 것보다 낫다.
-                    ViewThatFits(in: .horizontal) {
-                        miniLineups(showSecond: true)
-                        miniLineups(showSecond: false)
-                        EmptyView()
-                    }
-                    .accessibilityHidden(true)
-                    chevron("chevron.down")
-                }
-                // Android RoomCollapsed 와 같은 규격 — 위아래 12 · 전체 최소 44(10/1, 섹션 끝 → 띠 간격을 맞추려고).
-                .padding(.vertical, 12)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var floorName: some View {
-        // 표기는 API 원문 그대로 — 인게임 용어를 우리가 재구성하지 않는다.
-        Text(CombatClearLogic.shared.roomLabel(name: room.name, season: season))
-            .font(.pretendard(size: 14, weight: .bold))
-            .foregroundStyle(GLGColor.textPrimary)
-            .lineLimit(1)
-    }
-
-    /// 만점을 아는 모드만 분모를 붙인다 — 점수 기반(허구 이야기·종말의 환영)은 만점이 층마다 달라
-    /// 고정 분모를 쓰면 "★4/3" 같은 값이 나온다.
-    @ViewBuilder private var stars: some View {
-        if !room.rating.isEmpty {
-            // 평가 모드(시유 방어전) — 별 칩 자리에 같은 모양·색으로 등급을 둔다.
-            Text(room.rating)
-                .font(.pretendard(size: 12, weight: .bold))
-                .foregroundStyle(starGold)
-                .accessibilityLabel("평가 \(room.rating)")
-        } else if room.stars > 0 {
-            StarCount(label: room.maxStars > 0 ? "\(room.stars)/\(room.maxStars)" : "\(room.stars)",
-                      description: room.maxStars > 0 ? "별 \(room.stars) / \(room.maxStars)" : "별 \(room.stars)",
-                      size: 12)
-                .foregroundStyle(starGold)
-        }
-    }
-
-    private func chevron(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(GLGColor.textSecondary)
-    }
-
-    /// 접힌 줄의 미니 편성 — 색 막대(전반 파랑·후반 주황) + 22pt 얼굴 4개씩. 후반이 없으면 막대도 뺀다.
-    private func miniLineups(showSecond: Bool) -> some View {
-        let split = !room.secondHalf.isEmpty
-        return HStack(spacing: 8) {
-            miniGroup(room.firstHalf, bar: split ? firstHalfColor : nil)
-            if split && showSecond { miniGroup(room.secondHalf, bar: secondHalfBar) }
-        }
-        .fixedSize()
-    }
-
-    private func miniGroup(_ team: [CombatAvatar], bar: Color?) -> some View {
-        HStack(spacing: 3) {
-            if let bar { RoundedRectangle(cornerRadius: 3).fill(bar).frame(width: 5, height: 18) }
-            ForEach(Array(team.prefix(4).enumerated()), id: \.offset) { _, a in
-                // 뱅부는 작은 둥근 사각형 — 요원 얼굴과 구분한다. 폭이 모자라면 ViewThatFits 가 후반째 걷는다.
-                let side: CGFloat = a.isBuddy ? 16 : 22
-                GLGRemoteImage(url: URL(string: a.iconUrl), side: side) {
-                    Color.gray.opacity(0.15)
-                }
-                .frame(width: side, height: side)
-                .clipShape(a.isBuddy ? AnyShape(RoundedRectangle(cornerRadius: 4)) : AnyShape(Circle()))
-            }
-        }
-    }
-
-    /// 펼친 층 — 옅은 판 위에 전반/후반을 세로로 쌓는다. 가로로 나란히 놓으면 8명이 한 줄에 들어가
-    /// 알아볼 수 없이 작아진다. 후반이 없는 모드는 칩 없이 한 줄.
-    private var panel: some View {
-        VStack(spacing: 10) {
-            if room.secondHalf.isEmpty {
-                HalfRow(chip: nil, team: room.firstHalf)
-            } else {
-                HalfRow(chip: (room.firstLabel, firstHalfColor, firstHalfTint), team: room.firstHalf)
-                Rectangle().fill(panelDivider).frame(height: 1)
-                HalfRow(chip: (room.secondLabel, secondHalfText, secondHalfTint), team: room.secondHalf)
-            }
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(panelFill))
-    }
-}
-
-private struct HalfRow: View {
-    let chip: (label: String, text: Color, fill: Color)?
-    let team: [CombatAvatar]
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let chip {
-                Text(chip.label)
-                    .font(.pretendard(size: 12, weight: .bold))
-                    .foregroundStyle(chip.text)
-                    .frame(width: 38)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(chip.fill))
-            }
-            // 4명이 남는 폭을 나눠 가지게 한다 — 왼쪽에 붙여 두면 오른쪽 절반이 비어 치우쳐 보인다.
-            // (Compose 패리티: CombatClearSection.kt 의 Arrangement.SpaceBetween)
-            // 젠레스 뱅부는 **세로 구분선 뒤**에 따로 둔다(9/30) — 요원과 같은 줄에 섞이면 네 번째 요원처럼 읽혔다.
-            let agents = team.filter { !$0.isBuddy }
-            // 칸은 **모두 같은 폭**(요원 · 뱅부) — 구분선은 1pt 라 간격을 흐트러뜨리지 않는다(Android 와 같다).
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(agents, id: \.id) { a in
-                    AvatarChip(avatar: a, count: 0, side: 44, cell: 60, nameSize: 10.5).frame(maxWidth: .infinity)
-                }
                 if let buddy = team.first(where: { $0.isBuddy }) {
-                    Rectangle().fill(Color(hex: 0xFFE3E5EA)).frame(width: 1).padding(.vertical, 6)
-                    AvatarChip(avatar: buddy, count: 0, side: 44, cell: 60, nameSize: 10.5).frame(maxWidth: .infinity)
+                    // 세로선 1 × 20 — 초상 36 의 가운데(위 8).
+                    Rectangle().fill(Color(hex: 0xFFE3E5EA)).frame(width: 1, height: 20).padding(.top, 8)
+                    Portrait(avatar: buddy).frame(maxWidth: .infinity)
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-/// 캐릭터 하나 — 아이콘 + (있으면) 이름.
-///
-/// `count` 가 2 이상이면 등장 횟수를 아이콘 우측 상단에 얹는다. 예전엔 얼굴 아래를 큼직하게 덮어
-/// 누구인지 알아보기 어려웠다. HoYoLAB 이 이름을 안 줘서 이름은 비어 있을 수 있다(그때는 아이콘만).
-private struct AvatarChip: View {
+/// 초상 하나 — 원 36(#F7F8FA · 테두리 1 #EEF0F2) + 이름 12(위 4). 뱅부는 둥근 사각 36 · 반경 10.
+/// 이름이 이 화면의 요점이라 보조색이 아니라 본문색으로. HoYoLAB 이 이름을 안 주면(캐시 미보유) 아이콘만 남는다.
+private struct Portrait: View {
     let avatar: CombatAvatar
-    let count: Int
-    let side: CGFloat
-    let cell: CGFloat
-    let nameSize: CGFloat
 
     var body: some View {
-        if avatar.isBuddy { buddy } else { agent }
-    }
-
-    /// 젠레스 뱅부 — 요원보다 작은 32pt 둥근 사각형 + 이름(nanoka 도감에서 받는다, 9/30).
-    /// 요원 아이콘 칸(side) 가운데에 놓아 이름 줄이 요원 이름과 같은 높이에 온다.
-    private var buddy: some View {
-        VStack(spacing: 3) {
-            // 요원과 같은 크기(side) — 모양(둥근 사각형)으로만 구분한다(9/30).
-            GLGRemoteImage(url: URL(string: avatar.iconUrl), side: side) {
-                Color.gray.opacity(0.15)
-            }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            if !avatar.name.isEmpty {
-                Text(avatar.name)
-                    .font(.pretendard(size: nameSize))
-                    .foregroundStyle(GLGColor.textPrimary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(width: cell)
-    }
-
-    private var agent: some View {
-        VStack(spacing: 3) {
-            ZStack(alignment: .topTrailing) {
-                GLGRemoteImage(url: URL(string: avatar.iconUrl), side: side) {
-                    Circle().fill(Color.gray.opacity(0.15))
-                }
-                .frame(width: side, height: side)
-                .clipShape(Circle())
-                if count > 1 {
-                    // 원은 정사각형 안에 내접한다 → topTrailing 은 원 **바깥** 대각선 빈 공간이라,
-                    // 그대로 두면 뱃지가 얼굴에서 떨어져 아래로 처진 것처럼 보인다. 원 테두리에 물리게 민다.
-                    // 흰 링은 캐릭터 일러스트 위에서 뱃지 경계를 살린다.
-                    Text("\(count)")
-                        .font(.pretendard(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 13, height: 13)
-                        .background(Circle().fill(starGold))
-                        .padding(1.5)
-                        .background(Circle().fill(Color.white))
-                        .offset(x: 3, y: -3)
-                }
+        VStack(spacing: 4) {
+            if avatar.isBuddy {
+                GLGRemoteImage(url: URL(string: avatar.iconUrl), side: 36) { Color.gray.opacity(0.15) }
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else {
+                GLGRemoteImage(url: URL(string: avatar.iconUrl), side: 36) { Color.clear }
+                    .frame(width: 36, height: 36)
+                    .background(portraitFill)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(gldsHairColor, lineWidth: 1))
             }
             if !avatar.name.isEmpty {
                 Text(avatar.name)
-                    .font(.pretendard(size: nameSize))
-                    .foregroundStyle(GLGColor.textPrimary)
-                    .lineLimit(1)
+                    .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textPrimary)
+                    .lineLimit(1).padding(.horizontal, 2)
             }
         }
-        .frame(width: cell)
     }
 }
 
-/// 클리어 편성 로딩 스켈레톤 — 모드 카드(게임 칩 · 모드명 · 점수 · 주력 6명 · 층 줄 2개)와 같은 뼈대 2장.
-/// 칸 수 · 크기 · 간격을 실물과 맞춰 로딩이 끝나는 순간 화면이 튀지 않게 한다. Android `CombatClearSkeleton` 과 같다.
+/// 엔드콘텐츠 첫 로딩 스켈레톤 — 예전 모드 카드(게임 칩 · 모드명 · 점수 · 주력 6명 · 층 줄 2개)와 같은 뼈대 2장.
+/// 새 구조(히어로 · 칩 · 장부)의 로딩 시안이 없어 예전 모양 그대로 둔다(27.60.0). Android `CombatClearSkeleton` 과 같다.
 private struct CombatClearSkeleton: View {
     var body: some View {
         GLGShimmerClock {

@@ -301,7 +301,7 @@ private struct GldsHeaderDividedCells<Content: View>: View {
  헤더 **드롭다운 알약** — 열면 시스템 `Menu` 가 붙는 자리(공지 게임 필터, Android `GlgHeaderDropdownPill`).
 
  고르지 않은 상태는 흰 면 · 본문색. [selected] 면 [color] 로 면을 채우고(테두리 없음 · 그림자는 그대로 — 떠 있는 건 같다)
- 글자와 ▾ 를 희게 뒤집는다 — 지금 무엇에 좁혀져 있는지가 색만으로 읽힌다. 글자 15 Bold · ▾ 12 Black(흰 90% · 본문 75%) · 좌우 16.
+ 글자와 셰브론을 희게 뒤집는다 — 지금 무엇에 좁혀져 있는지가 색만으로 읽힌다. 글자 15 Bold · chevron.down 11pt Bold(흰 90% · 본문 75%) · 간격 4 · 좌우 16.
  합친 캡슐 안에서는 흰 면은 걷되, 고른 색은 남긴다 — 그 색이 「걸려 있다」 는 정보다.
  */
 struct GldsHeaderDropdownPillLabel: View {
@@ -311,14 +311,15 @@ struct GldsHeaderDropdownPillLabel: View {
     @Environment(\.gldsHeaderMerged) private var merged
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Text(label)
                 .font(.pretendard(size: 15, weight: .bold))
                 .foregroundStyle(selected ? Color.white : GLGColor.textPrimary)
                 .lineLimit(1)
                 .fixedSize()
-            Text("▾")
-                .font(.pretendard(size: 12, weight: .black))
+            // 펼침 표시는 GLDS 칩 dropdown 과 같은 셰브론 11pt Bold · 간격 4(글자 「▾」 를 걷었다 — Android 와 같다).
+            Image(systemName: "chevron.down")
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(selected ? Color.white.opacity(0.9) : GLGColor.textPrimary.opacity(0.75))
         }
         .padding(.horizontal, 16)

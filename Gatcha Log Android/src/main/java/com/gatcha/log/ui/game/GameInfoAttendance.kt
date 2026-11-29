@@ -106,7 +106,7 @@ internal fun DailyHeroSection(
     onOpenAttendance: () -> Unit = {},
     /** 전투 진행도·수입 일지 상세로 — 데일리와 같은 '오늘 뭐 했나' 맥락이라 여기서 들어간다. */
     onOpenGameContent: (() -> Unit)? = null,
-    /** 클리어 편성으로 — 위 카드의 두 번째 줄. null 이면 줄 자체가 안 뜬다. */
+    /** 엔드콘텐츠로 — 위 카드의 두 번째 줄. null 이면 줄 자체가 안 뜬다. */
     onOpenClears: (() -> Unit)? = null,
 ) {
     // 헤더(버튼 줄)가 히어로 위에 겹친다 — 그만큼 아래에서 시작한다.
@@ -153,7 +153,7 @@ internal fun DailyHeroSection(
                             GameTaskRow(g, inProgress = checkingIn == g.gameKey, enabled = checkingIn == null) { onCheckIn(g.gameKey) }
                         }
                     }
-                    // 출석 · 전투 진행도 · 클리어 편성 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
+                    // 출석 · 전투 진행도 · 엔드콘텐츠 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
                     // 출석 실행은 위 게임별 줄과 상세에서.
                     Spacer(Modifier.height(12.dp))
                     DailyQuickButtons(
@@ -409,7 +409,7 @@ private fun GameTaskRow(g: DailyGameTasks, inProgress: Boolean, enabled: Boolean
 }
 
 /**
- * 출석 · 전투 진행도 · 클리어 편성 — 한 줄 3칸.
+ * 출석 · 전투 진행도 · 엔드콘텐츠 — 한 줄 3칸.
  *
  * 셋 다 "들어가서 보는 기록"이라 성격이 같다. 예전엔 출석이 접히는 카드, 나머지 둘이
  * 두 줄짜리 카드로 갈라져 있어 같은 부류가 세로로 세 덩어리를 잡아먹었다.
@@ -445,7 +445,7 @@ private fun DailyQuickButtons(
         }
         if (onOpenClears != null) {
             if (onOpenGameContent != null || !pending) DailyQuickDivider()
-            DailyQuickButton(Icons.Default.Groups, "클리어 편성", Modifier.weight(1f), onClick = onOpenClears)
+            DailyQuickButton(Icons.Default.Groups, "엔드콘텐츠", Modifier.weight(1f), onClick = onOpenClears)
         }
     }
 }

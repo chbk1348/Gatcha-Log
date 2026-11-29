@@ -136,11 +136,13 @@ struct GldsChipLabel: View {
     var removable: Bool = false
     /// 선택색 — 게임 칩처럼 칸 자체가 색을 갖는 자리. nil 이면 강조색(글자는 deep).
     var color: Color? = nil
+    /// 선택 글자색만 따로 — 엔드콘텐츠 모드 칩(27.60.0)은 면은 게임색 12%, 글자는 히어로 글자색. nil 이면 [color] · deep(Android 와 같다).
+    var selectedContentColor: Color? = nil
     @Environment(\.glgAccent) private var accent
 
     var body: some View {
         let tint = color ?? accent.primary
-        let fg = selected ? (color ?? accent.deep) : GLGColor.textPrimary
+        let fg = selected ? (selectedContentColor ?? color ?? accent.deep) : GLGColor.textPrimary
         HStack(spacing: 4) {
             Text(label).font(.pretendard(size: 14, weight: selected ? .bold : .semibold)).lineLimit(1)
             if dropdown { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(selected ? fg : GLGColor.textSecondary) }
@@ -149,8 +151,11 @@ struct GldsChipLabel: View {
         .foregroundStyle(fg)
         .padding(.horizontal, 16)
         .frame(height: 40)
-        .background(selected ? tint.opacity(0.12) : Color.white, in: Capsule())
-        .overlay(Capsule().strokeBorder(selected ? Color.clear : Color(hex: 0xFFE3E5EA), lineWidth: 1))
+        // 색끼리 섞지 않고 불투명도만 옮긴다(Android GldsChip 과 같다) — 반투명 12% ↔ 흰 면 · clear(투명 검정) ↔ 회색 테두리를
+        // 색으로 보간하면 중간에 진한 면 · 검은 테두리가 비쳐 이전 칩에 잔상이 남는다.
+        .background(Capsule().fill(tint.opacity(0.12)).opacity(selected ? 1 : 0))
+        .background(Capsule().fill(Color.white).opacity(selected ? 0 : 1))
+        .overlay(Capsule().strokeBorder(Color(hex: 0xFFE3E5EA), lineWidth: 1).opacity(selected ? 0 : 1))
         .contentShape(Capsule())
         .animation(.easeOut(duration: 0.15), value: selected)
     }
@@ -162,10 +167,11 @@ struct GldsChip: View {
     var dropdown: Bool = false
     var removable: Bool = false
     var color: Color? = nil
+    var selectedContentColor: Color? = nil
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            GldsChipLabel(label: label, selected: selected, dropdown: dropdown, removable: removable, color: color)
+            GldsChipLabel(label: label, selected: selected, dropdown: dropdown, removable: removable, color: color, selectedContentColor: selectedContentColor)
         }
         .buttonStyle(GldsChipPress())
     }

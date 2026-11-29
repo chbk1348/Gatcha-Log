@@ -419,18 +419,22 @@ fun GldsChip(
     removable: Boolean = false,
     /** 선택색 — 게임 칩처럼 칸 자체가 색을 갖는 자리. null 이면 강조색(글자는 deep). */
     color: Color? = null,
+    /** 선택 글자색만 따로 — 엔드콘텐츠 모드 칩(27.60.0)은 면은 게임색 12%, 글자는 히어로 글자색. null 이면 [color] · deep. */
+    selectedContentColor: Color? = null,
 ) {
     val accent = color ?: LocalAccent.current
-    val deep = color ?: LocalAccentDeep.current
-    val fill by animateColorAsState(if (selected) accent.copy(alpha = 0.12f) else Color.White, label = "gldsChipFill")
-    val border by animateColorAsState(if (selected) Color.Transparent else GldsChipLine, label = "gldsChipBorder")
+    val deep = selectedContentColor ?: color ?: LocalAccentDeep.current
+    // 색끼리 섞지 않고 불투명도만 옮긴다 — 반투명 12% 면 ↔ 흰 불투명 면을 색으로 애니메이션하면 알파가 따로 보간돼
+    // 중간에 선택 때보다 2배 넘게 진한 면 · 검은 테두리(Transparent = 투명 검정)가 비쳐 이전 칩에 잔상처럼 남았다.
+    val t by animateFloatAsState(if (selected) 1f else 0f, label = "gldsChipSelect")
     val shape = RoundedCornerShape(50)
     Row(
         modifier
             .height(40.dp)
             .clip(shape)
-            .background(fill)
-            .border(1.dp, border, shape)
+            .background(Color.White.copy(alpha = 1f - t))
+            .background(accent.copy(alpha = 0.12f * t))
+            .border(1.dp, GldsChipLine.copy(alpha = 1f - t), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

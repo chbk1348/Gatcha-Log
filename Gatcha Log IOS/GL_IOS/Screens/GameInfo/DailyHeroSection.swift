@@ -65,7 +65,7 @@ struct DailyHeroSection: View {
                                     gameTaskRow(g)
                                 }
                             }
-                            // 출석 · 전투 진행도 · 클리어 편성 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
+                            // 출석 · 전투 진행도 · 엔드콘텐츠 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
                             // 출석 실행은 위 게임별 줄과 상세에서.
                             DailyQuickButtons(summary: attendanceSummary,
                                               onOpenAttendance: onOpenAttendance,
@@ -329,7 +329,7 @@ struct DailyHeroSection: View {
 }
 
 /**
- 출석 · 전투 진행도 · 클리어 편성 — 한 줄 3칸.
+ 출석 · 전투 진행도 · 엔드콘텐츠 — 한 줄 3칸.
 
  셋 다 "들어가서 보는 기록"이라 성격이 같다. 예전엔 출석이 접히는 카드, 나머지 둘이
  두 줄짜리 카드로 갈라져 있어 같은 부류가 세로로 세 덩어리를 잡아먹었다.
@@ -358,7 +358,7 @@ private struct DailyQuickButtons: View {
             }
             if let onOpenClears {
                 if onOpenGameContent != nil || !pending { divider }
-                DailyQuickButton(icon: "person.3", title: "클리어 편성", onTap: onOpenClears)
+                DailyQuickButton(icon: "person.3", title: "엔드콘텐츠", onTap: onOpenClears)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

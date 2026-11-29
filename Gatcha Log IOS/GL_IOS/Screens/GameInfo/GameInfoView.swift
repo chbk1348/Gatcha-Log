@@ -101,30 +101,7 @@ struct GameInfoView: View {
         // ⚠️ 이 destination 은 **최상위에** 있어야 한다. 예전엔 위 `showGameContent` 안에 중첩돼
         // 있어서, 일지 페이지에 들어가 있을 때만 등록됐다 — 데일리 카드에서 눌러도 아무 일이
         // 일어나지 않던 원인이다(상태만 true 로 바뀌고 push 할 destination 이 없었다).
-        .navigationDestination(isPresented: $showCombatClears) {
-            sectionPage("클리어 편성", flat: true) { CombatClearSection(store: store) } trailing: {
-                // iOS 18 아이폰 GLDS 헤더의 새로고침 원(10/15) — 아래 툴바와 같은 동작 · 같은 비활성 조건.
-                GldsHeaderCircleButton(icon: "IconRefresh", label: "새로고침", loading: store.combatClearsLoading) {
-                    store.refreshCombatClears(force: true)
-                }
-                .disabled(store.combatClearsLoading || !store.hoyolabConfig.isLinked)
-            }
-                // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        // 아이콘과 스피너를 **겹쳐 두고 보이기만** 바꾼다(9/30) — 내용을 갈아 끼우면 헤더 글래스 버튼이
-                        // 지웠다 다시 그려져 누를 때마다 사라졌다 나타났다.
-                        Button { store.refreshCombatClears(force: true) } label: {
-                            ZStack {
-                                GLGLineIcon("IconRefresh", label: "새로고침").opacity(store.combatClearsLoading ? 0 : 1)
-                                if store.combatClearsLoading { GldsSpinner(size: 17, lineWidth: 2) }
-                            }
-                        }
-                        .disabled(store.combatClearsLoading || !store.hoyolabConfig.isLinked)
-                        .accessibilityLabel("새로고침")
-                    }
-                }
-        }
+        .navigationDestination(isPresented: $showCombatClears) { combatClearsPage }
         .navigationDestination(isPresented: $showStats) {
             if let c = statChar {
                 EnkaStatPage(char: c, game: statGame,
@@ -399,7 +376,7 @@ struct GameInfoView: View {
 
     // 페이지로 분류된 섹션을 감싸는 페이지 래퍼 — 섹션 자체 헤더를 그대로 쓰고 시스템 뒤로가기 제공.
     /// flat=true — 카드 없는 페이지(10/1): 흰 바탕 · 좌우 여백 없음(섹션이 스스로 좌우 20). Android SectionPage(flat) 와 같다.
-    /// [trailing] — iOS 18 아이폰 GLDS 헤더 오른쪽(클리어 편성의 새로고침). 툴바(iOS 26 · iPad)는 호출부의 `.toolbar` 가 맡는다.
+    /// [trailing] — iOS 18 아이폰 GLDS 헤더 오른쪽(엔드콘텐츠 상태 화면의 새로고침). 툴바(iOS 26 · iPad)는 호출부의 `.toolbar` 가 맡는다.
     @ViewBuilder private func sectionPage<C: View, T: View>(_ title: String, flat: Bool = false, @ViewBuilder _ content: () -> C,
                                                            @ViewBuilder trailing: () -> T = { EmptyView() }) -> some View {
         ScrollView {
@@ -412,6 +389,43 @@ struct GameInfoView: View {
         .background { if flat { Color.white } else { GLGBackground { Color.clear } } }
         .glgPageTitle(title, trailing: trailing)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 엔드콘텐츠(27.60.0 「클리어 편성」에서 이름을 바꿨다) — 기록이 있으면 히어로 화면, 없으면 상태 화면(예전 모양 그대로).
+    /// 히어로 화면은 히어로가 헤더 뒤까지 올라가 [sectionPage] 를 쓰지 않는다(Android GiSub.CombatClear 와 같은 갈래).
+    @ViewBuilder private var combatClearsPage: some View {
+        // Group 이 아니라 ZStack — Group 에 단 수식어는 갈래마다 붙어, 갈래가 바뀔 때 .task 가 다시 돌았다.
+        ZStack {
+            if store.hoyolabConfig.isLinked && !CombatClearLogic.shared.byMode(clears: store.combatClears).isEmpty {
+                CombatClearHeroPage(store: store)
+            } else {
+                sectionPage("엔드콘텐츠", flat: true) { CombatClearSection(store: store) } trailing: {
+                    // iOS 18 아이폰 GLDS 헤더의 새로고침 원(10/15) — 아래 툴바와 같은 동작 · 같은 비활성 조건.
+                    GldsHeaderCircleButton(icon: "IconRefresh", label: "새로고침", loading: store.combatClearsLoading) {
+                        store.refreshCombatClears(force: true)
+                    }
+                    .disabled(store.combatClearsLoading || !store.hoyolabConfig.isLinked)
+                }
+                // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        // 아이콘과 스피너를 **겹쳐 두고 보이기만** 바꾼다(9/30) — 내용을 갈아 끼우면 헤더 글래스 버튼이
+                        // 지웠다 다시 그려져 누를 때마다 사라졌다 나타났다.
+                        Button { store.refreshCombatClears(force: true) } label: {
+                            ZStack {
+                                GLGLineIcon("IconRefresh", label: "새로고침").opacity(store.combatClearsLoading ? 0 : 1)
+                                if store.combatClearsLoading { GldsSpinner(size: 17, lineWidth: 2) }
+                            }
+                        }
+                        .disabled(store.combatClearsLoading || !store.hoyolabConfig.isLinked)
+                        .accessibilityLabel("새로고침")
+                    }
+                }
+            }
+        }
+        // 진입할 때 받는다 — 시즌 2개치라 무거워서 게임정보 새로고침에 얹지 않았다.
+        // 상태 화면 ↔ 히어로 화면이 갈아 끼워져도 다시 받지 않게 두 갈래 바깥에 둔다.
+        .task { store.refreshCombatClears() }
     }
 }
 

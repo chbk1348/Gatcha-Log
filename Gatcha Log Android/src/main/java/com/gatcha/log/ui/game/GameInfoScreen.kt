@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gatcha.log.data.CombatClearLogic
 import com.gatcha.log.data.DateUtil
 import com.gatcha.log.data.GachaReport
 import com.gatcha.log.data.Game
@@ -358,27 +359,39 @@ fun GameInfoScreen(
             }
             // 진입은 데일리 카드 한 곳뿐이라 뒤로는 항상 메인이다(예전엔 '전투 · 수입 일지' 안에도
             // 같은 진입 행이 있어 돌아갈 곳을 기억해야 했는데, 그게 진입점 중복이었다).
-            GiSub.CombatClear -> SectionPage(
-                "클리어 편성",
-                onBack = { subPage = GiSub.Main }, flat = true,
-                // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
-                actions = {
-                    GlgCircleIconButton(
-                        GlgLineIcons.Refresh, "새로고침",
-                        loading = combatClearsLoading,
-                        enabled = hoyolab.isLinked && !combatClearsLoading,
-                    ) { viewModel.refreshCombatClears(force = true) }
-                },
-            ) {
+            GiSub.CombatClear -> {
                 // 진입할 때 받는다 — 시즌 2개치라 무거워서 게임정보 새로고침에 얹지 않았다.
+                // 상태 화면 ↔ 본 화면이 갈아 끼워져도 다시 받지 않게 두 갈래 바깥에 둔다.
                 LaunchedEffect(Unit) { viewModel.refreshCombatClears() }
-                CombatClearContent(
-                    clears = combatClears,
-                    loading = combatClearsLoading,
-                    linked = hoyolab.isLinked,
-                    failed = combatClearsFailed,
-                    onRetry = { viewModel.refreshCombatClears(force = true) },
-                )
+                val hasModes = remember(combatClears) { CombatClearLogic.byMode(combatClears).isNotEmpty() }
+                if (hoyolab.isLinked && hasModes) {
+                    // 기록이 있으면 히어로 화면(27.60.0 엔드콘텐츠) — 히어로가 헤더 뒤까지 올라가 SectionPage 를 쓰지 않는다.
+                    CombatClearPage(
+                        clears = combatClears,
+                        loading = combatClearsLoading,
+                        onBack = { subPage = GiSub.Main },
+                        onRefresh = { viewModel.refreshCombatClears(force = true) },
+                    )
+                } else SectionPage(
+                    "엔드콘텐츠",
+                    onBack = { subPage = GiSub.Main }, flat = true,
+                    // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
+                    actions = {
+                        GlgCircleIconButton(
+                            GlgLineIcons.Refresh, "새로고침",
+                            loading = combatClearsLoading,
+                            enabled = hoyolab.isLinked && !combatClearsLoading,
+                        ) { viewModel.refreshCombatClears(force = true) }
+                    },
+                ) {
+                    CombatClearContent(
+                        clears = combatClears,
+                        loading = combatClearsLoading,
+                        linked = hoyolab.isLinked,
+                        failed = combatClearsFailed,
+                        onRetry = { viewModel.refreshCombatClears(force = true) },
+                    )
+                }
             }
             GiSub.Attendance -> SectionPage("출석 체크 현황", onBack = { subPage = GiSub.Main }, flat = true) {
                 AttendanceDetailContent(

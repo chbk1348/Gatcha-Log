@@ -857,6 +857,8 @@ class GatchaRepository(
                     maxTotal = o.optInt("maxTotal", 0),
                     scoreLabel = o.optString("scoreLabel", ""),
                     note = o.optString("note", ""),
+                    // 27.60.0 이전 캐시엔 없다 — 0(모름)이면 「마지막 기록」을 안 그리고, 다음 새로고침에 채워진다.
+                    lastMillis = o.optLong("lastMillis", 0L),
                     rooms = o.optJSONArray("rooms").let { rs ->
                         (0 until (rs?.length() ?: 0)).mapNotNull { ri ->
                             val r = rs?.optJSONObject(ri) ?: return@mapNotNull null
@@ -917,7 +919,7 @@ class GatchaRepository(
             }
             arr.put(JSONObject().apply {
                 put("game", c.game); put("mode", c.mode); put("season", c.season)
-                put("current", c.current); put("rooms", rooms); put("maxTotal", c.maxTotal); put("scoreLabel", c.scoreLabel); put("note", c.note)
+                put("current", c.current); put("rooms", rooms); put("maxTotal", c.maxTotal); put("scoreLabel", c.scoreLabel); put("note", c.note); put("lastMillis", c.lastMillis)
             })
         }
         prefs.putString(KEY_COMBAT_CLEAR, arr.toString())

@@ -74,7 +74,7 @@ object HoyolabApi {
     private const val DS_SALT = "okr4obncj8bw5a65hbnn5oo6ixjc3l9w"
 
     /** 혼돈의 기억 스타라이즈 모드 층 이름에 들어가는 말 — 이 층은 만점 1별이다. */
-    private const val STARRISE = "스타라이즈"
+    internal const val STARRISE = "스타라이즈"
 
     /** 혼돈의 기억 시즌 만점 — 일반 층 9별 + 스타라이즈 1별(스타라이즈 도입 이후). */
     private const val MOC_MAX_STARS = 10
@@ -889,7 +889,7 @@ object HoyolabApi {
         val b = h.optJSONObject("brief")
         val score = b?.optInt("score") ?: 0
         val scoreLabel = if (score > 0) {
-            listOfNotNull(b?.optString("rating")?.ifBlank { null }, "${thousands(score)} / ${thousands(b?.optInt("max_score") ?: 0)}")
+            listOfNotNull(b?.optString("rating")?.ifBlank { null }, "${thousands(score)} / ${thousands(b?.optInt("max_score") ?: 0)}점")
                 .joinToString(" · ")
         } else ""
         // 1~3층은 API 가 편성을 주지 않는다(통과 층 수만) — 말없이 빠져 있으면 누락처럼 보여 한 줄로 밝힌다.
@@ -1384,6 +1384,7 @@ object HoyolabApi {
     /** 나선 비경: floors[] → levels[] → battles[](1=상반, 2=하반). */
     private fun abyssClear(game: String, d: JSONObject, current: Boolean): CombatClear {
         val rooms = mutableListOf<CombatRoom>()
+        var last = 0L   // 히어로 「마지막 기록」 — 간마다 받은 시각의 최댓값
         val floors = d.optJSONArray("floors")
         for (fi in 0 until (floors?.length() ?: 0)) {
             val floor = floors?.optJSONObject(fi) ?: continue
@@ -1411,10 +1412,10 @@ object HoyolabApi {
                     firstHalf = first,
                     secondHalf = second,
                 )
-                if (!room.isEmpty) rooms += room
+                if (!room.isEmpty) { rooms += room; last = maxOf(last, stamp) }
             }
         }
-        return CombatClear(game, "나선 비경", d.optString("start_time").seasonLabel(), current, rooms)
+        return CombatClear(game, "나선 비경", d.optString("start_time").seasonLabel(), current, rooms, lastMillis = last * 1000)
     }
 
     /** 현실 속 환상극: detail.rounds_data[] — 막마다 편성 하나. */

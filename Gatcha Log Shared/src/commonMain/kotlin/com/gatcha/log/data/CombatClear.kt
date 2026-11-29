@@ -1,5 +1,7 @@
 package com.gatcha.log.data
 
+import com.gatcha.log.data.api.HoyolabApi
+
 /**
  * **엔드 콘텐츠를 어떤 캐릭터로 깼는지** — 층·간별 편성 기록.
  *
@@ -63,12 +65,15 @@ data class CombatClear(
      */
     val maxTotal: Int = 0,
     /**
-     * 별 대신 쓰는 시즌 요약(시유 방어전 "S+ · 120,234 / 150,000"). 비어 있지 않으면 화면은 ★ 요약 대신
+     * 별 대신 쓰는 시즌 요약(시유 방어전 "S+ · 120,234 / 150,000점"). 비어 있지 않으면 화면은 ★ 요약 대신
      * 이걸 그리고 진행 막대는 그리지 않는다.
+     * 첫 「 · 」 앞이 값(V), 뒤가 부가(X)다 — [CombatClearLogic.value] 가 나눈다(27.60.0 엔드콘텐츠).
      */
     val scoreLabel: String = "",
     /** 층 목록 아래 안내 한 줄(예: 편성 상세가 안 오는 층). 비어 있으면 안 그린다. */
     val note: String = "",
+    /** 마지막 기록 시각(ms) — 히어로 보조 줄의 「마지막 기록」. 나선 비경만 안다. 0 이면 모름(안 그린다). */
+    val lastMillis: Long = 0L,
 ) {
     val gameColor: Long get() = GameData.colorFor(game)
 
@@ -156,7 +161,19 @@ object CombatClearLogic {
      *
      * 게임 순서는 [GameData] 정의 순(원신 → 스타레일)을 따른다. 알파벳/가나다 정렬을 쓰면
      * 게임 정보 탭의 다른 목록과 순서가 어긋나 같은 화면인데 배치가 달라 보인다.
+     * 게임 안에서는 편성이 있는 모드(이번 · 지난 시즌 중 하나라도) 먼저, 그 안은 [MODE_ORDER] 고정 순서,
+     * 표에 없는 모드는 맨 뒤 가나다(11/29) — 첫 칩이 기본 선택이라 미도전 모드가 먼저 열리지 않게.
      */
+    /** 모드 칩 고정 순서 — 원신 · 스타레일 · 젠레스 차례(게임은 따로 정렬하므로 한 줄로 둔다). */
+    private val MODE_ORDER = listOf(
+        "나선 비경", "현실 속 환상극", "지맥 제압전",
+        "혼돈의 기억", "허구 이야기", "종말의 환영", "이상 중재", "화폐전쟁",
+        "시유 방어전", "임계 시뮬레이션", "모의 세계 섬멸전",
+    )
+
+    /** 별이 아니라 평가 · 점수([CombatClear.scoreLabel])로 매기는 모드 — 점수가 비어도 「★0」으로 그리지 않는다. */
+    private val SCORE_MODES = setOf("시유 방어전", "지맥 제압전", "임계 시뮬레이션", "화폐전쟁")
+
     fun byMode(clears: List<CombatClear>): List<CombatModeClears> {
         val gameOrder = GameData.games.map { it.displayName }
         return clears
@@ -187,6 +204,8 @@ object CombatClearLogic {
             .sortedWith(
                 compareBy(
                     { gameOrder.indexOf(it.game).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE },
+                    { it.current?.hasLineup != true && it.previous?.hasLineup != true },
+                    { MODE_ORDER.indexOf(it.mode).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE },
                     { it.mode },
                 ),
             )
@@ -201,8 +220,37 @@ object CombatClearLogic {
      *
      * (원신 나선 비경은 이름이 없어 "12-3" 으로 만드는데, 그것도 HoYoLAB 자신이 `max_floor` 에
      *  쓰는 형식을 그대로 따른 것이다 — [HoyolabApi.abyssClear] 주석 참고.)
+     *
+     * 27.60.0 엔드콘텐츠 장부 왼쪽 칸(폭 56)에선 원문이 5줄로 늘어 아래 규칙만 정해 다시 뗀다
+     * (그 뒤 방 이름은 편성 위 한 줄 타이틀로 옮겼고, 규칙은 그대로다).
+     * 시즌명은 히어로 라벨에 이미 있다.
+     * 1. 이름이 「{season}•」 로 시작할 때만 그 앞을 뗀다(다른 접두 「나이트•1」 은 그대로).
+     * 2. 「스타라이즈 모드」 꼬리는 떼어 보조 줄 [roomSub] 로 내린다.
+     * 3. 숫자만 남으면 「{n}층」 — 예전 「11」 한 글자 줄이 다시 생기지 않게.
+     * 4. 떼고 나서 비면 원문.
      */
-    fun roomLabel(name: String, season: String): String = name
+    fun roomLabel(name: String, season: String): String {
+        val rest = afterSeason(name, season).substringBefore(HoyolabApi.STARRISE).trim()
+        if (rest.isEmpty()) return name
+        if (rest.all { it in '0'..'9' }) rest.toIntOrNull()?.let { return "${it}층" }
+        return rest
+    }
+
+    /** 층 보조 줄 — 「스타라이즈 모드」 층이면 「스타라이즈」, 아니면 빈 문자열([roomLabel] 규칙 2). */
+    fun roomSub(name: String, season: String): String {
+        val rest = afterSeason(name, season)
+        // 이름이 꼬리뿐이면 roomLabel 이 원문을 그리므로 보조 줄을 겹쳐 달지 않는다.
+        return if (rest.contains(HoyolabApi.STARRISE) && rest.substringBefore(HoyolabApi.STARRISE).isNotBlank()) {
+            HoyolabApi.STARRISE
+        } else ""
+    }
+
+    /** 장부 타이틀 줄 보조 「스타라이즈 · 시각/점수」 — [roomSub] 와 [CombatRoom.detail] 을 잇는다. 없는 칸은 뺀다. */
+    fun roomMeta(room: CombatRoom, season: String): String =
+        listOf(roomSub(room.name, season), room.detail.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+
+    private fun afterSeason(name: String, season: String): String =
+        if (season.isNotEmpty()) name.removePrefix("$season•") else name
 
     /**
      * 카드 상단 요약 — 별 총합과 만점. 만점을 모르는 모드(허구 이야기 · 종말의 환영은 점수 기반)가
@@ -230,6 +278,70 @@ object CombatClearLogic {
         return if (compareKeys(keys.first(), keys.last()) < 0) rooms.reversed() else rooms
     }
 
+    /**
+     * 모드별 줄 단위(27.60.0 엔드콘텐츠) — 「12개 간」 · 「N개 판 더 보기」.
+     * 나선 비경은 12-3 같은 칸이라 「간」. 목록에 없는 모드(혼돈의 기억 · 허구 이야기 · 종말의 환영 …)는 「층」.
+     */
+    fun unit(mode: String): String = when (mode) {
+        "나선 비경" -> "간"
+        "화폐전쟁" -> "판"
+        "현실 속 환상극" -> "막"
+        "모의 세계 섬멸전" -> "보스"
+        "이상 중재", "지맥 제압전", "임계 시뮬레이션" -> "도전"
+        else -> "층"
+    }
+
+    /**
+     * 히어로 큰 값 — 「값 한 모양」. 별 모드는 별 합계 + 만점(알 때만), 평가 · 점수 모드는 [CombatClear.scoreLabel] 을
+     * 첫 「 · 」에서 값(V)과 부가(X)로 나눈다(「S+ · 120,234 / 150,000점」 → S+ / 120,234 / 150,000점).
+     * 점수 모드인데 점수가 비면 빈 값 — 화면은 큰 값 자리 없이 라벨 · 보조만 그린다.
+     */
+    fun value(clear: CombatClear): ClearValue {
+        if (clear.scoreLabel.isNotBlank()) {
+            return ClearValue(clear.scoreLabel.substringBefore(" · "), extra = clear.scoreLabel.substringAfter(" · ", ""))
+        }
+        if (clear.mode in SCORE_MODES) return ClearValue("")
+        val s = summary(clear)
+        return ClearValue("${s.stars}", of = if (s.maxStars > 0) "/${s.maxStars}" else "", star = true)
+    }
+
+    /** 장부 줄 값 — 평가가 있으면 평가만(V), 아니면 별(만점을 알 때만 분모). 둘 다 없으면 빈 값. */
+    fun roomValue(room: CombatRoom): ClearValue = when {
+        room.rating.isNotBlank() -> ClearValue(room.rating)
+        room.stars > 0 -> ClearValue("${room.stars}", of = if (room.maxStars > 0) "/${room.maxStars}" else "", star = true)
+        else -> ClearValue("")
+    }
+
+    /**
+     * 히어로 머리 「나선 비경 · 11월 상반」 — 이번 시즌이 아니면 「지난 시즌」을 끼운다(탭 없이 지난 시즌만 보일 때도 알 수 있게).
+     * 화폐전쟁은 주간 기록이라 시즌명이 없으면 「이번 주」.
+     */
+    fun heroLabel(clear: CombatClear): String = listOfNotNull(
+        clear.mode,
+        "지난 시즌".takeIf { !clear.current },
+        clear.season.ifBlank { "이번 주".takeIf { clear.mode == "화폐전쟁" } },
+    ).joinToString(" · ")
+
+    /** 히어로 보조 줄 「부가 · N개 {단위} · 마지막 기록 11/22 22:54」 — 없는 칸은 뺀다. */
+    fun heroSub(clear: CombatClear): String = listOfNotNull(
+        value(clear).extra.ifBlank { null },
+        "${summary(clear).rooms}개 ${unit(clear.mode)}",
+        clear.lastMillis.takeIf { it > 0 }?.let { "마지막 기록 ${DateUtil.shortDateTime(it)}" },
+    ).joinToString(" · ")
+
+    /** 히어로 주력 줄 머리 — 기간은 이 시즌 · 지난 시즌 · 이번 주(화폐전쟁), 젠레스는 「요원」. */
+    fun rosterTitle(clear: CombatClear): String {
+        val period = when {
+            clear.mode == "화폐전쟁" -> "이번 주"
+            !clear.current -> "지난 시즌"
+            else -> "이 시즌"
+        }
+        return "$period 가장 많이 쓴 ${if (clear.game == Game.ZZZ.displayName) "요원" else "캐릭터"}"
+    }
+
+    /** 장부 「더 보기」 버튼 글자. */
+    fun moreLabel(mode: String, remaining: Int): String = "${remaining}개 ${unit(mode)} 더 보기"
+
     /** 게임 필터 칩에 올릴 게임(표시명) — 카드 순서 그대로, 중복 없이. */
     fun games(modes: List<CombatModeClears>): List<String> = modes.map { it.game }.distinct()
 
@@ -244,3 +356,10 @@ object CombatClearLogic {
 
 /** 모드 카드 상단 요약. [maxStars] 가 0 이면 만점을 모른다(점수 기반 모드). */
 data class ClearSummary(val stars: Int, val maxStars: Int, val rooms: Int)
+
+/**
+ * 「값 한 모양」(27.60.0 엔드콘텐츠) — 히어로 큰 값과 장부 줄 값이 같은 칸으로 그린다.
+ * [value] V(별 수 · 평가 · 등급), [of] D(「/36」 — 만점을 알 때만, 아니면 빈 문자열), [extra] X(점수 · 시간 같은 부가),
+ * [star] 면 V 앞에 별 아이콘.
+ */
+data class ClearValue(val value: String, val of: String = "", val extra: String = "", val star: Boolean = false)
