@@ -111,7 +111,8 @@ internal fun GiftCodePage(
                     activeCodes.all { it.code in redeemedCodes } && !showRedeemed -> 8 // 「이미 받은 코드」 줄
                     else -> 12                                         // 받은 코드 줄(펼침)
                 }
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = (20 - tail).dp)) {
+                // 위 22 → 8(11/29) — 게임 탭이 헤더 바로 밑 첫 요소다. 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다.
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = (20 - tail).dp)) {
                     // 게임 탭 — 호요랜드 일자 탭과 **같은 세그먼트 규격**이다([GldsTabs]).
                     //
                     // 칩 셋을 나란히 두면 서로 독립된 버튼처럼 보여, 지금 어느 게임의 코드를 보고

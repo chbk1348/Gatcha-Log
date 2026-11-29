@@ -64,7 +64,8 @@ struct HoyolandStageView: View {
                     subLabels: ymds.map { event.dayTabWeekday(ymd: $0) },
                     selection: $selectedDay
                 )
-                .padding(.horizontal, 20).padding(.bottom, 10)
+                // 위 0 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, Android 와 같다.
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
                 .glgReadableWidth(640)
                 .onChange(of: selectedDay) { _, _ in stageFilter = nil }
             }

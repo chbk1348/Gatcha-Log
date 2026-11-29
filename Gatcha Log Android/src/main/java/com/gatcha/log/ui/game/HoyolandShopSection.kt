@@ -96,7 +96,8 @@ fun HoyolandGoodsTabs(e: HoyolandEvent, selected: String?, onSelect: (String?) -
     val accent = LocalAccent.current
     val games = e.goodsGames
     Column {
-        Spacer(Modifier.height(6.dp))
+        // 위 6 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다.
+        Spacer(Modifier.height(8.dp))
         GldsTabs(
             labels = listOf("전체") + games.map { e.stageLabel(it) },
             selectedColors = listOf(accent) + games.map {

@@ -187,7 +187,8 @@ fun HoyolandDayTabs(e: HoyolandEvent, selected: Int, onSelect: (Int) -> Unit) {
     val ymds = e.dayYmds
     if (ymds.isEmpty()) return
     Column {
-        Spacer(Modifier.height(6.dp))
+        // 위 6 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다.
+        Spacer(Modifier.height(8.dp))
         GldsTabs(
             labels = ymds.map { e.dayTabDate(it) },
             subLabels = ymds.map { e.dayTabWeekday(it) },

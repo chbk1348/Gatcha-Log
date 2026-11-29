@@ -394,7 +394,8 @@ fun GameScheduleFullPage(
                     labels = listOf("일정", "주년"),
                     selected = tab,
                     // 탭 아래 22 가 첫 섹션의 위 여백이다 — 첫 섹션 위에는 띠를 두지 않는다(10/1).
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 22.dp),
+                    // 위 4 → 8(11/29) — iOS 와 같게, 가이드 「헤더 밑 탭 · 칩 위 8」.
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 22.dp),
                     onSelect = { tab = it },
                 )
             }

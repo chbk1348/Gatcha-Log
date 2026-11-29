@@ -87,7 +87,8 @@ struct HoyolandGoodsView: View {
                         set: { gameFilter = $0 == 0 ? nil : games[$0 - 1] }
                     )
                 )
-                .padding(.horizontal, wide ? 24 : 20).padding(.bottom, 10)
+                // 위 0 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, Android 와 같다.
+                .padding(.horizontal, wide ? 24 : 20).padding(.top, 8).padding(.bottom, 10)
                 .glgReadableWidth(wide ? HoyolandWideMaxWidth : 640)
             }
             // 붙박이 탭이 서면 탭이 아래 10 을 이미 두므로 첫 섹션 위를 12 로 줄인다(10/1).
@@ -745,7 +746,10 @@ struct HoyolandBoothView: View {
                 // 아래 여분 없음 — 마지막 섹션이 아래 20 을 둔다(GLDS 2.0, 10/1).
             }
             // 카드 없는 섹션(10/1) — 좌우 20(두 열은 24) · 위 22 · 아래 20. 부스 한 곳은 헤어라인 목록 한 줄.
-            .padding(.horizontal, wide ? 24 : 20).padding(.top, 22).padding(.bottom, 20)
+            // 게임 탭이 서면 헤더 바로 밑 첫 요소라 위 22 → 8(11/29, 가이드 「헤더 밑 탭 · 칩 위 8」, Android 와 같다).
+            .padding(.horizontal, wide ? 24 : 20)
+            .padding(.top, !event.booths.isEmpty && (games.count > 1 || !extras.isEmpty) ? 8 : 22)
+            .padding(.bottom, 20)
             .glgReadableWidth(wide ? HoyolandWideMaxWidth : 640)
         }
         .hoyolandWide($wide)

@@ -587,7 +587,10 @@ fun HoyolandDetailPage(
                 }
             HoyolandSub.Booth ->
                 SectionPage("부스 체험", onBack = backFromSub, flat = true) {
-                    HoyolandSectionBox { HoyolandBoothContent(e, boothFilter) { boothFilter = it } }
+                    // 게임 탭이 서면 헤더 바로 밑 첫 요소라 위 22 → 8(11/29, 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다).
+                    // 탭이 서는 조건은 HoyolandBoothContent 의 `games.size > 1 || extras.isNotEmpty()` 와 같아야 한다.
+                    val boothTabs = e.booths.isNotEmpty() && (e.boothGames.size > 1 || e.partnerBooths.isNotEmpty() || e.hasDiy)
+                    HoyolandSectionBox(top = if (boothTabs) 8.dp else 22.dp) { HoyolandBoothContent(e, boothFilter) { boothFilter = it } }
                 }
             HoyolandSub.Food ->
                 SectionPage("푸드존", onBack = backFromSub, flat = true) { HoyolandFoodContent(e) }
