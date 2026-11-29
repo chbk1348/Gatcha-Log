@@ -6,6 +6,7 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
+import kotlin.math.abs
 import kotlin.time.Instant
 
 /**
@@ -27,8 +28,8 @@ data class AnniversaryInfo(
     val nextFullLabel: String,
     /** 다음 기념일의 해 안 일수(0 = 1월 1일) — 연간 다이얼 위치(27.60.0). */
     val nextDayOfYear: Int,
-    /** 다음 기념일 「M월 D일」 — 다이얼 접근성 설명. */
-    internal val nextMonthDay: String,
+    /** 다음 기념일 「yyyy년 M월 D일 요일」 — 다이얼 접근성 설명. */
+    internal val nextSpokenDate: String,
 ) {
     /** 출시일 표기 — "2020.09.28". 양 플랫폼이 같은 문자열을 쓰도록 여기서 만든다. */
     val launchLabel: String get() = launchYmd.replace('-', '.')
@@ -37,7 +38,7 @@ data class AnniversaryInfo(
     val isSoon: Boolean get() = daysUntil in 0..GameAnniversary.SOON_DAYS
 }
 
-/** 연간 다이얼의 게임 점 — [pos] 는 해 안 일수(겹치면 비켜 놓아 365 를 넘을 수 있다). */
+/** 연간 다이얼의 게임 점 — [pos] 는 해 안 일수(0 = 1월 1일, 겹치면 비켜 놓아 0 미만 · 365 이상일 수 있다). */
 data class AnniversaryDialMarker(val game: Game, val pos: Int)
 
 /**
@@ -51,7 +52,7 @@ data class AnniversaryDial(
     /** 오늘 → [next] 점까지 강조 호 길이(일). 0 이면 당일이라 호가 없다. */
     val arcDays: Int,
     val markers: List<AnniversaryDialMarker>,
-    /** 「1년 다이얼 — 오늘 M월 D일, 다음 주년 {게임} M월 D일」 */
+    /** 「1년 다이얼 — 오늘 M월 D일. 다음 주년 {게임} N주년, D-n(당일은 오늘), yyyy년 M월 D일 요일」 — 가운데 글자까지 한 번에 읽는다. */
     val a11yLabel: String,
 )
 
@@ -62,7 +63,10 @@ object GameAnniversary {
     /** 다이얼 월 경계 — 평년 기준 해 안 일수(1월 = 0). */
     val dialMonthStarts: List<Int> = listOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
-    /** 같은 날 · [DIAL_NEAR_DAYS]일 이내로 겹치는 점은 앞 점에서 [DIAL_NUDGE_DAYS]일 뒤로 비켜 놓는다(시안 D: 116 · 119 → 116 · 124). */
+    /**
+     * 같은 날 · [DIAL_NEAR_DAYS]일 이내로 겹치는 점은 앞 점에서 [DIAL_NUDGE_DAYS]일 뒤로 비켜 놓는다(0 기준, 평년 04.26 · 04.29 = 115 · 118 → 115 · 123).
+     * 다음 주년 점은 호의 끝이라 늘 제 날짜에 두고, 그 점과 겹치는 점을 다음 주년 점에서 [DIAL_NUDGE_DAYS]일 앞 · 뒤(제 날짜 쪽)로 비킨다.
+     */
     private const val DIAL_NEAR_DAYS = 3
     private const val DIAL_NUDGE_DAYS = 8
 
@@ -90,7 +94,7 @@ object GameAnniversary {
                 nextLabel = md,
                 nextFullLabel = "${next.year}.$md",
                 nextDayOfYear = next.dayOfYear - 1,
-                nextMonthDay = "${next.month.number}월 ${next.day}일",
+                nextSpokenDate = "${next.year}년 ${next.month.number}월 ${next.day}일 ${next.dayOfWeek.koLabel}요일",
             )
         }.sortedBy { it.daysUntil }
     }
@@ -100,21 +104,28 @@ object GameAnniversary {
         val next = items.firstOrNull() ?: return null
         val today = today(nowMillis)
         val todayPos = today.dayOfYear - 1
+        val nextPos = next.nextDayOfYear
         var prev: Int? = null
         val markers = items.sortedBy { it.nextDayOfYear }.map { a ->
             val p = prev
-            val pos = if (p != null && a.nextDayOfYear - p <= DIAL_NEAR_DAYS) p + DIAL_NUDGE_DAYS else a.nextDayOfYear
+            val chained = if (p != null && a.nextDayOfYear - p <= DIAL_NEAR_DAYS) p + DIAL_NUDGE_DAYS else a.nextDayOfYear
+            val pos = when {
+                a.game == next.game -> nextPos
+                abs(chained - nextPos) <= DIAL_NEAR_DAYS ->
+                    if (chained < nextPos) nextPos - DIAL_NUDGE_DAYS else nextPos + DIAL_NUDGE_DAYS
+                else -> chained
+            }
             prev = pos
             AnniversaryDialMarker(a.game, pos)
         }
-        val nextPos = markers.first { it.game == next.game }.pos
         return AnniversaryDial(
             next = next,
             todayPos = todayPos,
-            // 호는 점에서 끝나야 한다 — 윤년 · 비켜 놓기로 daysUntil 과 하루쯤 어긋날 수 있어 위치 차로 잰다.
+            // 호는 점에서 끝나야 한다 — 윤년으로 daysUntil 과 하루쯤 어긋날 수 있어 위치 차로 잰다.
             arcDays = if (next.daysUntil == 0) 0 else ((nextPos - todayPos) % 365 + 365) % 365,
             markers = markers,
-            a11yLabel = "1년 다이얼 — 오늘 ${today.month.number}월 ${today.day}일, 다음 주년 ${next.game.shortName} ${next.nextMonthDay}",
+            a11yLabel = "1년 다이얼 — 오늘 ${today.month.number}월 ${today.day}일. 다음 주년 ${next.game.shortName} ${next.ordinal}주년, " +
+                "${if (next.daysUntil == 0) "오늘" else "D-${next.daysUntil}"}, ${next.nextSpokenDate}",
         )
     }
 }

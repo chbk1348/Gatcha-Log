@@ -23,8 +23,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -127,7 +127,7 @@ private fun AnniversaryDialView(dial: AnniversaryDial) {
     val next = dial.next
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(316.dp)
-            .semantics { contentDescription = dial.a11yLabel },
+            .clearAndSetSemantics { contentDescription = dial.a11yLabel },   // 가운데 글자까지 라벨에 담아 한 번만 읽는다(iOS .ignore 와 같다).
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize()) {

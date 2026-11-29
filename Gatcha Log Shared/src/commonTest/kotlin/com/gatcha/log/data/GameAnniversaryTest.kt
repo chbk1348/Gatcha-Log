@@ -55,10 +55,39 @@ class GameAnniversaryTest {
         assertEquals(Game.ENDFIELD, dial.next.game)
         assertEquals(332, dial.todayPos)
         assertEquals(54, dial.arcDays)   // 332 → 21(+365)
+        assertEquals(dial.next.daysUntil, dial.arcDays)
         val pos = dial.markers.associate { it.game to it.pos }
         assertEquals(115, pos[Game.HSR])  // 04.26
         assertEquals(123, pos[Game.NTE])  // 04.29 — 3일 이내라 스타레일에서 8일 뒤로
-        assertEquals("1년 다이얼 — 오늘 11월 29일, 다음 주년 엔드필드 1월 22일", dial.a11yLabel)
+        assertEquals("1년 다이얼 — 오늘 11월 29일. 다음 주년 엔드필드 1주년, D-54, 2027년 1월 22일 금요일", dial.a11yLabel)
         assertEquals(null, GameAnniversary.dial(emptyList(), now))
+    }
+
+    @Test
+    fun nextDotStaysOnItsDateAndNudgesOverlap() {
+        // 2027-04-27 — 다음 주년 이환(04.29, D-2). 스타레일(2028-04-26, 윤년 116)이 겹쳐 이환 점에서 8일 앞으로.
+        val now = at(2027, 4, 27)
+        val dial = GameAnniversary.dial(GameAnniversary.upcoming(now), now)!!
+        assertEquals(Game.NTE, dial.next.game)
+        assertEquals(116, dial.todayPos)
+        val pos = dial.markers.associate { it.game to it.pos }
+        assertEquals(118, pos[Game.NTE])
+        assertEquals(110, pos[Game.HSR])
+        assertEquals(dial.next.daysUntil, dial.arcDays)
+        assertEquals(2, dial.arcDays)
+        assertEquals("1년 다이얼 — 오늘 4월 27일. 다음 주년 이환 1주년, D-2, 2027년 4월 29일 목요일", dial.a11yLabel)
+    }
+
+    @Test
+    fun todayDialKeepsNextDotOnToday() {
+        // 2027-04-29 이환 당일 — 이환 점이 오늘 위치, 스타레일이 비킨다.
+        val now = at(2027, 4, 29)
+        val dial = GameAnniversary.dial(GameAnniversary.upcoming(now), now)!!
+        assertEquals(Game.NTE, dial.next.game)
+        val pos = dial.markers.associate { it.game to it.pos }
+        assertEquals(dial.todayPos, pos[Game.NTE])
+        assertEquals(110, pos[Game.HSR])
+        assertEquals(0, dial.arcDays)
+        assertEquals("1년 다이얼 — 오늘 4월 29일. 다음 주년 이환 1주년, 오늘, 2027년 4월 29일 목요일", dial.a11yLabel)
     }
 }
