@@ -49,8 +49,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -596,12 +594,8 @@ fun EnkaStatPage(
     // 호출부의 `SaveableStateProvider` 가 위치를 저장해, **다시 들어와도 보던 자리에서 시작**한다.
     // 캐릭터 상세는 매번 히어로부터 봐야 하므로 캐릭터 키로 새로 만든다.
     val scrollState = remember(c.id) { ScrollState(0) }
-    // 히어로를 지나면 헤더가 불투명해진다 — 지출 상세와 같은 전환.
-    var heroHeightPx by remember { mutableIntStateOf(0) }
-    val headerPx = with(LocalDensity.current) { glgDetailContentTop().roundToPx() }
-    val pastHero by remember {
-        derivedStateOf { heroHeightPx > 0 && scrollState.value > heroHeightPx - headerPx }
-    }
+    // 맨 위를 벗어나면 헤더가 불투명해진다 — 지출 상세와 같은 전환(결정 11/29: 히어로 끝 → scroll > 0).
+    val pastHero by remember { derivedStateOf { scrollState.value > 0 } }
 
     // 카드 없이 화면 폭 섹션 + 10 띠(10/1) — 바탕은 흰색. 히어로 바로 아래엔 띠를 두지 않는다.
     Box(Modifier.fillMaxSize().background(Color.White)) {
@@ -609,7 +603,7 @@ fun EnkaStatPage(
 
             // 소속은 도감에서 온다 — 상세에 들어설 때 한 캐릭터만 부른다.
             LaunchedEffect(c.id, game) { onNeedCamp(c.id) }
-            CharHero(c, game, artScore, standing, elementFxEnabled, camp, Modifier.onSizeChanged { heroHeightPx = it.height })
+            CharHero(c, game, artScore, standing, elementFxEnabled, camp, Modifier)
 
             // '이 캐릭터는' 카드(진단 백분위 + 다음 한 걸음)는 여기 있었다. 히어로의 요약 줄이
             // 이미 같은 값을 말하고 있어(점수·순위·치명 효율) 바로 아래에서 두 번 반복됐다.

@@ -241,7 +241,6 @@ private struct MoreSlot: View {
     }
 }
 
-
 /**
  로스터 카드 — 안드로이드 `RosterCard` 와 같은 구성이다.
 
@@ -787,9 +786,7 @@ struct EnkaStatPageBody: View {
     @State private var effectsLoading = true
     @State private var expandedEffect: Int? = nil
 
-    /// 히어로 실제 높이 — 스크롤이 이걸 넘어가면 헤더를 밝은 배경 모드로 되돌린다.
-    @State private var heroHeight: CGFloat = 0
-    /// 히어로를 지나쳤는가. 헤더 아이콘 색·바 배경이 여기에 달려 있다.
+    /// 맨 위를 벗어났는가(11/29 결정, 예전엔 히어로 끝). 헤더 아이콘 색·바 배경이 여기에 달려 있다.
     @State private var pastHero = false
     /// 유효옵션 기준 시트 — 본문에 상주하던 편집 카드를 여기로 뺐다.
     @State private var basisOpen = false
@@ -825,7 +822,7 @@ struct EnkaStatPageBody: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(GLGHiddenToolbarBackground(hidden: !pastHero))
         // iOS 18 아이폰 GLDS 헤더(10/15, Android 캐릭터 상세와 같다) — 히어로 위에서는 ‹ 원 하나에 면 흰색 55% ·
-        // 아이콘 히어로 글자색, 히어로를 지나면 [‹ | 이름] 캡슐 · 흰 면으로 돌아오고 상태바 스크림이 켜진다.
+        // 아이콘 히어로 글자색, 맨 위를 벗어나면 [‹ | 이름] 캡슐 · 흰 면으로 돌아오고 상태바 스크림이 켜진다.
         // 히어로가 상태바까지 색을 올리므로 본문을 밀지 않고 위에 얹는다(overlay) — 히어로가 헤더만큼 스스로 내려간다.
         .gldsPageHeader18(pastHero ? char.name : "", tint: pastHero ? nil : heroInk,
                           fill: pastHero ? nil : GldsHeader18.heroFill, scrim: pastHero, overlay: true) {
@@ -896,8 +893,9 @@ struct EnkaStatPageBody: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(.container, edges: .top)
         // 히어로 하단이 네비게이션 바 아래로 사라지는 순간을 경계로 삼는다(지출 상세와 동일).
+        // 결정(11/29): 맨 위를 벗어나는 순간(scroll > 0)으로 앞당긴다 — 히어로 위로 본문이 올라오며 헤더 버튼과 겹쳐 보였다(Android 와 같다).
         .onScrollGeometryChange(for: Bool.self) { geo in
-            heroHeight > 0 && geo.contentOffset.y > heroHeight - topInset - heroHeaderHeight
+            geo.contentOffset.y + geo.contentInsets.top > 0
         } action: { _, newValue in
             pastHero = newValue
         }
@@ -914,9 +912,6 @@ struct EnkaStatPageBody: View {
             effectsLoading = false
         }
     }
-
-    /// 히어로를 덮는 헤더 높이 — 시스템 바(44) 또는 iOS 18 아이폰 GLDS 헤더(64, 10/15). 히어로 끝이 여기에 가려지기 시작하면 히어로를 지난 것.
-    private var heroHeaderHeight: CGFloat { GldsHeader18.isActive ? GldsHeader18.pageHeight : 44 }
 
     /// 히어로 위쪽 여백 — 상태바(topInset) 아래로 시스템 바 버튼과 겹치지 않을 만큼 38.
     /// iOS 18 아이폰은 GLDS 헤더(64)를 위에 얹으므로 그 아래 12 — Android(상태바 + 헤더 + 12)와 같다(10/15).
@@ -1127,7 +1122,6 @@ struct EnkaStatPageBody: View {
             // 그 바 앞에서 끊겨 오른쪽에 흰 띠가 남는다(2026-09-21 지적). 글자는 그대로 안전영역 안이다.
             .ignoresSafeArea(edges: .horizontal)
         )
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heroHeight = $0 }
     }
 
     /// 히어로 pill — 게임·속성·레벨·역할. 딥 톤 위라 반투명 흰색이다.
@@ -1210,7 +1204,6 @@ struct EnkaStatPageBody: View {
         .padding(.horizontal, 15).padding(.vertical, 8)
         .background(Color.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
-
 
     private var keyStatSourceSuffix: String {
         switch verdict.source {

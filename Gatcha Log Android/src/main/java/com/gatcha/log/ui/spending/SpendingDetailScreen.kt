@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,8 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,11 +76,9 @@ fun SpendingDetailScreen(
     // 히어로를 지나쳤는가 — 헤더 스크림 판정. 기본 오버로드(`scrollState.value > 0`)를 쓰면
     // 히어로 색 **위에** 흰 스크림이 얹혀 상단만 색이 바래 보인다. 히어로 끝이 헤더에
     // 가려지기 시작하는 지점을 경계로 삼는다.
-    var heroHeightPx by remember { mutableIntStateOf(0) }
-    val headerPx = with(LocalDensity.current) { glgDetailContentTop().toPx() }
-    val pastHero by remember {
-        derivedStateOf { heroHeightPx > 0 && scrollState.value > heroHeightPx - headerPx }
-    }
+    // 결정(11/29): 맨 위를 벗어나는 순간(scroll > 0)으로 앞당긴다 — 히어로 위로 본문이 밀려 올라가며 버튼과 겹쳐 보였다.
+    // 위 「바래 보임」 우려보다 겹침을 먼저 막는다(엔드콘텐츠 · 캐릭터 상세와 같다).
+    val pastHero by remember { derivedStateOf { scrollState.value > 0 } }
 
     // 카드 없이 흰 바탕 — 섹션 사이는 10 띠(마이페이지 3.0 · 지출 리스트 2.0 과 같은 규격).
     Box(Modifier.fillMaxSize().background(Color.White)) {
@@ -92,7 +87,7 @@ fun SpendingDetailScreen(
             // 상단 인셋은 주지 않는다. 히어로가 상태바까지 색을 올리고 **스스로** 내려간다.
             Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(scrollState),
         ) {
-            Hero(spending, Modifier.onSizeChanged { heroHeightPx = it.height })
+            Hero(spending, Modifier)
             // 읽는 순서 — 사실(상세 정보) 먼저, 해석(비중 · 이력)은 뒤에.
             // 히어로 바로 아래엔 띠를 두지 않는다 — 히어로의 둥근 아래 모서리가 회색 띠 위에 떠 보인다.
             InfoSection(spending)
@@ -107,7 +102,7 @@ fun SpendingDetailScreen(
         // 히어로 위에서는 버튼도 히어로의 색을 받는다. 강조색 아이콘 + 흰 원을 그대로 두면
         // 파스텔 면 위에 버튼만 다른 화면에서 떼어 온 것처럼 떠 보인다.
         // 면색은 히어로의 사실 박스와 같은 값(흰색 55%)이라 같은 층으로 읽힌다.
-        // 히어로를 벗어나면 null 을 넘겨 기본(흰 배경 위) 버튼으로 돌아간다. 그 순간은 헤더
+        // 맨 위를 벗어나면 null 을 넘겨 기본(흰 배경 위) 버튼으로 돌아간다. 그 순간은 헤더
         // 스크림이 함께 떠오르므로 색이 튀어 보이지 않는다 — 별도 색 보간을 두지 않았다.
         val heroTint = if (pastHero) null else lerp(spending.gameColor.toColor(), Color.Black, 0.62f)
         val heroBg = if (pastHero) null else Color.White.copy(alpha = 0.55f)
