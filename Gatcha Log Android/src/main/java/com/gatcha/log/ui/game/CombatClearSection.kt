@@ -295,7 +295,12 @@ private fun HeroAvatar(a: CombatAvatar, ink: Color) {
         }
         if (a.name.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(a.name, fontSize = 12.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+            // 최대 2줄 · 가운데(11/29) — 1줄 말줄임은 「은랑 LV....」처럼 이름을 잘랐다. 3줄 넘는 이름만 2줄에서 말줄임(안전장치).
+            // 줄 수가 칸마다 달라도 초상은 위 정렬(Box TopCenter)이라 같은 자리에 선다.
+            Text(
+                a.name, fontSize = 12.sp, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 2.dp),
+            )
         }
     }
 }
@@ -499,8 +504,10 @@ private fun Portrait(a: CombatAvatar) {
         }
         if (a.name.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
+            // 최대 2줄 · 가운데(11/29) — 1줄 말줄임은 「에이언즈…」처럼 이름을 잘랐다. 3줄 넘는 이름만 2줄에서 말줄임(안전장치).
+            // 줄 수가 칸마다 달라도 초상은 위 정렬(TeamRow Top · Box TopCenter)이라 같은 자리에 선다.
             Text(
-                a.name, fontSize = 12.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                a.name, fontSize = 12.sp, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 2.dp),
             )
         }

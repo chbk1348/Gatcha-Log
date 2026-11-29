@@ -392,8 +392,12 @@ private struct HeroAvatar: View {
                 .background(Circle().fill(Color.white.opacity(0.9)))
             if !avatar.name.isEmpty {
                 Text(avatar.name)
+                    // 최대 2줄 · 가운데(11/29, Android 와 같다) — 1줄 말줄임은 「은랑 LV....」처럼 이름을 잘랐다.
+                    // 3줄 넘는 이름만 2줄에서 말줄임(안전장치). 줄 수가 달라도 HStack(.top) 이라 초상은 같은 자리.
                     .font(.pretendard(size: 12)).foregroundStyle(ink)
-                    .lineLimit(1).padding(.horizontal, 2)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -502,8 +506,12 @@ private struct Portrait: View {
             }
             if !avatar.name.isEmpty {
                 Text(avatar.name)
+                    // 최대 2줄 · 가운데(11/29, Android 와 같다) — 1줄 말줄임은 「에이언즈…」처럼 이름을 잘랐다.
+                    // 3줄 넘는 이름만 2줄에서 말줄임(안전장치). 줄 수가 달라도 TeamRow HStack(.top) 이라 초상은 같은 자리.
                     .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textPrimary)
-                    .lineLimit(1).padding(.horizontal, 2)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
             }
         }
     }
