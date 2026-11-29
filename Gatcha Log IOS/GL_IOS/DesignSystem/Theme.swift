@@ -27,7 +27,7 @@ enum GLGColor {
     static let backgroundGradientStart = Color(hex: 0xFFF0F7F6)
     static let backgroundGradientEnd = Color(hex: 0xFFFFFFFF)
 
-    // 글래스모피즘 토큰 (Liquid Glass 미지원 폴백에서 사용)
+    // 글래스모피즘 토큰 — Liquid Glass 미지원 폴백용이었다(27.60.0 기준 쓰는 곳 없음)
     static let cardBackground = Color(hex: 0xB3FFFFFF)   // 흰색 70%
     static let glassBorder = Color(hex: 0x99FFFFFF)      // 흰색 60% 가장자리 하이라이트
     static let glassStrong = Color(hex: 0xD9FFFFFF)      // 흰색 85% — 시트/다이얼로그

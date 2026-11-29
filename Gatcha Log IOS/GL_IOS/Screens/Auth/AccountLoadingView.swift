@@ -75,7 +75,6 @@ struct AccountLoadingView: View {
             withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = 1.09 }
             if !loading { finish() }
         }
-        // iOS 16 호환 1-파라미터 onChange.
         .onChange(of: loading) { _, isLoading in
             if !isLoading { finish() }
         }

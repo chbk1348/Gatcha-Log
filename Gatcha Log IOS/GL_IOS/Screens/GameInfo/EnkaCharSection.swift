@@ -493,7 +493,7 @@ struct EnkaRosterPage: View {
         }
     }
 
-    /// 필터 메뉴 항목 — 툴바(iOS 26) · GLDS 헤더(iOS 18) 가 같이 쓴다.
+    /// 필터 메뉴 항목 — 툴바가 쓴다.
     @ViewBuilder
     private func rosterFilterItems(elements: [String], paths: [String]) -> some View {
         Picker("등급", selection: $rarity) {
@@ -872,7 +872,7 @@ struct EnkaStatPageBody: View {
         topInset + 38
     }
 
-    /// 툴바 아이콘 색을 **직접 정해야 하는 구간인가**(iOS 18). iOS 26+ 는 유리 캡슐이 대비를 만든다.
+    /// 툴바 아이콘 색을 **직접 정해야 하는 구간인가** — 늘 false. 유리 캡슐이 대비를 만든다(27.60.0 에 iOS 18 갈래를 걷었다).
     private var needsBarTint: Bool { false }
 
     /// 파스텔 히어로 위에 얹는 색 — 원소색을 검정 쪽으로 눌러 같은 계열을 유지한다(지출과 같은 규칙).

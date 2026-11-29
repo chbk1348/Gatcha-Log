@@ -117,7 +117,7 @@ private const val TAB_COUNT = 4
 private val BOTTOM_MIN = 20.dp
 
 /**
- * 들뜸 그림자 — **iOS 18 떠 있는 탭 툴바와 같은 값**(검정 6% · 퍼짐 10 · 아래로 2, 10/14 「And는 티가 안나서」).
+ * 들뜸 그림자 — 검정 6% · 퍼짐 10 · 아래로 2(10/14 「And는 티가 안나서」, iOS 대응 없음 — 27.60.0 에 iOS 18 떠 있는 탭 툴바 제거).
  * 예전엔 높이 그림자(`Modifier.shadow`, ambient 4% · spot 6%)라 흰 바탕에서 거의 보이지 않았다. 퍼지는 그림자로 바꿔
  * iOS(SwiftUI `.shadow(radius: 10, y: 2)`)와 같은 모양이 되게 한다.
  * 토스트([GldsToast])도 이 값을 그대로 쓴다(10/15) — 떠 있는 것의 그림자는 한 벌이다.

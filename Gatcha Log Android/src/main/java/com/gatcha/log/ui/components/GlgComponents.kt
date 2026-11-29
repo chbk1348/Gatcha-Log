@@ -186,7 +186,7 @@ fun GlgScreenHeader(
 /**
  * 헤더 요소가 **합친 캡슐 안**에 놓였는가 — 그때 원 버튼 · 묶음 · 알약은 자기 면을 그리지 않고 칸으로만 선다.
  * [Trail] 은 캡슐 오른쪽 액션 자리라 요소마다 **앞에 세로선**을 하나 긋는다(버튼마다 선 — 묶음 캡슐의 「칸 사이마다 세로선」과
- * 같은 규칙, iOS 18 과 같게 10/15). [Lead] 는 캡슐 왼쪽(탭 헤더의 leading)이라 앞 선이 없다.
+ * 같은 규칙, 10/15 · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). [Lead] 는 캡슐 왼쪽(탭 헤더의 leading)이라 앞 선이 없다.
  */
 internal enum class GlgHeaderMerge { None, Lead, Trail }
 
@@ -211,7 +211,7 @@ private enum class GlgHeaderMergeSlot { Left, LeftFinal, Right, Merged, Back, Ba
  * 하위 페이지 헤더 한 줄 — 평소엔 왼쪽 [‹ | 제목] 캡슐(남은 폭 · 제목 말줄임) + 오른쪽 액션.
  * 왼쪽 캡슐의 본래 폭 + 48 + 액션 폭이 줄 폭을 넘으면(둘 사이가 요소 하나보다 좁아지면) **캡슐 하나**로 그린다 —
  * [‹ 칸 | 14 · 제목(남은 폭 · 말줄임) · 16 | 세로선 · 액션 | 세로선 · 액션 …] + 오른쪽 안쪽 4 — 묶음 액션은 그 안의 칸마다 선.
- * iOS 18 `GldsPageHeader18` 과 같은 규칙.
+ * 예전 iOS 18 `GldsPageHeader18` 과 같은 규칙(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
  */
 @Composable
 private fun GlgHeaderMergeRow(
@@ -767,7 +767,7 @@ fun GlgTabHeader(
     leading: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    // 제목 없는 탭 헤더도 왼쪽 묶음과 오른쪽 액션 사이가 48 보다 좁아지면 캡슐 하나로 합친다(10/15 — iOS 18 과 같게).
+    // 제목 없는 탭 헤더도 왼쪽 묶음과 오른쪽 액션 사이가 48 보다 좁아지면 캡슐 하나로 합친다(10/15 · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
     if (title.isEmpty()) {
         GlgTabHeaderMergeRow(leading, actions, modifier.fillMaxWidth().height(GlgTabHeaderHeight).padding(top = 12.dp, bottom = GlgTabHeaderBottom))
         return
@@ -1139,7 +1139,7 @@ fun GlgCircleIconButton(
                 .then(if (enabled) Modifier.clickable { onClick() } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            // 못 누르는 헤더 버튼은 35% 로 흐린다 — iOS 18 헤더와 같은 값(10/15).
+            // 못 누르는 헤더 버튼은 35% 로 흐린다(10/15 · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
             Box(Modifier.alpha(if (enabled || loading) 1f else 0.35f)) { GlgHeaderIcon(icon, contentDescription, fg, GlgHeaderIconSize, loading) }
         }
         if (badgeCount > 0) {

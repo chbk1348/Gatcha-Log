@@ -109,7 +109,7 @@ struct HomeView: View {
         }
     }
 
-    /// 프로필 메뉴 — 게스트면 로그인, 아니면 로그아웃. 툴바(iOS 26) · GLDS 헤더(iOS 18) 가 같이 쓴다.
+    /// 프로필 메뉴 — 게스트면 로그인, 아니면 로그아웃. 툴바가 쓴다.
     @ViewBuilder private var profileMenuItems: some View {
         if store.account.isGuest {
             Button { store.signIn() } label: {

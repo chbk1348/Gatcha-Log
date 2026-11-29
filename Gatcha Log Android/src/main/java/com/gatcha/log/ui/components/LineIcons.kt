@@ -236,14 +236,14 @@ internal object GlgLineIcons {
         "M9.75 18.75H14.25",
     )
 
-    /** 검색 — 보유 캐릭터 헤더(Android · iOS 18 아이폰, iOS 26 은 시스템 검색 막대). */
+    /** 검색 — 보유 캐릭터 헤더(Android, iOS 는 시스템 검색 막대). */
     val Search: ImageVector = line(
         "IconSearch",
         "M10.5 4A6.5 6.5 0 1 1 10.5 17A6.5 6.5 0 0 1 10.5 4Z",
         "M15.5 15.5L20 20",
     )
 
-    /** 닫기 — 검색 닫기(Android) · 시트 닫기(iOS 18). */
+    /** 닫기 — 검색 닫기(Android · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). */
     val Close: ImageVector = line(
         "IconClose",
         "M6 6L18 18",

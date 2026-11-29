@@ -3,13 +3,11 @@ import Shared
 
 /// 앱 루트 — 온보딩(로그인/게스트) → 네이티브 탭바 화면
 ///
-/// 탭바는 SwiftUI TabView(= UITabBarController) 라서 iOS 26 에서는 시스템
-/// 리퀴드 글래스(블러·스크롤 축소·모핑)가 자동 적용되고, iOS 16~18 에서는
-/// 해당 버전의 시스템 머티리얼 탭바로 표시된다. 탭 콘텐츠는 전부 네이티브 SwiftUI.
+/// 탭바는 SwiftUI TabView(= UITabBarController) 라서 시스템 리퀴드 글래스(블러·스크롤 축소·모핑)가
+/// 자동 적용된다. 탭 콘텐츠는 전부 네이티브 SwiftUI.
 ///
-/// 지출 추가 버튼 (iOS 26 가이드라인):
-///  - iOS 26: 탭바와 같은 높이에 분리된 원형 글래스 버튼 (Mail 컴포즈 버튼 패턴 — Tab role 사용)
-///  - iOS 16~25: 탭바 위 우측의 글래스 원형 버튼 (오버레이 폴백)
+/// 지출 추가 버튼 (iOS 26 가이드라인): 탭바와 같은 높이에 분리된 원형 글래스 버튼(Mail 컴포즈 버튼 패턴 — Tab role 사용).
+/// 넓은 창의 iPad 는 우측 하단 FAB. 탭바 위 오버레이 폴백은 27.60.0 에 iOS 26 미만 지원 종료로 걷었다.
 struct ContentView: View {
     /// Kotlin SpendingViewModel 브리지(공유 VM). 온보딩 게이트·강조색을 SwiftUI 에서 직접 구독.
     @State private var store = SpendingStore.shared
@@ -191,7 +189,6 @@ struct ContentView: View {
         #endif
         // 현재 탭 인덱스를 Kotlin 과 동기화 — 토스트를 보이는 탭에서만 컴포즈하기 위함
         // (탭 4(추가 버튼)는 실제 탭이 아니므로 제외)
-        // iOS 16 호환을 위해 1-파라미터 onChange 사용 (2-파라미터 버전은 iOS 17+)
         .onChange(of: selectedTab) { _, newValue in
             if newValue != 4 {
                 MainViewControllerKt.setSelectedTab(tab: Int32(newValue))
@@ -366,7 +363,7 @@ struct ContentView: View {
             .background(GLGTabBarFade(hidden: spendingEditorOpen))
             // 지출 입력 페이지에 가린 동안에는 뒤 화면을 읽지 않는다 — 가려진 탭 · 버튼이 보이스오버에 잡혔다.
             .accessibilityHidden(spendingEditorOpen)
-            // 탭바 · '추가' 버튼(FAB · iOS 18 오버레이)보다 **바깥**에 덮어야 그것들까지 가린다.
+            // 탭바 · '추가' 버튼(FAB)보다 **바깥**에 덮어야 그것들까지 가린다.
             .overlay { spendingEditorPage }
     }
 
@@ -386,13 +383,13 @@ struct ContentView: View {
         }
     }
 
-    /// 탭 이름을 글자로 그리는가 — **iOS 26 이상 아이폰은 아이콘만**(10/14 지시, Android 하단 툴바와 통일).
-    /// iOS 18 은 그대로 둔다(10/14 「IOS 18은 유지」). 펼친 듀오 · 아이패드도 바가 옆 · 위에 서고 칸이 넉넉해 이름을
+    /// 탭 이름을 글자로 그리는가 — **아이폰은 아이콘만**(10/14 지시, Android 하단 툴바와 통일).
+    /// 펼친 듀오 · 아이패드는 바가 옆 · 위에 서고 칸이 넉넉해 이름을
     /// 그대로 둔다(10/12 「듀오, 아이패드는 변경 X」와 같은 선).
     ///
     /// 시스템 탭바에는 이름을 숨기는 설정이 없어 **빈 이름**을 준다 — 10/12 에 확인한 방법이다(`Label` 을 `Image` 로
     /// 바꾸거나 접근성 이름을 달면 그 글자가 도로 이름으로 그려졌다). 그래서 보이스오버도 탭 이름을 읽지 않는다.
-    /// 미선택 탭 아이콘 색 — 시스템 탭바와 같게(iOS 26+ 본문 색 · iOS 18 회색). 프로필 사진의 라인 원이 쓴다.
+    /// 미선택 탭 아이콘 색 — 시스템 탭바와 같게(본문 색). 프로필 사진의 라인 원이 쓴다.
     private var tabIdleIconColor: UIColor {
         .label
     }
@@ -413,11 +410,11 @@ struct ContentView: View {
 
     @ViewBuilder
     private var mainTabs: some View {
-        // iOS 26: Tab API — "추가" 버튼은 .search 역할로 탭바에서 분리된 원형 글래스 버튼
+        // Tab API — "추가" 버튼은 [separatedActionRole] 역할로 탭바에서 분리된 원형 글래스 버튼
         // (Mail 의 컴포즈 버튼과 동일한 시스템 배치 — 탭바 캡슐 우측, 같은 높이)
         TabView(selection: $selectedTab) {
-            // 아이폰은 아이콘만(10/14, [tabTitle]) — 듀오 · 아이패드 · iOS 18 은 이름을 그대로 둔다.
-            // 아이콘은 라인형(10/14 지시, 새로 그림 · iOS 18 부터 모두) — 에셋 `Tab*` 은 Android `GlgTabIcons` 와 같은 경로다.
+            // 아이폰은 아이콘만(10/14, [tabTitle]) — 듀오 · 아이패드는 이름을 그대로 둔다.
+            // 아이콘은 라인형(10/14 지시, 새로 그림) — 에셋 `Tab*` 은 Android `GlgTabIcons` 와 같은 경로다.
             Tab(tabTitle("홈"), image: "TabHome", value: 0) { homeTabContent }
             Tab(tabTitle("지출"), image: "TabSpending", value: 1) { spendingTabContent }
             Tab(tabTitle("게임 정보"), image: "TabGame", value: 2) { gameInfoTabContent }
@@ -639,7 +636,7 @@ enum GLGLegacyAddButton {
     static let trailingInset: CGFloat = 20
 }
 
-/// iOS 26+ **아이폰** 탭 바에서 캡슐과 떨어져 서는 '추가' 원의 자리 — 시스템이 그리는 것이라 잰 값이다
+/// **아이폰** 탭 바에서 캡슐과 떨어져 서는 '추가' 원의 자리 — 시스템이 그리는 것이라 잰 값이다
 /// (iPhone 17 Pro Max · iOS 27, 3배율 화면에서 지름 188px · 오른쪽 여백 62px).
 ///
 /// 지출 리스트의 '맨 위로'(`SpendingView`)가 이 원과 **가운데를 맞춰** 바로 위에 선다(10/12). 듀오 · 아이패드는
@@ -651,7 +648,7 @@ enum GLGTabBarAddButton {
     static let trailingInset: CGFloat = 62.0 / 3
 }
 
-/// 넓은 창(iPad)의 '추가' FAB — iOS 26 은 **시스템 글래스**(.glassProminent), 이하는 솔리드 원.
+/// 넓은 창(iPad)의 '추가' FAB — **시스템 글래스**(.glassProminent).
 ///
 /// 직접 그린 원 + 그림자였는데, 같은 화면 아래쪽 탭바가 이미 시스템 Liquid Glass 라
 /// 재질이 서로 달라 FAB 만 앱에서 그린 티가 났다. 시스템 스타일로 넘기면 배경 위에서

@@ -166,7 +166,7 @@ struct HoyolandGoodsView: View {
         }
         .animation(GLGMotion.standard(), value: hasCartLines)
         // 하단 바가 떠 있는 동안만 '추가' FAB 를 감춘다 — 자리가 겹쳐 「장바구니」 버튼이
-        // '+' 에 가린다(iOS 18~25 는 FAB 가 TabView 바깥 오버레이라 그냥 두면 덮는다).
+        // '+' 에 가린다(iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 덮는다).
         // 담은 게 없으면 바가 없으므로 FAB 는 그대로 둔다.
         .onAppear { store.hidesAddButton = hasCartLines }
         .onDisappear { store.hidesAddButton = false }
@@ -386,11 +386,11 @@ struct HoyolandGoodsView: View {
             GldsButton(title: "장바구니", size: .s, fullWidth: false) { showCart = true }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        // 시스템 글래스(iOS26 Liquid Glass, 폴백 ultraThinMaterial) — 떠 있는 라운드 바.
+        // 시스템 글래스(Liquid Glass) — 떠 있는 라운드 바.
         .modifier(SystemGlassBar())
         .padding(.horizontal, 16)
         // 비켜나는 여백을 두지 않는다 — 바가 뜨는 동안 FAB 자체를 감추기 때문이다.
-        // (iOS 18~25 는 FAB 가 TabView 바깥 오버레이라 그냥 두면 바를 덮는다)
+        // (iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 바를 덮는다)
         .padding(.bottom, 8)
     }
 

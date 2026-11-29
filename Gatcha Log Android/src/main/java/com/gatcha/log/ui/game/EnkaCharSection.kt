@@ -293,7 +293,7 @@ fun EnkaRosterPage(
     ) {
         item {
             Column {
-                // 열 전환 · 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — iOS 18 과 같은 [열 | 필터 | 검색]).
+                // 열 전환 · 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — [열 | 필터 | 검색] · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
                 when {
                     // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
                     all.isEmpty() && (loading || result == null) -> RosterSkeleton()
@@ -352,7 +352,7 @@ fun EnkaRosterPage(
         }
     }
     GlgDetailHeaderOverlay(title, onBack, scrolled, extension = searchField) {
-        // 붙어 있는 셋 [열 전환 | 필터 | 검색] — 캡슐 하나(iOS 18 과 같다).
+        // 붙어 있는 셋 [열 전환 | 필터 | 검색] — 캡슐 하나(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
         GlgHeaderButtonGroup {
             GlgHeaderGroupItem(
                 if (cols >= 3) GlgLineIcons.Grid3 else GlgLineIcons.Grid2,

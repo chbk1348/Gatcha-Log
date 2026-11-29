@@ -188,7 +188,7 @@ struct SpendingView: View {
         //
         // 버튼마다 ToolbarItem 을 따로 두고 그 사이에 ToolbarSpacer 를 넣는다 —
         // iOS 26 은 인접한 툴바 아이템을 **하나의 글래스 캡슐로 묶어** 버리므로, 스페이서로 갈라야
-        // 버튼이 각각 독립된 원형으로 떨어진다. (iOS 25 이하는 원래 묶이지 않아 스페이서가 불필요)
+        // 버튼이 각각 독립된 원형으로 떨어진다.
         .toolbar {
             if !selectionMode {
                 ToolbarItem(placement: .topBarLeading) {
@@ -260,7 +260,7 @@ struct SpendingView: View {
                 .modifier(ScrollTopStyle(tint: accent.primary))
                 .gldsToastObstacle()
                 // 우측 자리도 '추가' 버튼에 맞춘다 — 두 원이 세로로 정확히 겹쳐 보여야 한다.
-                // iOS 26+ 아이폰은 '추가'가 탭 바 옆의 시스템 원이고 이 버튼(시스템 글래스)과 지름이 달라, 오른쪽 여백만
+                // 아이폰은 '추가'가 탭 바 옆의 시스템 원이고 이 버튼(시스템 글래스)과 지름이 달라, 오른쪽 여백만
                 // 같게 두면 가운데가 4pt 어긋났다(10/12 지적). '추가' 원과 같은 폭의 칸을 잡고 그 가운데에 세운다.
                 .frame(width: alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.diameter : nil)
                 .padding(.trailing, alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.trailingInset : GLGLegacyAddButton.trailingInset)
@@ -283,7 +283,7 @@ struct SpendingView: View {
     /// 맨 위로 버튼이 되돌아갈 앵커 id.
     private static let topAnchor = "spendingTop"
 
-    /// '맨 위로'를 탭 바의 '추가' 원에 가운데 맞추는가 — iOS 26+ **아이폰만**. 듀오 · 아이패드는 '추가'가 옆 · 위에 있다.
+    /// '맨 위로'를 탭 바의 '추가' 원에 가운데 맞추는가 — **아이폰만**. 듀오 · 아이패드는 '추가'가 옆 · 위에 있다.
     private var alignsScrollTopWithTabBarAdd: Bool {
         GLGFormFactor.current == .phone
     }
@@ -713,9 +713,9 @@ struct TagChip: View {
     }
 }
 
-/// 시스템 글래스 배경 — iOS 26 Liquid Glass(.glassEffect), 그 이하 ultraThinMaterial 폴백.
+/// 시스템 글래스 배경 — Liquid Glass(.glassEffect).
 /**
- 떠 있는 하단 액션 바의 바탕 — iOS 26 Liquid Glass, 그 아래는 `ultraThinMaterial` 폴백.
+ 떠 있는 하단 액션 바의 바탕 — Liquid Glass(`.glassEffect`).
 
  지출 선택 모드와 굿즈 목록이 같이 쓴다. `.safeAreaInset(edge: .bottom)` 과 짝이다 —
  overlay 로 얹으면 콘텐츠를 안 밀어 최하단 항목이 바에 가려진다.
