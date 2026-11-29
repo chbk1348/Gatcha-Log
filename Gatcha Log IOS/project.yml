@@ -4,7 +4,7 @@ name: GL_IOS
 options:
   bundleIdPrefix: com.gatcha.log
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
 settings:
   base:
     # Xcode 15+ 스크립트 샌드박스가 Gradle 실행을 막으므로 비활성화

@@ -93,7 +93,7 @@ Google Apps Script 웹앱에서 출발해, **Kotlin Multiplatform** 공유 로�
 |---|---|
 | 공유 코드 (KMP) | Kotlin 2.3.21 · kotlinx-{coroutines, serialization, datetime} · Ktor · SKIE(Swift 연동) — 데이터 · 비즈니스 로직 · ViewModel |
 | Android | Jetpack Compose(Material 3) · AGP 9.4.1 · compileSdk 37 / minSdk 31 · WorkManager · Credential Manager |
-| iOS | SwiftUI(네이티브 탭바·리퀴드 글래스) · Swift 6 언어 모드 · BGTaskScheduler · GoogleSignIn SDK · Xcode 27.1(iOS 27.1 SDK) / iOS 18+ · iPhone · iPhone Duo · iPad |
+| iOS | SwiftUI(네이티브 탭바·리퀴드 글래스) · Swift 6 언어 모드 · BGTaskScheduler · GoogleSignIn SDK · Xcode 27.1(iOS 27.1 SDK) / iOS 26+ · iPhone · iPhone Duo · iPad |
 | 클라우드 | Firebase Auth + Cloud Firestore (Android: Firebase SDK / iOS: GitLive KMP + Firebase iOS SDK) |
 | 로컬 저장 | Android: SharedPreferences(토큰은 EncryptedSharedPreferences) / iOS: UserDefaults(토큰은 Keychain) |
 | 빌드 | Gradle 9.7.1 · XcodeGen |
