@@ -26,7 +26,7 @@ private let visibleFloors = 4
 struct CombatClearSection: View {
     @Environment(\.glgAccent) private var accent
     let store: SpendingStore
-    /// nil = 전체.
+    /// nil = 첫 게임(고른 게임이 목록에서 사라져도 첫 게임).
     @State private var selectedGame: String?
 
     private var modes: [CombatModeClears] {
@@ -56,8 +56,8 @@ struct CombatClearSection: View {
             } else {
                 let all = modes
                 let games = CombatClearLogic.shared.games(modes: all)
-                // 고른 게임이 새로고침 뒤 사라졌으면 전체로 본다.
-                let game = selectedGame.flatMap { games.contains($0) ? $0 : nil }
+                // 고른 게임이 없거나 새로고침 뒤 사라졌으면 첫 게임으로 본다.
+                let game = selectedGame.flatMap { games.contains($0) ? $0 : nil } ?? games.first
                 let shown = game.map { g in all.filter { $0.game == g } } ?? all
                 // 카드 없이 모드 하나 = 섹션 하나(10/1) — 사이는 GiBand. 좌우 20 은 섹션이 스스로 둔다
                 // (sectionPage flat 은 좌우 0 을 준다).
@@ -81,16 +81,16 @@ struct CombatClearSection: View {
         .task { store.refreshCombatClears() }
     }
 
-    /// 게임 필터 — 하나만 고르는 배타 선택이라 **GLDS 탭**(9/30), 고른 칸은 게임색(전체는 강조색). Android 와 같다.
+    /// 게임 필터 — 하나만 고르는 배타 선택이라 **GLDS 탭**(9/30), 고른 칸은 게임색. Android 와 같다.
     private func gameChips(_ games: [String], selected: String?) -> some View {
         GldsTabs(
-            labels: ["전체"] + games.map { GameData.shared.byNameOrNull(name: $0)?.shortName ?? $0 },
-            selectedColors: [accent.primary] + games.map { g in
+            labels: games.map { GameData.shared.byNameOrNull(name: $0)?.shortName ?? $0 },
+            selectedColors: games.map { g in
                 GameData.shared.byNameOrNull(name: g).map { Color(argb64: $0.color) } ?? accent.primary
             },
             selection: Binding(
-                get: { selected.flatMap { games.firstIndex(of: $0).map { $0 + 1 } } ?? 0 },
-                set: { i in selectedGame = i == 0 ? nil : games[i - 1] }
+                get: { selected.flatMap { games.firstIndex(of: $0) } ?? 0 },
+                set: { i in selectedGame = games[i] }
             )
         )
     }

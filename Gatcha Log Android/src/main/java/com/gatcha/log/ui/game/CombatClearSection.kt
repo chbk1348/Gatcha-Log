@@ -149,9 +149,9 @@ fun CombatClearContent(
         return
     }
     val games = remember(modes) { CombatClearLogic.games(modes) }
-    // null = 전체. 새로고침 뒤 그 게임 기록이 사라졌으면 전체로 돌아간다(빈 화면이 남지 않게).
+    // null = 첫 게임. 새로고침 뒤 그 게임 기록이 사라졌으면 첫 게임으로 돌아간다(빈 화면이 남지 않게).
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = filter?.takeIf { it in games }
+    val selected = filter?.takeIf { it in games } ?: games.firstOrNull()
     val shown = if (selected == null) modes else modes.filter { it.game == selected }
     // ⚠️ LazyColumn 금지 — [SectionPage] 가 이미 세로 스크롤을 걸어 놨다. 그 안에 지연 목록을 넣으면
     // 높이 제약이 무한이 되어 "Vertically scrollable component was measured with an infinity maximum
@@ -160,7 +160,7 @@ fun CombatClearContent(
     // 카드 없이 모드 하나 = 섹션 하나(10/1) — 사이는 GiBand. 좌우 20 은 섹션이 스스로 둔다
     // ([SectionPage] flat 은 좌우 0 을 준다).
     Column(Modifier.fillMaxWidth()) {
-        // 게임이 하나뿐이면 '전체'와 그 게임이 같은 목록이라 칩이 할 일이 없다.
+        // 게임이 하나뿐이면 고를 게 없어 칩이 할 일이 없다.
         if (games.size >= 2) {
             Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) { GameFilter(games, selected) { filter = it } }
         }
@@ -172,15 +172,15 @@ fun CombatClearContent(
     }
 }
 
-/** 게임 필터 — '전체' + 게임별. 하나만 고르는 배타 선택이라 **GLDS 탭**(9/30), 고른 칸은 게임색(전체는 강조색). */
+/** 게임 필터 — 게임별. 하나만 고르는 배타 선택이라 **GLDS 탭**(9/30), 고른 칸은 게임색. */
 @Composable
-private fun GameFilter(games: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+private fun GameFilter(games: List<String>, selected: String?, onSelect: (String) -> Unit) {
     val accent = LocalAccent.current
     GldsTabs(
-        labels = listOf("전체") + games.map { GameData.byNameOrNull(it)?.shortName ?: it },
-        selected = selected?.let { games.indexOf(it) + 1 } ?: 0,
-        selectedColors = listOf(accent) + games.map { GameData.byNameOrNull(it)?.color?.toColor() ?: accent },
-    ) { i -> onSelect(if (i == 0) null else games[i - 1]) }
+        labels = games.map { GameData.byNameOrNull(it)?.shortName ?: it },
+        selected = selected?.let { games.indexOf(it) }?.coerceAtLeast(0) ?: 0,
+        selectedColors = games.map { GameData.byNameOrNull(it)?.color?.toColor() ?: accent },
+    ) { i -> onSelect(games[i]) }
 }
 
 
