@@ -163,9 +163,7 @@ struct SpendingDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { onEdit(s) } label: { GLGLineIcon("IconEdit", label: "수정") }
                 }
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) { confirmDelete = true } label: { GLGLineIcon("IconDelete", label: "삭제") }
                         // 삭제만 위험색으로 가른다 — `role: .destructive` 는 툴바에서 색까지 바꿔 주지
@@ -190,10 +188,7 @@ struct SpendingDetailView: View {
     ///
     /// iOS 26+ 는 툴바 아이콘이 유리 캡슐 위에 앉아 배경과 분리되므로 강조색 그대로도 읽힌다.
     /// iOS 18 은 캡슐이 없어 아이콘만 파스텔 히어로 위에 덩그러니 놓이고, 그때 대비가 무너진다.
-    private var needsBarTint: Bool {
-        if #available(iOS 26.0, *) { return false }
-        return true
-    }
+    private var needsBarTint: Bool { false }
 
     /// 파스텔 히어로 위에 얹는 색 — 게임색을 검정 쪽으로 눌러 같은 계열을 유지한다.
     /// 순수 검정으로 쓰면 배경과 따로 놀고, 원색 그대로면 옅은 배경에서 뭉갠다.

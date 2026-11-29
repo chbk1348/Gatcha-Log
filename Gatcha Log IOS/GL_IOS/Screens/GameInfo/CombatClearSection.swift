@@ -139,9 +139,7 @@ struct CombatClearHeroPage: View {
                 .accessibilityLabel("게임 선택 · \(shortName(p.game))")
             }
             // iOS 26 은 붙은 툴바 항목을 한 캡슐로 묶는다 — 스페이서로 갈라 메뉴 · 새로고침을 따로 세운다(지출 상세와 같다).
-            if #available(iOS 26.0, *) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
         ToolbarItem(placement: .topBarTrailing) {
             // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.

@@ -65,9 +65,7 @@ struct GiftCodePage: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { glgDialogStill { showInput = true } } label: { GLGLineIcon("IconPlus", label: "코드 직접 입력") }
                 }
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(loading ? "교환 중…" : "모두 교환") { store.redeemAllCodes(selected) }

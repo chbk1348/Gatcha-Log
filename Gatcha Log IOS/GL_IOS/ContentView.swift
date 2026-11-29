@@ -403,13 +403,11 @@ struct ContentView: View {
     /// 바꾸거나 접근성 이름을 달면 그 글자가 도로 이름으로 그려졌다). 그래서 보이스오버도 탭 이름을 읽지 않는다.
     /// 미선택 탭 아이콘 색 — 시스템 탭바와 같게(iOS 26+ 본문 색 · iOS 18 회색). 프로필 사진의 라인 원이 쓴다.
     private var tabIdleIconColor: UIColor {
-        if #available(iOS 26.0, *) { return .label }
-        return .systemGray
+        .label
     }
 
     private var showsTabTitles: Bool {
-        if #available(iOS 26.0, *) { return GLGFormFactor.current != .phone }
-        return true
+        GLGFormFactor.current != .phone
     }
     private func tabTitle(_ title: String) -> String { showsTabTitles ? title : "" }
 
@@ -561,7 +559,6 @@ struct ContentView: View {
     /// iOS 26 에선 `.search` 가 그 배치(Mail 컴포즈 버튼)를 줬는데, iOS 27 SDK 로 링크하면
     /// 검색 탭이 탭바 캡슐 안으로 합쳐져 '추가'가 5번째 탭처럼 붙어 보인다.
     /// 27 부터는 같은 분리 배치를 주는 전용 역할 `.prominent` 가 생겼으므로 그쪽을 쓴다.
-    @available(iOS 26.0, *)
     private var separatedActionRole: TabRole {
         if #available(iOS 27.0, *) { return .prominent }
         return .search
@@ -961,17 +958,10 @@ private struct GLGFabStyle: ViewModifier {
     let tint: Color
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .buttonStyle(.glassProminent)
-                .tint(tint)
-                .buttonBorderShape(.circle)
-        } else {
-            content
-                .foregroundStyle(.white)
-                .background(tint, in: Circle())
-                .shadow(color: tint.opacity(0.4), radius: 14, y: 6)
-        }
+        content
+            .buttonStyle(.glassProminent)
+            .tint(tint)
+            .buttonBorderShape(.circle)
     }
 }
 

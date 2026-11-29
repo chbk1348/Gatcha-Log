@@ -531,7 +531,7 @@ struct BudgetSettingsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("월 예산 끄기") { save(0) } }
             // iOS 26 은 붙은 아이템을 한 캡슐로 묶는다 — 끄기 · 저장은 성격이 달라 떼어 둔다(지출 헤더와 같은 처리).
-            if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) { Button("저장") { save(amount) }.fontWeight(.bold) }
         }
         .scrollIndicators(.hidden)

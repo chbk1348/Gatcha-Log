@@ -920,10 +920,7 @@ struct EnkaStatPageBody: View {
     }
 
     /// 툴바 아이콘 색을 **직접 정해야 하는 구간인가**(iOS 18). iOS 26+ 는 유리 캡슐이 대비를 만든다.
-    private var needsBarTint: Bool {
-        if #available(iOS 26.0, *) { return false }
-        return true
-    }
+    private var needsBarTint: Bool { false }
 
     /// 파스텔 히어로 위에 얹는 색 — 원소색을 검정 쪽으로 눌러 같은 계열을 유지한다(지출과 같은 규칙).
     private var heroInk: Color { enkaElementColor(char.element).mix(with: .black, by: 0.62) }

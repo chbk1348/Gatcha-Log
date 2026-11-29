@@ -151,9 +151,7 @@ struct NewsDetailView: View {
                         GLGLineIcon("IconShare", label: "공유")
                     }
                 }
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 // 브라우저 — 표·동영상처럼 앱이 못 살리는 요소는 원문에서 봐야 한다.
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { openURL(u) } label: { GLGLineIcon("IconExternal", label: "브라우저에서 보기") }

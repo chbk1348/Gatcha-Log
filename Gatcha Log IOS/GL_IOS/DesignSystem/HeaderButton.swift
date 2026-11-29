@@ -12,15 +12,9 @@ extension View {
     /// (예: '맨 위로')은 손가락으로 눌러야 하므로 `.large` 를 쓴다.
     @ViewBuilder
     func glgGlassButton(circle: Bool = false, size: ControlSize = .small) -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass)
-                .buttonBorderShape(circle ? .circle : .capsule)
-                .controlSize(size)
-        } else {
-            self.buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(size)
-        }
+        self.buttonStyle(.glass)
+            .buttonBorderShape(circle ? .circle : .capsule)
+            .controlSize(size)
     }
 }
 
@@ -61,25 +55,13 @@ extension View {
     /// 그래서 이 구간만 **불투명 흰 원 + 아웃라인 + 그림자**로 직접 그린다.
     @ViewBuilder
     func glgFloatingCircleButton(tint: Color, diameter: CGFloat = 48) -> some View {
-        if #available(iOS 26.0, *) {
-            // 지름을 [diameter] 로 **고정**하고 유리를 입힌다(10/14 「IOS26 이상도 크기 동일하게」) — 시스템 글래스 버튼
-            // (`.buttonStyle(.glass)` · `.large`)은 크기를 스스로 정해 iOS 18(48)보다 컸다.
-            self.buttonStyle(.plain)
-                .foregroundStyle(tint)
-                .frame(width: diameter, height: diameter)
-                .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            self.buttonStyle(.plain)
-                .foregroundStyle(tint)
-                .frame(width: diameter, height: diameter)
-                .background {
-                    Circle()
-                        .fill(GLGColor.backgroundGradientEnd)
-                        .overlay(Circle().strokeBorder(GLGColor.glassBorder, lineWidth: 0.5))
-                        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-                }
-        }
+        // 지름을 [diameter] 로 **고정**하고 유리를 입힌다(10/14 「IOS26 이상도 크기 동일하게」) — 시스템 글래스 버튼
+        // (`.buttonStyle(.glass)` · `.large`)은 크기를 스스로 정해 iOS 18(48)보다 컸다.
+        self.buttonStyle(.plain)
+            .foregroundStyle(tint)
+            .frame(width: diameter, height: diameter)
+            .contentShape(Circle())
+            .glassEffect(.regular.interactive(), in: Circle())
     }
 }
 
@@ -108,14 +90,7 @@ struct GLGSheetCloseButton: View {
         // 다른 앱 시트와 같은 모양·같은 자리가 된다.
         //
         // 면은 씌우지 않는다 — 툴바가 버튼 배경(유리 원)을 스스로 그린다.
-        if #available(iOS 26.0, *) {
-            Button(role: .close, action: action)
-        } else {
-            Button(action: action) {
-                GLGLineIcon("IconClose")
-            }
-            .accessibilityLabel("닫기")
-        }
+        Button(role: .close, action: action)
     }
 }
 
@@ -130,11 +105,7 @@ extension View {
      */
     @ViewBuilder
     func glgProminentButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
-        } else {
-            self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
-        }
+        self.buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
     }
 }
 

@@ -176,9 +176,7 @@ struct GameInfoView: View {
             } else {
                 refreshItem
             }
-            if #available(iOS 26.0, *) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             if isFoldedDuo {
                 // 접은 iPhone Duo — 레일이 짧아 세 버튼이 다 서지 못하고, 시스템이 새로고침을 레일 밖으로
                 // 밀어냈다(2026-09-28 지적). 리딤코드 · 연동을 **우리 메뉴 하나로 접어** 새로고침이 레일에 남게 한다.
@@ -198,9 +196,7 @@ struct GameInfoView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showGift = true } label: { GLGLineIcon("IconGift", label: "리딤코드") }
                 }
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 // 톱니는 마이페이지의 '설정'과 겹친다 — 여기서 여는 건 앱 설정이 아니라 HoYoLAB 연동이라
