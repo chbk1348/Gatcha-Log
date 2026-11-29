@@ -444,6 +444,10 @@ final class SpendingStore {
     /// false 면 검증·저장 실패(안내 토스트는 VM 이 띄운다) — 폼은 닫지 않는다.
     @discardableResult
     func updateHoyolabConfig(_ config: HoyolabConfig) -> Bool { vm.updateHoyolabConfig(input: config) }
+    /// 로그인 창 결과 — UID 조회 · 저장을 VM 이 한 번에 한다. onResult 는 서버에 닿았는지.
+    func linkHoyolab(_ config: HoyolabConfig, onResult: @escaping (Bool) -> Void) {
+        vm.linkHoyolab(input: config) { onResult($0.boolValue) }
+    }
     func refreshHoyoTokenExpired() { vm.refreshHoyoTokenExpired() }
     func requestOpenHoyolabLink() { vm.requestOpenHoyolabLink() }
     func consumePendingOpenHoyolabLink() { vm.consumePendingOpenHoyolabLink() }

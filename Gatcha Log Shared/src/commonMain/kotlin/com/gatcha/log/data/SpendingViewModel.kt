@@ -1010,7 +1010,22 @@ class SpendingViewModel : ViewModel() {
 
     // ----------------------------------------------------------------- HoYoLAB
     /** 저장했으면 true — 폼은 false 일 때 닫지 않는다(검증 실패로 입력이 날아가지 않게). */
-    fun updateHoyolabConfig(input: HoyolabConfig): Boolean {
+    fun updateHoyolabConfig(input: HoyolabConfig): Boolean = saveHoyolab(input, HoyolabApi::fetchGameUids)
+
+    /**
+     * 로그인 창 결과(온보딩) — 게임 UID 를 먼저 받아 함께 저장한다. [onResult] 는 서버에 닿았는지.
+     * 저장 쪽은 이 결과를 그대로 쓴다 — 예전엔 화면과 저장이 같은 UID 조회를 한 번씩, 두 번 보냈다.
+     */
+    fun linkHoyolab(input: HoyolabConfig, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val fetched = withContext(Dispatchers.IO) { HoyolabApi.fetchGameUids(input.ltuid, input.ltoken) }
+            val uids = fetched.orEmpty()
+            saveHoyolab(input.copy(genshinUid = uids["genshin"].orEmpty(), hsrUid = uids["hsr"].orEmpty(), zzzUid = uids["zzz"].orEmpty())) { _, _ -> fetched }
+            onResult(fetched != null)
+        }
+    }
+
+    private fun saveHoyolab(input: HoyolabConfig, fetchUids: suspend (ltuid: String, ltoken: String) -> Map<String, String>?): Boolean {
         if (_onboardingPreview.value) return true   // 테스트용 온보딩 — 연동 정보를 저장하지 않는다
         val prev = _hoyolabConfig.value
         val config = input.trimmed().let { c ->
@@ -1064,7 +1079,7 @@ class SpendingViewModel : ViewModel() {
         val linkRepo = repo
         accountScope.launch {
             val fetched = withContext(Dispatchers.IO) {
-                HoyolabApi.fetchGameUids(config.ltuid, config.ltoken)
+                fetchUids(config.ltuid, config.ltoken)
             }
             // 그사이 계정이나 연동이 바뀌었으면 버린다 — 옛 계정의 UID 를 새 저장소에 쓰지 않는다.
             if (repo !== linkRepo || _hoyolabConfig.value.ltuid != config.ltuid) return@launch

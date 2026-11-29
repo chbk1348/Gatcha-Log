@@ -102,13 +102,10 @@ import com.gatcha.log.R
 import com.gatcha.log.data.GameData
 import com.gatcha.log.data.HoyolabConfig
 import com.gatcha.log.data.SpendingViewModel
-import com.gatcha.log.data.api.HoyolabApi
 import com.gatcha.log.ui.game.HoyolabEmailLoginGuide
 import com.gatcha.log.ui.game.HoyolabLoginDialog
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // ════════════════════════════════════════════════════════════════════════════
 // 첫 실행 온보딩 B안(개인화 설정) — 로그인보다 앞. 아티팩트 「온보딩 2.0」 B① ~ B⑥ + 구현 명세가 정본.
@@ -736,7 +733,6 @@ private fun HoyolabStep(
     // 로그인 창보다 먼저 띄우는 「이메일 로그인 필수」 안내(27.52.0) — 설정 ▸ HoYoLAB 연동 · iOS 온보딩과 같은 순서.
     var showEmailGuide by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val linked = hoyo.isLinked
     // 연결 뒤 한 줄은 **실제로 UID 가 채워진 게임**으로 쓴다(27.52.0, iOS 와 같은 문구 규칙) — 토큰만 받았다고
     // 「UID 를 채웠어요」라고 하지 않는다. 예전엔 ②에서 고른 게임 이름을 그대로 적어서, UID 조회가 실패했거나
@@ -829,17 +825,9 @@ private fun HoyolabStep(
             onCollected = { u, t, c, raw ->
                 showLogin = false
                 working = true
-                scope.launch {
-                    // null = 조회 실패(서버에 못 닿음) · 빈 맵 = 계정에 게임 없음 — 설정 ▸ HoYoLAB 연동과 같은 구분.
-                    val fetched = withContext(Dispatchers.IO) { HoyolabApi.fetchGameUids(u, t) }
-                    onUidsChecked(fetched != null)
-                    val uids = fetched.orEmpty()
-                    viewModel.updateHoyolabConfig(
-                        HoyolabConfig(
-                            ltuid = u, ltoken = t, cookieToken = c, webCookie = raw,
-                            genshinUid = uids["genshin"].orEmpty(), hsrUid = uids["hsr"].orEmpty(), zzzUid = uids["zzz"].orEmpty(),
-                        ),
-                    )
+                // UID 조회 · 저장은 VM 이 한 번에 한다 — 결과는 서버에 닿았는지(못 닿음 = "연결되면 다시 가져올게요").
+                viewModel.linkHoyolab(HoyolabConfig(ltuid = u, ltoken = t, cookieToken = c, webCookie = raw)) { reached ->
+                    onUidsChecked(reached)
                     working = false
                 }
             },
