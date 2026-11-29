@@ -311,7 +311,7 @@ struct DashboardScheduleCard: View {
 struct DashboardNewsCard: View {
     let news: [NewsItem]; let anniversaries: [AnniversaryInfo]; let onTap: () -> Void
     var body: some View {
-        let anni = anniversaries.first { $0.daysUntil <= 60 }
+        let anni = anniversaries.first { $0.isSoon }
         // 홈은 2건뿐이라 최신순으로 자르면 한 게임이 둘 다 먹기 쉽다 — 게임을 번갈아 뽑는다(공용 로직).
         let topNews = NewsLogic.shared.previewTop(news: news, max: 2)
         return Group {

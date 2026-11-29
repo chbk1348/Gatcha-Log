@@ -449,6 +449,32 @@ fun GldsChip(
 
 private val GldsChipLine = Color(0xFFE3E5EA)
 
+/** [GldsBadge] 톤 — iOS `GldsBadgeTone` 과 같다. */
+enum class GldsBadgeTone { Neutral, Accent }
+
+/**
+ * GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. iOS `GldsBadge` 와 같은 값.
+ * 높이 20 고정 · 반경 6 · 좌우 7 · 12. Neutral 은 #F2F4F6 면 + #4A5159 SemiBold, Accent 는 강조색 12% 면 + deep Bold.
+ * 말줄임 없음 — 여러 개는 FlowRow(사이 6 · 줄 사이 6)로 감싼다. 10sp `GlgBadge` 와는 다른 부품이다.
+ */
+@Composable
+fun GldsBadge(label: String, modifier: Modifier = Modifier, tone: GldsBadgeTone = GldsBadgeTone.Neutral) {
+    val accent = tone == GldsBadgeTone.Accent
+    Box(
+        modifier
+            .height(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (accent) LocalAccent.current.copy(alpha = 0.12f) else Color(0xFFF2F4F6))
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, fontSize = 12.sp, fontWeight = if (accent) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (accent) LocalAccentDeep.current else Color(0xFF4A5159), maxLines = 1, softWrap = false,
+        )
+    }
+}
+
 /**
  * 다이얼로그 · 바텀시트 창에서도 상단 · 하단 시스템 바 아이콘을 어둡게(9/30) — 별도 창은 액티비티 설정을 물려받지 않아
  * 다이얼로그가 뜨면 상단바 아이콘이 흰색으로 바뀌었다. 창 content 안에서 한 번 부른다.

@@ -629,7 +629,7 @@ private fun ScheduleRows(items: List<HomeScheduleRow>) {
 /** 게임 소식 — 카드 없이 섹션 머리 + 목록. 목록 전체가 눌려 게임 정보 소식으로 간다(기능 그대로). */
 @Composable
 fun DashNewsCard(news: List<NewsItem>, anniversaries: List<AnniversaryInfo>, onTap: () -> Unit) {
-    val anni = anniversaries.firstOrNull { it.daysUntil <= 60 }
+    val anni = anniversaries.firstOrNull { it.isSoon }
     // 홈은 2건뿐이라 최신순으로 자르면 한 게임이 둘 다 먹기 쉽다 — 게임을 번갈아 뽑는다.
     val topNews = NewsLogic.previewTop(news, 2)
     if (anni == null && topNews.isEmpty()) return

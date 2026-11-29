@@ -221,7 +221,7 @@ struct HomeView: View {
         }
         // 소식이 하나도 없으면 DashboardNewsCard 가 아무것도 안 그리므로 섹션 · 헤어라인째 뺀다.
         let anniversaries = GameAnniversary.shared.upcoming(nowMillis: nowMs())
-        if !store.newsReady || !store.gameNews.isEmpty || anniversaries.contains(where: { $0.daysUntil <= 60 }) {
+        if !store.newsReady || !store.gameNews.isEmpty || anniversaries.contains(where: { $0.isSoon }) {
             sectionLine
             homeSection(bottom: 8) {
                 if store.newsReady {

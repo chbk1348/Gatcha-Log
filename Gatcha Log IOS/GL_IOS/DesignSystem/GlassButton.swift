@@ -184,6 +184,32 @@ private struct GldsChipPress: ButtonStyle {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. Android `GldsBadge` 와 같은 값.
+// 높이 20 고정 · 반경 6 · 좌우 7 · 12. neutral 은 #F2F4F6 면 + #4A5159 SemiBold, accent 는 강조색 12% 면 + deep Bold.
+// 말줄임 없음 — 여러 개는 FlowLayout(spacing 6 · lineSpacing 6)으로 감싼다.
+// ════════════════════════════════════════════════════════════════════════════
+
+enum GldsBadgeTone { case neutral, accent }
+
+struct GldsBadge: View {
+    let label: String
+    var tone: GldsBadgeTone = .neutral
+    @Environment(\.glgAccent) private var accent
+
+    var body: some View {
+        let isAccent = tone == .accent
+        Text(label)
+            .font(.pretendard(size: 12, weight: isAccent ? .bold : .semibold))
+            .foregroundStyle(isAccent ? accent.deep : Color(hex: 0xFF4A5159))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(isAccent ? accent.primary.opacity(0.12) : Color(hex: 0xFFF2F4F6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // GLDS 로딩 스피너(9/30) — Android `CircularProgressIndicator`(Material 원형 무한 로딩)와 같은 모양.
 // 강조색 호가 돌면서 늘었다 줄었다 한다. 시스템 ProgressView(톱니 모양)를 쓰지 않는다 — 두 플랫폼 로딩 모양을 하나로.
 // ════════════════════════════════════════════════════════════════════════════

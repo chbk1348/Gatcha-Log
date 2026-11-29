@@ -615,7 +615,7 @@ fun HomeContent(
         // 절약 챌린지는 **마이페이지**로 옮겼다(27.50.0). 그래서 **소식이 마지막**이다 —
         // 탭바까지의 간격은 contentPadding(glgTabContentBottom)이 전담한다.
         // 소식이 하나도 없으면 DashNewsCard 가 아무것도 안 그리므로 섹션 · 헤어라인째 뺀다.
-        if (!newsReady || gameNews.isNotEmpty() || anniversaries.any { it.daysUntil <= 60 }) {
+        if (!newsReady || gameNews.isNotEmpty() || anniversaries.any { it.isSoon }) {
             glgCardItem() {
                 HomeSectionLine()
                 HomeSection(bottom = 8.dp) {
