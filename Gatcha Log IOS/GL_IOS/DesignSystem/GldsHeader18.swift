@@ -112,11 +112,14 @@ private struct GldsHeaderSurfaceModifier<S: InsettableShape>: ViewModifier {
         // 합쳐졌을 때도 뷰 구조는 그대로 두고 값만 0 으로 — 넓어졌다 좁아질 때 버튼이 다시 만들어지지 않게.
         let lifted = fill == nil && !merged
         content
+            // 테두리도 바탕 안에서 내용보다 먼저 그린다 — 캡슐 밖에 걸친 숫자 배지가 테두리 위에 와야 한다(Android 와 같은 순서).
             .background(
-                shape.fill(merged ? Color.clear : (fill ?? Color.white))
-                    .shadow(color: .black.opacity(lifted ? 0.06 : 0), radius: 10, y: 2)
+                ZStack {
+                    shape.fill(merged ? Color.clear : (fill ?? Color.white))
+                        .shadow(color: .black.opacity(lifted ? 0.06 : 0), radius: 10, y: 2)
+                    shape.strokeBorder(GLGColor.divider.opacity(lifted ? 1 : 0), lineWidth: 1)
+                }
             )
-            .overlay(shape.strokeBorder(GLGColor.divider.opacity(lifted ? 1 : 0), lineWidth: 1).allowsHitTesting(false))
     }
 }
 
