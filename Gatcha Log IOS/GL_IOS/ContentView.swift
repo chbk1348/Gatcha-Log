@@ -20,6 +20,9 @@ struct ContentView: View {
     /// 더 깊은 화면(굿즈 목록)은 같은 목적으로 `store.hidesAddButton` 을 쓴다 —
     /// 바인딩을 세 단계 내리는 대신 스토어를 통한다.
     @State private var spendingSelectionMode = false
+    /// 지출 아래 필터 바가 열려 있는가 — 기본 닫힘. 지출 탭을 떠나면 닫는다(Android 는 탭 컴포지션이 빠지며 닫힌다).
+    /// SpendingView 의 @State 면 탭을 오가도 살아 있어 여기서 들고 탭 전환 때 내린다.
+    @State private var spendingFilterBarOpen = false
     /// 창 실제 가로 — 다단 레이아웃 판정의 정본([glgMeasureCanvas]).
     @State private var canvasWidth: CGFloat = 0
     /// 앱 복귀 감지 — 밀린 알림 점검 트리거(BGAppRefreshTask 는 실행 시점이 OS 재량이라 보조가 필요).
@@ -193,6 +196,7 @@ struct ContentView: View {
             if newValue != 4 {
                 MainViewControllerKt.setSelectedTab(tab: Int32(newValue))
             }
+            if newValue != 1 { spendingFilterBarOpen = false }
         }
         // 알림 탭 → 해당 탭으로 이동(AppDelegate.didReceive 가 glgOpenTab 으로 탭 인덱스 전달).
         // 개발자 메뉴 「온보딩 초기화」 — 재시작 없이 바로 온보딩으로 돌아간다.
@@ -206,6 +210,8 @@ struct ContentView: View {
         }
         // 보류해 둔 탭 전환 — 지출 입력 페이지를 벗어나는 순간에 적용한다([requestTab]).
         .onChange(of: spendingEditor) { _, editor in
+            // 추가 · 수정 에디터를 열면 지출 필터 바를 닫는다 — Android 는 에디터가 지출 화면을 컴포지션에서 빼며 닫힌다(11/30).
+            if editor != nil { spendingFilterBarOpen = false }
             if editor == nil, let tab = deferredTab {
                 deferredTab = nil
                 selectedTab = tab
@@ -534,7 +540,7 @@ struct ContentView: View {
         NavigationStack(path: $spendingPath) {
             SpendingView(store: store, onEdit: { spending in
                 spendingEditor = .edit(spending)
-            }, selectionMode: $spendingSelectionMode)
+            }, selectionMode: $spendingSelectionMode, filterBarOpen: $spendingFilterBarOpen)
             .navigationDestination(for: SpendingRoute.self) { route in
                 switch route {
                 case .detail(let id):

@@ -36,6 +36,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -292,6 +293,8 @@ private fun GlgHeaderMergedCapsule(
             .fillMaxWidth()
             .height(GlgHeaderElementHeight)
             .glgHeaderSurface(fill = background)
+            // 면이 터치를 받는다 — 여백 · 세로선 자리를 누르면 뒤 목록이 눌렸다(M3 Surface 와 같은 차단, 11/30). 빈 블록이라 안쪽 칸 클릭은 그대로다.
+            .pointerInput(Unit) {}
             .padding(end = GlgHeaderGroupInset),
     ) { c ->
         val back = subcompose(GlgHeaderMergeSlot.Back, backCell).map { it.measure(Constraints()) }
@@ -339,6 +342,8 @@ fun GlgHeaderTitlePill(title: String, modifier: Modifier = Modifier) {
         modifier
             .height(GlgHeaderElementHeight)
             .glgHeaderSurface()
+            // 면이 터치를 받는다 — 여백 · 세로선 자리를 누르면 뒤 목록이 눌렸다(M3 Surface 와 같은 차단, 11/30). 빈 블록이라 안쪽 칸 클릭은 그대로다.
+            .pointerInput(Unit) {}
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -482,7 +487,8 @@ fun GlgHeaderButtonGroup(
     SubcomposeLayout(
         modifier
             .height(GlgHeaderElementHeight)
-            .then(if (merged) Modifier else Modifier.glgHeaderSurface(fill = background).padding(contentPadding)),
+            // 면이 터치를 받는다 — 여백 · 세로선 자리를 누르면 뒤 목록이 눌렸다(M3 Surface 와 같은 차단, 11/30). 빈 블록이라 안쪽 칸 클릭은 그대로다.
+            .then(if (merged) Modifier else Modifier.glgHeaderSurface(fill = background).pointerInput(Unit) {}.padding(contentPadding)),
     ) { constraints ->
         val items = subcompose(GlgHeaderGroupSlot.Items, content)
         val dividers = subcompose(GlgHeaderGroupSlot.Dividers) {
@@ -826,7 +832,8 @@ private fun GlgTabHeaderMergeRow(
         } else {
             val merged = subcompose(GlgTabMergeSlot.Merged) {
                 Row(
-                    Modifier.height(GlgHeaderElementHeight).glgHeaderSurface().padding(horizontal = GlgHeaderGroupInset),
+                    // 면이 터치를 받는다(뒤 목록으로 새지 않게, 11/30).
+                    Modifier.height(GlgHeaderElementHeight).glgHeaderSurface().pointerInput(Unit) {}.padding(horizontal = GlgHeaderGroupInset),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompositionLocalProvider(LocalGlgHeaderMerged provides GlgHeaderMerge.Lead) { leading() }
@@ -1215,6 +1222,8 @@ fun GlgDropdownMenu(
     // 자리 — **앵커 아래 6**, 왼쪽(alignEnd 면 오른쪽) 끝에 맞춘다. 그림자 여백(GlgMenuShadowPad)만큼 창이 커서 그만큼 되돌린다.
     // 예전엔 Popup(alignment = TopStart) 라 앵커의 **윗변**에 맞춰 떠서 메뉴가 버튼 · 칩을 덮었다(10/15 보유 캐릭터 헤더에서 드러남).
     // 아래 자리가 모자라면 앵커 위로 띄운다. 좌우는 화면 안으로 당긴다.
+    // 위로 열렸는지 — 펼침 원점을 앵커 쪽(아래)으로 돌린다(11/30 지출 필터 바). 자리 계산 때 정해진다.
+    val openedAbove = remember { mutableStateOf(false) }
     val positionProvider = remember(alignEnd, density) {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
@@ -1230,6 +1239,7 @@ fun GlgDropdownMenu(
                 val below = anchorBounds.bottom + gap - pad
                 val above = anchorBounds.top - gap - popupContentSize.height + pad
                 val y = if (below + popupContentSize.height <= windowSize.height || above < 0) below else above
+                openedAbove.value = y != below
                 return IntOffset(x, y)
             }
         }
@@ -1239,7 +1249,7 @@ fun GlgDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
-        // 등장/퇴장 모션 — 앵커 쪽(위)에서 펼쳐지듯 스케일 + 페이드(닫힐 땐 역재생).
+        // 등장/퇴장 모션 — 앵커 쪽(아래로 열리면 위, 위로 열리면 아래)에서 펼쳐지듯 스케일 + 페이드(닫힐 땐 역재생).
         val transition = updateTransition(visibleState, label = "glgMenu")
         val scale by transition.animateFloat(transitionSpec = { glgShortSpec() }, label = "scale") { if (it) 1f else 0.92f }
         val alpha by transition.animateFloat(transitionSpec = { glgShortSpec() }, label = "alpha") { if (it) 1f else 0f }
@@ -1269,7 +1279,7 @@ fun GlgDropdownMenu(
                 modifier = modifier
                     .graphicsLayer {
                         scaleX = scale; scaleY = scale; this.alpha = alpha
-                        transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
+                        transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, if (openedAbove.value) 1f else 0f)
                         shadowElevation = GlgMenuElevation.toPx()
                         shape = GlgMenuShape
                         clip = false
