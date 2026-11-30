@@ -101,7 +101,7 @@ struct SpendingView: View {
         SpendingInsightView(store: store)
     }
 
-    /// 목록 스크롤뷰 + 데이터 갱신 수정자 — listContent 한 식이 길어 타입 검사가 시간 초과돼(iOS 26 SDK) 갈랐다. 수정자 순서는 그대로.
+    /// 목록 스크롤뷰 + 데이터 갱신 수정자 — listContent 한 식이 길어 타입 검사가 시간 초과돼(iOS 27.1 SDK · Xcode 27.1) 갈랐다. 수정자 순서는 그대로.
     private var listScroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -187,7 +187,7 @@ struct SpendingView: View {
                     GLGLineIcon("IconFilter", label: filterBarOpen ? "필터 닫기" : "필터")
                         .foregroundStyle(filterBarOpen ? accent.deep : Color.primary)
                 }
-                // ToolbarItem 에는 badge 가 없어(iOS 26 SDK) 안의 Button 에 건다.
+                // ToolbarItem 에는 badge 가 없어(iOS 27.1 SDK · Xcode 27.1) 안의 Button 에 건다.
                 .badge(filterBadgeCount)
             }
             // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.

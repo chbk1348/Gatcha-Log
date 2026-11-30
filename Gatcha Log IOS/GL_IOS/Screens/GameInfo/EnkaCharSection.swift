@@ -596,7 +596,7 @@ struct EnkaRosterPage: View {
                     GLGLineIcon("IconFilter", label: "필터")
                 }
                 // 걸린 축 수 배지(0 이면 없음) — Android badgeCount 와 같은 계산, 지출 필터와 같은 시스템 배지.
-                // ToolbarItem 에는 badge 가 없어(iOS 26 SDK) 안의 Menu 에 건다.
+                // ToolbarItem 에는 badge 가 없어(iOS 27.1 SDK · Xcode 27.1) 안의 Menu 에 건다.
                 .badge(rosterFilterCount)
             }
         }
