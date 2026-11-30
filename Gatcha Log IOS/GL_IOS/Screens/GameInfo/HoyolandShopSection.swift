@@ -48,6 +48,10 @@ struct HoyolandGoodsView: View {
     @State private var wide = false
     /// 펼친 iPhone Duo 의 경첩 — 두 칸 사이 빈틈을 접힘선에 맞춘다([glgHinge]).
     @State private var hinge: GLGHinge? = nil
+    /// '추가' FAB 를 감추는 키 — 화면(인스턴스)마다 고유하다(HoyolandDetailView.fabKey 와 같은 이유).
+    @State private var fabKey = "hoyolandGoods-\(UUID().uuidString)"
+    /// 이 화면이 지금 보이는가 — 장바구니 밑에 깔린 동안 키를 넣지 않게 막는다.
+    @State private var isVisible = false
 
     /// 굿즈 격자의 두 칸 — 경첩이 있으면 왼쪽 칸이 **접힘선 앞까지**이고 빈틈이 경첩 폭이다.
     /// 없으면(iPad · 접은 듀오) 반반으로 나눈다.
@@ -169,9 +173,19 @@ struct HoyolandGoodsView: View {
         // 하단 바가 떠 있는 동안만 '추가' FAB 를 감춘다 — 자리가 겹쳐 「장바구니」 버튼이
         // '+' 에 가린다(iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 덮는다).
         // 담은 게 없으면 바가 없으므로 FAB 는 그대로 둔다.
-        .onAppear { store.hidesAddButton = hasCartLines }
-        .onDisappear { store.hidesAddButton = false }
-        .onChange(of: hasCartLines) { _, shown in store.hidesAddButton = shown }
+        // 키는 화면마다 따로 — 상세의 떠 있는 바와 서로 덮지 않는다(SpendingStore.setHidesAddButton).
+        // 장바구니가 위에 push 된 동안엔 담은 게 바뀌어도 넣지 않는다 — 돌아올 때 onAppear 가 맞춘다.
+        .onAppear {
+            isVisible = true
+            store.setHidesAddButton(hasCartLines, by: fabKey)
+        }
+        .onDisappear {
+            isVisible = false
+            store.setHidesAddButton(false, by: fabKey)
+        }
+        .onChange(of: hasCartLines) { _, shown in
+            if isVisible { store.setHidesAddButton(shown, by: fabKey) }
+        }
         // 흰 바탕(10/1) — Android SectionPage(flat) 와 같다.
         .background(Color.white)
         .glgPageTitle("굿즈 목록")

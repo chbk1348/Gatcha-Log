@@ -17,7 +17,7 @@ struct ContentView: View {
     /// 지출 목록이 다중 선택 중인가 — 선택 하단바가 떠 있는 동안 '추가' 버튼을 감춘다.
     /// (SpendingView 의 로컬 상태로 두면 TabView 오버레이인 그 버튼이 볼 수 없다)
     ///
-    /// 더 깊은 화면(굿즈 목록)은 같은 목적으로 `store.hidesAddButton` 을 쓴다 —
+    /// 더 깊은 화면(호요랜드 상세 · 굿즈 목록)은 같은 목적으로 `store.hidesAddButton` 을 쓴다 —
     /// 바인딩을 세 단계 내리는 대신 스토어를 통한다.
     @State private var spendingSelectionMode = false
     /// 지출 아래 필터 바가 열려 있는가 — 기본 닫힘. 지출 탭을 떠나면 닫는다(Android 는 탭 컴포지션이 빠지며 닫힌다).
@@ -445,7 +445,7 @@ struct ContentView: View {
         .task(id: myPagePhotoUrl) { await loadMyPageTabIcon() }
         // iPad: 탭바에서 뗀 '추가' 를 우측 하단에 둔다.
         //
-        // 하위 화면이 하단 바를 띄우면(굿즈 목록의 장바구니 바) 감춘다 — 같은 우측 하단이라
+        // 하위 화면이 하단 바를 띄우면(굿즈 목록의 장바구니 바 · 호요랜드 상세의 떠 있는 바) 감춘다 — 같은 우측 하단이라
         // 「장바구니」 버튼이 '+' 에 가렸다(2026-09-18 iPad 지적).
         .overlay(alignment: .bottomTrailing) {
             ZStack {

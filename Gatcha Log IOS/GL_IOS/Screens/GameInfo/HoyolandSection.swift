@@ -417,6 +417,11 @@ struct HoyolandDetailView: View {
     @State private var wide = false
     /// 펼친 iPhone Duo 의 경첩 — 두 열 사이 빈틈을 이 자리에 맞춘다([glgHinge]).
     @State private var hinge: GLGHinge? = nil
+    /// '추가' FAB 를 감추는 키 — **화면(인스턴스)마다 고유하다.** 지금 회차 상세 ▸ 지난 행사 상세 · 홈 탭과 게임정보 탭의
+    /// 두 상세가 같은 키를 쓰면, 늦게 온 쪽의 onDisappear 가 다른 화면이 넣은 키를 빼 FAB 가 바 아래 되살아난다.
+    @State private var fabKey = "hoyolandDetail-\(UUID().uuidString)"
+    /// 이 화면이 지금 보이는가 — onAppear/onDisappear 가 세운다. 하위 페이지 밑에 깔린 동안 키를 넣지 않게 막는다.
+    @State private var isVisible = false
 
     var body: some View {
         let e = archive ?? event
@@ -451,7 +456,8 @@ struct HoyolandDetailView: View {
         // 흰 바탕(10/1) — Android SectionPage(flat) 와 같다.
         .background(Color.white)
         // 떠 있는 바(GLDS 2.2, 27.60.0) — 개막 전 · 진행 중의 지금 회차에만. 종료 · 일정 미정 · 지난 회차는 없다.
-        // 넓은 창(iPad)에서는 읽기 폭 640 에 가둔다 — 화면 폭으로 늘리면 오른쪽 아래 '추가' FAB 와 알약이 겹친다.
+        // 넓은 창(iPad)에서는 읽기 폭 640 에 가둔다 — 처음엔 오른쪽 아래 '추가' FAB 와 알약이 겹치지 않게 하려던 폭이다.
+        // 지금은 바가 떠 있는 동안 FAB 를 감춘다(아래 onAppear · onChange → SpendingStore.setHidesAddButton, 27.60.0).
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showsFloatingBar(e) {
                 floatingBar(e).glgReadableWidth(640)
@@ -536,7 +542,18 @@ struct HoyolandDetailView: View {
             case .none: EmptyView()
             }
         }
+        // 떠 있는 바가 있는 동안 '추가' FAB 를 감춘다 — 굿즈 목록과 같은 규칙, 키는 화면마다 따로(SpendingStore.setHidesAddButton).
+        // 하위 페이지 밑에 깔려 있을 때는 바가 바뀌어도 넣지 않는다 — 다시 나타날 때 onAppear 가 맞춘다.
+        .onDisappear {
+            isVisible = false
+            store.setHidesAddButton(false, by: fabKey)
+        }
+        .onChange(of: showsFloatingBar(e)) { _, shown in
+            if isVisible { store.setHidesAddButton(shown, by: fabKey) }
+        }
         .onAppear {
+            isVisible = true
+            store.setHidesAddButton(showsFloatingBar(e), by: fabKey)
             // 한 번만 — 하위 페이지에서 돌아와 상세가 다시 나타날 때 또 열리면 안 된다.
             guard !didOpenInitial else { return }
             didOpenInitial = true

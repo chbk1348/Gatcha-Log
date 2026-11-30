@@ -690,8 +690,19 @@ final class SpendingStore {
      지출 목록은 같은 목적을 `ContentView` 의 `@State` + `Binding` 으로 넘기지만(SpendingView 가
      탭 바로 아래라 가능하다), 굿즈 목록은 **게임정보 탭 ▸ 호요랜드 ▸ 굿즈**로 세 단계 아래라
      바인딩을 줄줄이 내려야 한다. 스토어에 두면 어디서든 같은 신호를 쓸 수 있다.
+
+     화면마다 **자기 키만** 넣고 뺀다([setHidesAddButton], 27.60.0) — 호요랜드 상세 ▸ 굿즈를 오갈 때 새 화면의 onAppear 가
+     옛 화면의 onDisappear 보다 먼저 와서, Bool 하나를 같이 쓰면 늦게 온 `false` 가 떠 있는 바 아래 FAB 를 되살렸다.
+     키는 화면 종류가 아니라 **인스턴스마다** 고유하다(`@State` UUID) — 같은 화면이 둘 뜨면(지금 회차 상세 ▸ 지난 행사 상세,
+     홈 탭 · 게임정보 탭) 같은 키를 서로 빼 버리기 때문이다.
      */
-    var hidesAddButton: Bool = false
+    var hidesAddButton: Bool { !addButtonHiders.isEmpty }
+    private(set) var addButtonHiders: Set<String> = []
+
+    /// [key] 화면이 FAB 를 감추길 바라는지 — 화면이 사라질 때는 `false` 로 자기 키를 뺀다.
+    func setHidesAddButton(_ hides: Bool, by key: String) {
+        if hides { addButtonHiders.insert(key) } else { addButtonHiders.remove(key) }
+    }
 
     // MARK: - 개발자 메뉴 (디버그 빌드 전용)
     // 어떤 UI 는 특정 상태에서만 나타나 눈으로 확인할 방법이 없다(3게임 행동력 가득의 비상벨 등).
