@@ -44,6 +44,7 @@ import com.gatcha.log.ui.components.GldsChip
 import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GlgTabBarCircleButton
 import com.gatcha.log.ui.components.glgAboveTabBarFabBottom
+import com.gatcha.log.ui.components.glgTabContentBottom
 import com.gatcha.log.ui.components.glgAboveTabBarFabEnd
 import com.gatcha.log.ui.components.GlgDatePickerDialog
 import com.gatcha.log.ui.components.GlgDialog
@@ -57,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -256,6 +258,13 @@ fun SpendingScreen(
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
     val topScrimAlpha by animateFloatAsState(if (scrolled) 0.88f else 0f, label = "topScrim")
+    // 아래 떠 있는 바(필터 바 48 · 선택 바 52)가 보일 때만 큰 쪽(52) 윗변에서 8 까지 비킨다(필터 바와는 12, iOS 와 같다) — 두 바를 오가도 목록이 튀지 않는다.
+    // 둘 다 없으면 다른 탭과 같은 기본 여백(11/30 필터 바 없이 여백이 남던 것). 켜고 끌 때는 모션 토큰으로 줄고 는다.
+    val listBottomPadding by animateDpAsState(
+        if (filterBarOpen || selectionMode) glgAboveTabBarFabBottom() + 52.dp + 8.dp else glgTabContentBottom(),
+        glgStandardSpec(),
+        label = "listBottom",
+    )
 
     // 지출 리스트 2.0 — 카드를 걷어 흰 바탕에 날짜 묶음을 띠로 가른다(마이페이지 3.0 과 같은 규격).
     Box(Modifier.fillMaxSize().background(Color.White)) {
@@ -267,8 +276,7 @@ fun SpendingScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                // 아래 떠 있는 바(필터 바 48 · 선택 바 52) 위 8 까지 비킨다 — 큰 쪽(52) 상수라 모드가 바뀌어도 목록이 튀지 않는다.
-                contentPadding = PaddingValues(bottom = glgAboveTabBarFabBottom() + 52.dp + 8.dp),
+                contentPadding = PaddingValues(bottom = listBottomPadding),
             ) {
                 // 히어로 자리(고정) — 위에 히어로 오버레이가 뜬다.
                 item(contentType = "heroSpacer") { Spacer(Modifier.height(heroSpacerDp)) }
@@ -377,18 +385,18 @@ fun SpendingScreen(
                 ) {
                     // [필터 | 선택] — 붙어 있는 둘은 묶음 캡슐(보유 캐릭터 헤더와 같은 부품 · 같은 필터 아이콘, 11/30).
                     // 필터는 아래 필터 바를 열고 닫는다. 열려 있으면 짙은 강조색, 걸린 필터 수(정렬 제외)는 닫혀 있을 때만 배지 — 열려 있으면 바가 값을 보여 준다(11/30 사용자 결정).
-                    GlgHeaderButtonGroup {
-                        GlgHeaderGroupItem(
-                            GlgLineIcons.Filter,
-                            if (filterBarOpen) "필터 닫기" else "필터",
-                            badgeCount = if (filterBarOpen) 0 else filterCount,
-                            tint = if (filterBarOpen) LocalAccentDeep.current else null,
-                        ) {
-                            // 선택 중이면 캘린더 · 인사이트처럼 선택 모드를 먼저 풀고 연다.
-                            if (selectionMode) { exitSelection(); filterBarOpen = true } else filterBarOpen = !filterBarOpen
+                    // 선택 모드에선 묶음을 통째로 숨긴다 — 끝내기는 아래 선택 바의 「취소」가 맡는다(iOS 와 같다, 11/30).
+                    if (!selectionMode) {
+                        GlgHeaderButtonGroup {
+                            GlgHeaderGroupItem(
+                                GlgLineIcons.Filter,
+                                if (filterBarOpen) "필터 닫기" else "필터",
+                                badgeCount = if (filterBarOpen) 0 else filterCount,
+                                tint = if (filterBarOpen) LocalAccentDeep.current else null,
+                            ) { filterBarOpen = !filterBarOpen }
+                            // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.
+                            GlgHeaderGroupItem(GlgLineIcons.Select, "선택") { filterBarOpen = false; selectionMode = true; selectedIds = emptySet() }
                         }
-                        // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.
-                        GlgHeaderGroupItem(GlgLineIcons.Select, "선택") { filterBarOpen = false; selectionMode = true; selectedIds = emptySet() }
                     }
                 }
             }
@@ -400,15 +408,17 @@ fun SpendingScreen(
         // 예전엔 `>= 5` 였는데, 그건 날짜 카드가 5장 이상 있어야 한다는 뜻이라 **기록이 적으면
         // 끝까지 내려도 안 떴다**. 되돌아갈 거리가 생겼는지로 판단해야 한다.
         val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 2 } }
+        // 선택 모드에선 이 버튼이 숨으니 비킬 바는 필터 바뿐 — 닫혀 있으면 기본 자리(11/30 필터 바 없이 떠 보이던 것).
+        val scrollTopBarClearance by animateDpAsState(if (filterBarOpen) 52.dp + 12.dp else 0.dp, glgStandardSpec(), label = "scrollTopBar")
         AnimatedVisibility(
             visible = showScrollTop && !selectionMode,
             enter = fadeIn(glgStandardSpec()) + scaleIn(glgStandardSpec(), initialScale = 0.8f),
             exit = fadeOut(glgShortSpec()) + scaleOut(glgShortSpec(), targetScale = 0.8f),
-            // + 원과 가운데를 맞추고, 아래 떠 있는 바 중 높은 쪽(선택 바 52) 윗변에서 8 위에 선다(11/30) —
-            // 모드를 바꿔도 원이 움직이지 않는다. 필터 바(48)와는 12 가 벌어진다. iOS 와 통일.
+            // + 원과 가운데를 맞추고, 필터 바가 열려 있으면 높은 쪽(선택 바 52) 기준 윗변에서 12 위에 선다(11/30).
+            // 필터 바(48)와는 16 이 벌어진다. iOS 와 통일.
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = glgAboveTabBarFabEnd, bottom = glgAboveTabBarFabBottom() + 52.dp + 8.dp),
+                .padding(end = glgAboveTabBarFabEnd, bottom = glgAboveTabBarFabBottom() + scrollTopBarClearance),
         ) {
             GlgTabBarCircleButton(Icons.Default.KeyboardArrowUp, "맨 위로") {
                 scrollScope.launch { listState.animateScrollToItem(0) }
