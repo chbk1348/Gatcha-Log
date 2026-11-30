@@ -3,7 +3,7 @@ import Shared
 
 // 홈 서브컴포넌트 — (Compose HomeRedesign/HomeScreen 대응)
 
-private let warnText = Color(hex: 0xFFB37400)
+private let warnText = GLGColor.warningText   // GLDS 경고 글자 토큰(Android 홈과 같은 값)
 
 // ── 오늘 할 일 ──
 struct TodayTaskCard: View {

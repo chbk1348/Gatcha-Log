@@ -13,7 +13,7 @@ val MintSecondary = Color(0xFF7FE3D0)
 val NavUnselected = Color(0xFF8E8E93)         // 미선택 내비 아이템 (글래스 위 가독성 확보)
 val TextPrimary = Color(0xFF1A1C1E)
 val TextSecondary = Color(0xFF6C727A)
-val WarningText = Color(0xFFB37400)
+val WarningText = Color(0xFF9C6500)   // #FFF4E5 면 위 12 Regular 대비 4.5(11/30, #B37400 3.57 에서 짙게). iOS GLGColor.warningText 와 같다.
 val DangerBackground = Color(0xFFFFE5E5)
 val DangerText = Color(0xFFD0021B)   // 파괴적 동작(삭제 · 위험 구역 · GLDS danger)과 오류 문구 전용
 // 경고(urgent) — 마감 임박 · 예산 초과 · 지출 증가 · 한도 초과. iOS GLGColor.urgent / urgentBg 와 같다.

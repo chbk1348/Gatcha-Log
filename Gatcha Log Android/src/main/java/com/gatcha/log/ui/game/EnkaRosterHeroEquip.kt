@@ -7,6 +7,7 @@ import com.gatcha.log.data.api.heroBadge
 import com.gatcha.log.data.api.heroMeta
 import com.gatcha.log.data.api.rankLine
 import com.gatcha.log.data.api.weaponMeta
+import com.gatcha.log.data.api.setKindBadge
 import com.gatcha.log.data.api.EnkaArtifact
 import com.gatcha.log.ui.components.GldsButton
 import com.gatcha.log.ui.components.GldsSize
@@ -400,9 +401,10 @@ private val StepOffText = Color(0xFFA7B1AE)
 /**
  * 단계 한 줄(11/30) — 번호 원 24(켜짐 #1A1C1E 바탕 흰 글자 / 꺼짐 #F2F4F6 바탕 #A7B1AE) · 이름 14 Bold · 설명 14 #4A5159(꺼짐 #A7B1AE).
  * 돌파 탭(운명의 자리 · 성혼 · 형상 시네마)과 세트 효과가 같이 쓴다. 원은 [numLabel] 로 한 번만 읽힌다. iOS `stepRow` 와 같은 값.
+ * [badge] 가 있으면 이름 오른쪽 6 에 GLDS 뱃지 Neutral(스타레일 장신구 세트, 11/30).
  */
 @Composable
-internal fun StepRow(num: String, on: Boolean, title: String, desc: String, numLabel: String) {
+internal fun StepRow(num: String, on: Boolean, title: String, desc: String, numLabel: String, badge: String? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier
@@ -416,7 +418,16 @@ internal fun StepRow(num: String, on: Boolean, title: String, desc: String, numL
             Text(num, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else StepOffText)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) TextPrimary else StepOffText)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) TextPrimary else StepOffText,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (badge != null) {
+                    Spacer(Modifier.width(6.dp))
+                    GldsBadge(badge)
+                }
+            }
             if (desc.isNotBlank()) {
                 Text(
                     desc, fontSize = 14.sp, lineHeight = 20.sp, color = if (on) HeroSubText else StepOffText,
@@ -529,7 +540,7 @@ internal fun ArtifactSection(c: EnkaChar, keySet: Set<StatTok>) {
             Text("세트 효과 발동 없음", fontSize = 13.sp, color = TextSecondary, modifier = Modifier.padding(top = 12.dp))
         } else {
             // 효과 문장을 못 받은 세트도 빠지지 않는다 — 원(장착 수) + 세트 이름 줄만 그리고 문장은 생략한다.
-            // 그때 발동 여부는 장착 수로 본다(2세트가 가장 작은 효과).
+            // 그때 발동 여부는 장착 수로 본다(2세트가 가장 작은 효과) — 11/30 확정.
             c.sets.flatMap { st -> if (st.effects.isEmpty()) listOf(st to null) else st.effects.map { st to it } }
                 .forEachIndexed { i, (st, e) ->
                     if (i > 0) GldsHairline()
@@ -538,6 +549,7 @@ internal fun ArtifactSection(c: EnkaChar, keySet: Set<StatTok>) {
                     StepRow(
                         num = "$pieces", on = on, title = st.name, desc = e?.text.orEmpty(),
                         numLabel = if (on) "${pieces}세트" else "${pieces}세트 미발동",
+                        badge = setKindBadge(st),
                     )
                 }
         }

@@ -209,10 +209,10 @@ struct HoyolandStageView: View {
         let raw = e.stageColor(game: live.slot.game)
         let base = raw == 0 ? accent.primary : Color(argb64: raw)
         // 면 · 라벨 — 게임색이면 공용 계산(`mixArgb` · `readableTextArgb`)으로 면 대비 4.5 를 맞춘다(11/30 QA, Android 와 같은 값).
-        // 공통 무대(게임색 없음)는 강조색 면 + 글자용 강조색(deep).
+        // 공통 무대(게임색 없음)는 강조색 14% 면 + 그 면 대비 4.5 를 맞춘 짙은 강조색(11/30 결정).
         let faceArgb = GameTextColorKt.mixArgb(a: raw, b: 0xFFFFFFFF, t: 0.86)
         let face = raw == 0 ? glgMix(base, .white, 0.86) : Color(argb64: faceArgb)
-        let label = raw == 0 ? accent.deep : Color(argb64: GameTextColorKt.readableTextArgb(argb: raw, background: faceArgb))
+        let label = raw == 0 ? hoyoReadable(accent.primary, face: 0.14) : Color(argb64: GameTextColorKt.readableTextArgb(argb: raw, background: faceArgb))
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(base).frame(width: 8, height: 8)
@@ -254,7 +254,8 @@ struct HoyolandStageView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     let nextDesc = next.slot.desc.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
                     if !nextDesc.isEmpty {
-                        Text(nextDesc).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
+                        // 게임색 면 위 보조 — 부제와 같은 #4A5159(면 대비 4.5 이상, 11/30 결정).
+                        Text(nextDesc).font(.pretendard(size: 12)).foregroundStyle(stageSubText).lineLimit(1)
                     }
                 }
                 .padding(.top, 12)

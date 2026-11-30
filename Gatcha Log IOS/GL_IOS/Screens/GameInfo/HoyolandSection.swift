@@ -1202,6 +1202,8 @@ struct HoyolandDetailView: View {
                                           _ ymd: String, dayOrdinal: Int) -> some View {
         let mine = entry.groupOn(ymd: ymd)
         let going = !mine.isEmpty
+        // 고른 칸 글자 — 강조색 12% 면 대비 4.5 를 맞춘 짙은 강조색(11/30 결정, 공용 계산).
+        let onText = hoyoReadable(accent.primary, face: 0.12)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(e.dayTabLabel(ymd: ymd))
@@ -1217,11 +1219,11 @@ struct HoyolandDetailView: View {
                     } label: {
                         VStack(spacing: 2) {
                             Text("\(g.name)조").font(.pretendard(size: 14, weight: .bold))
-                                .foregroundStyle(on ? accent.deep : GLGColor.textPrimary).lineLimit(1)
+                                .foregroundStyle(on ? onText : GLGColor.textPrimary).lineLimit(1)
                             // 고르기 **전에** 시각이 보여야 무엇을 고르는지 안다 — 조 이름만으로는 A 와 C 의 차이가 안 보인다.
                             if !g.time.isEmpty {
                                 Text("\(g.time) 입장").font(.pretendard(size: 12))
-                                    .foregroundStyle(on ? accent.deep : GLGColor.textSecondary).lineLimit(1)
+                                    .foregroundStyle(on ? onText : GLGColor.textSecondary).lineLimit(1)
                             }
                         }
                         .frame(maxWidth: .infinity).frame(height: 48)

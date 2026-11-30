@@ -1435,7 +1435,7 @@ struct EnkaStatPageBody: View {
                 ForEach(Array(setSteps.enumerated()), id: \.offset) { i, pair in
                     if i > 0 { GldsHairline() }
                     stepRow(num: String(setStepPieces(pair)), on: setStepOn(pair), title: pair.0.name, desc: pair.1?.text ?? "",
-                            numLabel: setStepLabel(pair))
+                            numLabel: setStepLabel(pair), badge: CharDisplayKt.setKindBadge(set: pair.0))
                 }
             }
         }
@@ -1450,7 +1450,7 @@ struct EnkaStatPageBody: View {
     }
 
     private func setStepPieces(_ p: (EnkaSet, EnkaSetEffect?)) -> Int32 { p.1?.pieces ?? p.0.count }
-    /// 효과가 없으면 발동 여부는 장착 수로 본다(2세트가 가장 작은 효과).
+    /// 효과가 없으면 발동 여부는 장착 수로 본다(2세트가 가장 작은 효과) — 11/30 확정.
     private func setStepOn(_ p: (EnkaSet, EnkaSetEffect?)) -> Bool { p.1?.active ?? (p.0.count >= 2) }
 
     private func setStepLabel(_ p: (EnkaSet, EnkaSetEffect?)) -> String {
@@ -1550,8 +1550,9 @@ struct EnkaStatPageBody: View {
     /**
      단계 한 줄(11/30) — 번호 원 24(켜짐 #1A1C1E 바탕 흰 글자 / 꺼짐 #F2F4F6 바탕 #A7B1AE) · 이름 14 Bold · 설명 14 #4A5159(꺼짐 #A7B1AE).
      돌파 탭과 세트 효과가 같이 쓴다. 원은 `numLabel` 로 한 번만 읽힌다. Android `StepRow` 와 같은 값.
+     `badge` 가 있으면 이름 오른쪽 6 에 GLDS 뱃지 Neutral(스타레일 장신구 세트, 11/30).
      */
-    private func stepRow(num: String, on: Bool, title: String, desc: String, numLabel: String) -> some View {
+    private func stepRow(num: String, on: Bool, title: String, desc: String, numLabel: String, badge: String? = nil) -> some View {
         let off = Color(hex: 0xFFA7B1AE)
         return HStack(alignment: .top, spacing: 12) {
             Text(num)
@@ -1562,9 +1563,12 @@ struct EnkaStatPageBody: View {
                 .offset(y: -2)
                 .accessibilityLabel(numLabel)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.pretendard(size: 14, weight: .bold))
-                    .foregroundStyle(on ? GLGColor.textPrimary : off)
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.pretendard(size: 14, weight: .bold))
+                        .foregroundStyle(on ? GLGColor.textPrimary : off)
+                    if let badge { GldsBadge(label: badge) }
+                }
                 if !desc.isEmpty {
                     Text(desc).font(.pretendard(size: 14))
                         .foregroundStyle(on ? heroSub : off)

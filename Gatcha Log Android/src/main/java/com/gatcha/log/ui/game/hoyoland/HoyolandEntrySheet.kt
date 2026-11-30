@@ -33,7 +33,6 @@ import com.gatcha.log.data.HoyolandEvent
 import com.gatcha.log.ui.components.GldsButton
 import com.gatcha.log.ui.components.GldsVariant
 import com.gatcha.log.ui.theme.LocalAccent
-import com.gatcha.log.ui.theme.LocalAccentDeep
 import com.gatcha.log.ui.theme.TextPrimary
 import com.gatcha.log.ui.theme.TextSecondary
 
@@ -111,7 +110,8 @@ private fun HoyolandEntryDayRow(
     onPick: (String) -> Unit,
 ) {
     val accent = LocalAccent.current
-    val deep = LocalAccentDeep.current
+    // 고른 칸 글자 — 강조색 12% 면 대비 4.5 를 맞춘 짙은 강조색(11/30 결정, 공용 계산).
+    val onText = com.gatcha.log.ui.game.hoyoReadable(accent, face = 0.12)
     val mine = entry.groupOn(ymd)
     val going = mine.isNotBlank()
     val cellShape = RoundedCornerShape(12.dp)
@@ -145,10 +145,10 @@ private fun HoyolandEntryDayRow(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     ) {
-                        Text("${g.name}조", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) deep else TextPrimary, maxLines = 1)
+                        Text("${g.name}조", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) onText else TextPrimary, maxLines = 1)
                         // 고르기 **전에** 시각이 보여야 무엇을 고르는지 안다 — 조 이름만으로는 A 와 C 의 차이가 안 보인다.
                         if (g.time.isNotBlank()) {
-                            Text("${g.time} 입장", fontSize = 12.sp, color = if (on) deep else TextSecondary, maxLines = 1)
+                            Text("${g.time} 입장", fontSize = 12.sp, color = if (on) onText else TextSecondary, maxLines = 1)
                         }
                     }
                 }

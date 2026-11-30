@@ -34,7 +34,7 @@ enum GLGColor {
     static let navUnselected = Color(hex: 0xFF8E8E93)
 
     static let warningBackground = Color(hex: 0xFFFFF4E5)
-    static let warningText = Color(hex: 0xFFB37400)
+    static let warningText = Color(hex: 0xFF9C6500)   // #FFF4E5 면 위 12 Regular 대비 4.5(11/30, #B37400 3.57 에서 짙게). Android WarningText 와 같다.
     static let dangerBackground = Color(hex: 0xFFFFE5E5)
     static let dangerText = Color(hex: 0xFFD0021B)   // 파괴적 동작(삭제 · 위험 구역 · GLDS danger)과 오류 문구 전용
     // 경고 — 마감 임박 · 예산 초과 · 지출 증가 · 한도 초과. Android Urgent / UrgentBg 와 같다.

@@ -50,6 +50,9 @@ class CharDetailTextTest {
         assertEquals("", setSummary(emptyList()))
         assertEquals("황금 극단 4세트", setSummary(listOf(EnkaSet("황금 극단", 4))))
         assertEquals("A 2세트 · B 2세트", setSummary(listOf(EnkaSet("A", 2), EnkaSet("B", 2))))
+        assertEquals("장신구", setKindBadge(EnkaSet("차원계", 2, kind = "장신구")))
+        assertNull(setKindBadge(EnkaSet("터널", 4, kind = "유물")))
+        assertNull(setKindBadge(EnkaSet("황금 극단", 4)))
     }
 
     @Test

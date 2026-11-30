@@ -510,11 +510,10 @@ struct HoyolandCartView: View {
 
     /// 가격 미정 안내 — 합계에 빠진 것이 있다는 것을 합계 **바로 곁**에서 말한다.
     @ViewBuilder private func unpricedNote(_ unpriced: Int) -> some View {
+        // 시안 S2 문구 · 아이콘 없음(11/30 결정).
         HStack(alignment: .top, spacing: 8) {
-            // 경고 이모지를 걷고 라인 아이콘 Info 16 · 글자색(11/30).
-            GLGLineIcon("IconInfo", size: 16).foregroundStyle(GLGWarnText).padding(.top, 1)
-            Text("가격 미정 \(unpriced)종은 합계에 없어요. 값이 공개되면 자동으로 더해져요.")
-                .font(.pretendard(size: 12)).foregroundStyle(GLGWarnText)   // 11 → 12(10/1)
+            Text("가격 미정 굿즈는 합계에 들어가지 않아요")
+                .font(.pretendard(size: 12)).foregroundStyle(GLGWarnText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)

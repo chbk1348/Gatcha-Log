@@ -252,6 +252,9 @@ fun weaponMeta(gameKey: String, weapon: EnkaWeapon): String =
 /** 세트 요약 — 「황금 극단 4세트」, 둘이면 「A 2세트 · B 2세트」. 없으면 빈 문자열(화면은 비운다). */
 fun setSummary(sets: List<EnkaSet>): String = sets.joinToString(" · ") { "${it.name} ${it.count}세트" }
 
+/** 세트 효과 줄의 뱃지 — 스타레일 차원계 장신구 세트에만 「장신구」(11/30). 유물 세트 · 다른 게임은 null. */
+fun setKindBadge(set: EnkaSet): String? = set.kind.takeIf { it == "장신구" }
+
 /** 무기 없음 안내. */
 fun noWeaponText(gameKey: String): String = when (gameKey) {
     "genshin" -> "무기를 장착하지 않았어요"

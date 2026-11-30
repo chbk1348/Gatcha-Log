@@ -226,9 +226,9 @@ private fun StageLiveCard(e: HoyolandEvent, live: StageSlot, next: StageSlot?) {
     val raw = e.stageColor(live.slot.game)
     val base = if (raw == 0L) LocalAccent.current else raw.toColor()
     // 면 · 라벨 — 게임색이면 공용 계산(`mixArgb` · `readableTextArgb`)으로 면 대비 4.5 를 맞춘다(11/30 QA).
-    // 공통 무대(게임색 없음)는 강조색 면 + 글자용 강조색(deep).
+    // 공통 무대(게임색 없음)는 강조색 14% 면 + 그 면 대비 4.5 를 맞춘 짙은 강조색(11/30 결정).
     val face = if (raw == 0L) lerp(base, Color.White, 0.86f) else mixArgb(raw, 0xFFFFFFFFL, 0.86).toColor()
-    val label = if (raw == 0L) LocalAccentDeep.current else readableTextArgb(raw, mixArgb(raw, 0xFFFFFFFFL, 0.86)).toColor()
+    val label = if (raw == 0L) hoyoReadable(base, face = 0.14) else readableTextArgb(raw, mixArgb(raw, 0xFFFFFFFFL, 0.86)).toColor()
     Column(
         Modifier
             .fillMaxWidth()
@@ -291,7 +291,8 @@ private fun StageLiveCard(e: HoyolandEvent, live: StageSlot, next: StageSlot?) {
                     Spacer(Modifier.width(8.dp))
                     // 설명은 화면 폭 40% 까지만 · 말줄임 — 제목이 남는 폭을 다 갖는다(11/30 QA 2차, iOS 와 같은 결과).
                     Text(
-                        nextDesc, fontSize = 12.sp, color = TextSecondary,
+                        // 게임색 면 위 보조 — 부제와 같은 #4A5159(면 대비 4.5 이상, 11/30 결정).
+                        nextDesc, fontSize = 12.sp, color = com.gatcha.log.ui.components.ChipIdleText,
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier
                             .widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * 0.4f)

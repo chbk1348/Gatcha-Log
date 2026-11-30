@@ -739,11 +739,9 @@ fun HoyolandCartContent(
                     .background(WarnBg)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                // 경고 이모지를 걷고 라인 아이콘 Info 16 · 글자색(11/30).
-                Icon(com.gatcha.log.ui.components.GlgLineIcons.Info, null, tint = WarnText, modifier = Modifier.size(16.dp).padding(top = 1.dp))
-                Spacer(Modifier.width(8.dp))
+                // 시안 S2 문구 · 아이콘 없음(11/30 결정).
                 Text(
-                    "가격 미정 ${unpriced}종은 합계에 없어요. 값이 공개되면 자동으로 더해져요.",
+                    "가격 미정 굿즈는 합계에 들어가지 않아요",
                     fontSize = 12.sp, color = WarnText, lineHeight = 18.sp,
                 )
             }
