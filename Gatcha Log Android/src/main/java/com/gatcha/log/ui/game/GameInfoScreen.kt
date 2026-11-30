@@ -68,6 +68,7 @@ import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GlgTabHeader
 import com.gatcha.log.data.AttendanceLogic
 import com.gatcha.log.data.GameInfoAnchor
+import com.gatcha.log.data.HoyoGachaLogic
 import com.gatcha.log.data.NewsLogic
 import com.gatcha.log.data.ScheduleLogic
 import com.gatcha.log.data.SpendingViewModel
@@ -86,10 +87,17 @@ private fun subDepth(s: GiSub): Int = when (s) {
     GiSub.Main -> 0
     // 호요랜드는 **일정 페이지에서도** 들어온다(Schedule=1). 같은 깊이로 두면 돌아올 때도
     // push 로 밀려, 뒤로가기인데 화면이 앞으로 나가는 것처럼 보였다.
-    // 상세 대시보드 · 뽑기 기록은 **가챠 효율 리포트(1)의 하위**다 — 같은 깊이로 두면 리포트로 돌아올 때 push 로 밀린다.
-    GiSub.CharStats, GiSub.NewsDetail, GiSub.CombatClear, GiSub.Hoyoland, GiSub.Dashboard, GiSub.HoyoGacha -> 2
+    // 상세 대시보드는 **가챠 효율 리포트(1)의 하위**다 — 같은 깊이로 두면 리포트로 돌아올 때 push 로 밀린다.
+    // 뽑기 기록은 데일리 퀵버튼에서 바로 들어가는 하위 페이지(1)다 — 2 로 두면 연동(1)으로 갈 때 pop 으로 밀리고 페이지 상태가 버려진다.
+    GiSub.CharStats, GiSub.NewsDetail, GiSub.CombatClear, GiSub.Hoyoland, GiSub.Dashboard -> 2
     else -> 1
 }
+
+/**
+ * 뒤로 가는 전환인가 — 얕은 쪽으로 가거나 **연동에서 나올 때**. 연동은 들어온 곳(linkReturn)으로만 돌아가는데,
+ * 뽑기 기록(1)에서 들어오면 같은 깊이라 깊이만 보면 push 로 밀렸다(11/30 Grace).
+ */
+private fun isPop(from: GiSub, to: GiSub): Boolean = subDepth(to) < subDepth(from) || from == GiSub.HoyoLink
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -250,7 +258,7 @@ fun GameInfoScreen(
     LaunchedEffect(subPage) {
         val from = prevSub
         prevSub = subPage
-        if (subDepth(subPage) < subDepth(from)) {
+        if (isPop(from, subPage)) {
             // 전환이 끝난 뒤에 버린다 — 도중에 지우면 밀려 나가는 화면이 빈 채로 깜빡인다.
             delay(GlgMotion.DurationStandard + 140L)
             subPageStateHolder.removeState(from)
@@ -260,7 +268,7 @@ fun GameInfoScreen(
         targetState = subPage,
         transitionSpec = {
             // 계층 깊이로 push/pop 방향 결정 (Main=0 < 하위=1 < 상세(CharStats)=2)
-            if (subDepth(targetState) >= subDepth(initialState)) {
+            if (!isPop(initialState, targetState)) {
                 (slideInHorizontally(glgStandardSpec()) { it } + fadeIn(glgStandardSpec())) togetherWith
                     (slideOutHorizontally(glgStandardSpec()) { -it / 4 } + fadeOut(glgShortSpec()))
             } else {
@@ -333,13 +341,12 @@ fun GameInfoScreen(
                     onImport = { uris -> scope.launch { viewModel.importGachaFromContents(SafIO.readTexts(context, uris)) } },
                     onClear = { viewModel.clearGachaRecords() },
                     onOpenDashboard = { gk -> dashboardGame = gk; subPage = GiSub.Dashboard },
-                    onOpenHoyoRecord = { subPage = GiSub.HoyoGacha },
                 )
             }
-            // 리포트 맨 위 진입 행에서만 들어온다 — 뒤로가기는 리포트로.
+            // 데일리 퀵버튼에서만 들어온다 — 뒤로가기는 메인으로.
             GiSub.HoyoGacha -> HoyoGachaPage(
                 viewModel,
-                onBack = { subPage = GiSub.Report },
+                onBack = { subPage = GiSub.Main },
                 onLink = { linkReturn = GiSub.HoyoGacha; subPage = GiSub.HoyoLink },
             )
             GiSub.Gift -> GiftCodePage(
@@ -511,6 +518,7 @@ fun GameInfoScreen(
                     onOpenAttendance = { subPage = GiSub.Attendance },
                     onOpenGameContent = { subPage = GiSub.GameContent },
                     onOpenClears = { subPage = GiSub.CombatClear },
+                    onOpenHoyoGacha = if (HoyoGachaLogic.games(hoyolab).isNotEmpty()) ({ subPage = GiSub.HoyoGacha }) else null,
                 )
             }
             // 호요랜드 — 「오늘 할 일」 바로 밑(미연동이면 데일리 자리의 연동 안내 밑). 바로가기 4칸이 하위 페이지로

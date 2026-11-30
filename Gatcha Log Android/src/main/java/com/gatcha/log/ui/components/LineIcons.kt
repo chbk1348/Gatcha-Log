@@ -264,6 +264,38 @@ internal object GlgLineIcons {
         "M7.5 16.5A2.25 2.25 0 1 1 7.5 21A2.25 2.25 0 0 1 7.5 16.5Z",
     )
 
+    /** 뽑기 기록 — 데일리 퀵버튼(11/30). 목록 세 줄 + 별. iOS IconGachaHistory 와 같은 경로. */
+    val GachaHistory: ImageVector = line(
+        "IconGachaHistory",
+        "M3 5H21M3 11H10M3 17H10",
+        "M17 10L18.5 13L21.5 13.5L19.5 15.5L20 19L17 17.5L14 19L14.5 15.5L12.5 13.5L15.5 13Z",
+    )
+
+    /** 정렬 — 지출 필터 바 오른쪽 칸(11/30). 위아래 화살표 둘. iOS IconSort 와 같은 경로. */
+    val Sort: ImageVector = line(
+        "IconSort",
+        "M7 4v16M3 16l4 4 4-4M17 20V4M21 8l-4-4-4 4",
+    )
+
+    /** 출석 — 데일리 퀵버튼(11/30). 달력 + 체크. iOS IconAttendance 와 같은 경로. */
+    val Attendance: ImageVector = line(
+        "IconAttendance",
+        "M10 20H5A2 2 0 0 1 3 18V7A2 2 0 0 1 5 5H19A2 2 0 0 1 21 7V12", "M3 10H21", "M8 3V7", "M16 3V7", "M13 17L16 20L21 15",
+    )
+
+    /** 전투 진행도 — 데일리 퀵버튼(11/30). 메달. iOS IconProgress 와 같은 경로. */
+    val Progress: ImageVector = line(
+        "IconProgress",
+        "M12 3A6 6 0 1 1 12 15A6 6 0 0 1 12 3Z", "M8.5 14L7 21L12 18.5L17 21L15.5 14",
+    )
+
+    /** 엔드콘텐츠 — 데일리 퀵버튼(11/30). 세 사람. iOS IconParty 와 같은 경로. */
+    val Party: ImageVector = line(
+        "IconParty",
+        "M12 5A3 3 0 1 1 12 11A3 3 0 0 1 12 5Z", "M6 20A6 6 0 0 1 18 20", "M6 7A2.5 2.5 0 0 0 6 12",
+        "M18 7A2.5 2.5 0 0 1 18 12", "M3 18A4 4 0 0 1 5 14.5", "M21 18A4 4 0 0 0 19 14.5",
+    )
+
     /** 설정 — My 헤더. */
     val Settings: ImageVector = line(
         "IconSettings",

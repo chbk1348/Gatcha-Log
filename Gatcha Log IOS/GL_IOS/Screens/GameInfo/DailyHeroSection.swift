@@ -14,6 +14,8 @@ struct DailyHeroSection: View {
     var onOpenAttendance: () -> Void = {}
     var onOpenGameContent: (() -> Void)? = nil
     var onOpenClears: (() -> Void)? = nil
+    /// HoYoLAB 뽑기 기록으로 — 스타레일 · 젠레스 UID 가 있을 때만 넘어온다. nil 이면 칸이 없다.
+    var onOpenHoyoGacha: (() -> Void)? = nil
     @Environment(\.glgAccent) private var accent
 
     private var tasks: [DailyTask] {
@@ -65,12 +67,13 @@ struct DailyHeroSection: View {
                                     gameTaskRow(g)
                                 }
                             }
-                            // 출석 · 전투 진행도 · 엔드콘텐츠 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
+                            // 출석 · 전투 진행도 · 엔드콘텐츠 · 뽑기 기록 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
                             // 출석 실행은 위 게임별 줄과 상세에서.
                             DailyQuickButtons(summary: attendanceSummary,
                                               onOpenAttendance: onOpenAttendance,
                                               onOpenGameContent: onOpenGameContent,
-                                              onOpenClears: onOpenClears)
+                                              onOpenClears: onOpenClears,
+                                              onOpenHoyoGacha: onOpenHoyoGacha)
                                 .padding(.top, 12)
                         }
                         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 20)
@@ -329,9 +332,9 @@ struct DailyHeroSection: View {
 }
 
 /**
- 출석 · 전투 진행도 · 엔드콘텐츠 — 한 줄 3칸.
+ 출석 · 전투 진행도 · 엔드콘텐츠 · 뽑기 기록 — 한 줄 최대 4칸.
 
- 셋 다 "들어가서 보는 기록"이라 성격이 같다. 예전엔 출석이 접히는 카드, 나머지 둘이
+ 넷 다 "들어가서 보는 기록"이라 성격이 같다. 예전엔 출석이 접히는 카드, 나머지 둘이
  두 줄짜리 카드로 갈라져 있어 같은 부류가 세로로 세 덩어리를 잡아먹었다.
 
  타일 안에 다시 버튼을 넣으므로 **탭 영역을 겹치지 않게** 나눈다 — 진입은 위쪽 본문,
@@ -342,23 +345,28 @@ private struct DailyQuickButtons: View {
     let onOpenAttendance: () -> Void
     var onOpenGameContent: (() -> Void)? = nil
     var onOpenClears: (() -> Void)? = nil
+    var onOpenHoyoGacha: (() -> Void)? = nil
     @Environment(\.glgAccent) private var accent
 
-    // E안(9/30, 캔버스 「데일리 퀵버튼 시안」) — 세 칸을 옅은 강조색 띠 하나로 묶는다. 할 일이 남은 출석만
+    // E안(9/30, 캔버스 「데일리 퀵버튼 시안」) — 칸(2~4)을 옅은 강조색 띠 하나로 묶는다. 할 일이 남은 출석만
     // 흰 칸으로 떠오르고 빨간 개수 배지. 늘 세로형(아이콘 위 · 글자 아래)이라 좁은 폰에서도 말줄임이 없다.
     // 호요랜드 바로가기(회색 칸 4개)와 모양이 갈려 어느 카드 소속인지 섞이지 않는다. Android 와 같은 값.
     var body: some View {
         let pending = !summary.allDone
         HStack(spacing: 0) {
-            DailyQuickButton(icon: "calendar.badge.checkmark", title: "출석 체크",
+            DailyQuickButton(icon: "IconAttendance", lineIcon: true, title: "출석 체크",
                              raised: pending, badge: pending ? Int(summary.pending) : 0, onTap: onOpenAttendance)
             if let onOpenGameContent {
                 if !pending { divider }
-                DailyQuickButton(icon: "medal", title: "전투 진행도", onTap: onOpenGameContent)
+                DailyQuickButton(icon: "IconProgress", lineIcon: true, title: "전투 진행도", onTap: onOpenGameContent)
             }
             if let onOpenClears {
                 if onOpenGameContent != nil || !pending { divider }
-                DailyQuickButton(icon: "person.3", title: "엔드콘텐츠", onTap: onOpenClears)
+                DailyQuickButton(icon: "IconParty", lineIcon: true, title: "엔드콘텐츠", onTap: onOpenClears)
+            }
+            if let onOpenHoyoGacha {
+                if onOpenClears != nil || onOpenGameContent != nil || !pending { divider }
+                DailyQuickButton(icon: "IconGachaHistory", lineIcon: true, title: "뽑기 기록", onTap: onOpenHoyoGacha)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -375,6 +383,8 @@ private struct DailyQuickButtons: View {
 /// 띠 안 한 칸 — 아이콘 위 · 제목 아래. raised 면 흰 칸 + 위험색 아이콘(할 일 남음).
 private struct DailyQuickButton: View {
     let icon: String
+    /// [icon] 이 GLDS 라인 아이콘 에셋(`Icon*`)인가 — 아니면 SF Symbol 이름.
+    var lineIcon: Bool = false
     let title: String
     var raised: Bool = false
     var badge: Int = 0
@@ -386,14 +396,18 @@ private struct DailyQuickButton: View {
             VStack(spacing: 4) {
                 // 같은 **글꼴 크기 · 굵기**로 그린다(9/30) — 20×20 상자에 늘려 맞추면 옆으로 넓은 person.3 만 크게
                 // 줄어 선이 혼자 얇아졌다. 세로형이라 폭이 달라도 줄이 어긋나지 않는다. 높이만 20 으로 맞춘다.
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+                Group {
+                    if lineIcon { GLGLineIcon(icon, size: 20) }
+                    else { Image(systemName: icon).font(.system(size: 17, weight: .semibold)) }
+                }
                     .foregroundStyle(raised ? GLGColor.dangerText : accent.deep)
                     .frame(height: 20)
-                Text(title).font(.pretendard(size: 12.5, weight: .bold))
+                // 4칸이라 좁으면 두 줄까지 접는다(11/30) — 줄이거나 말줄임하지 않는다(Android 와 같다).
+                Text(title).font(.pretendard(size: 12, weight: .bold))
                     .foregroundStyle(raised ? GLGColor.textPrimary : accent.deep)
-                    .lineLimit(1).fixedSize()
+                    .lineLimit(2).multilineTextAlignment(.center)
             }
-            .padding(.vertical, 10).padding(.horizontal, 4)
+            .padding(.vertical, 10).padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if raised {

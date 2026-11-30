@@ -38,7 +38,6 @@ import com.gatcha.log.ui.components.GldsButton
 import com.gatcha.log.ui.components.GlgDialog
 import com.gatcha.log.ui.theme.toColor
 import com.gatcha.log.ui.theme.LocalAccent
-import com.gatcha.log.ui.theme.LocalAccentDeep
 import com.gatcha.log.ui.theme.TextPrimary
 import com.gatcha.log.ui.theme.TextSecondary
 import com.gatcha.log.util.gachaAbbr
@@ -53,8 +52,6 @@ fun GachaReportSection(
     onClear: () -> Unit,
     /** 상세 대시보드 열기 — 누른 줄의 게임 키를 넘긴다(대시보드가 그 게임으로 열린다). */
     onOpenDashboard: (String) -> Unit = {},
-    /** HoYoLAB 뽑기 기록 열기 — 맨 위 진입 행(미연동이어도 보인다). */
-    onOpenHoyoRecord: () -> Unit = {},
 ) {
     val accent = LocalAccent.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -69,8 +66,6 @@ fun GachaReportSection(
     // 틀(SectionPage flat)이 좌우 0 을 주므로 좌우 20 은 섹션이 스스로 둔다. 첫 섹션 위엔 띠가 없다.
     val games = stats?.byGame?.keys?.sortedBy { GachaReport.gameOrder.indexOf(it).let { i -> if (i < 0) 99 else i } }.orEmpty()
     Column(Modifier.fillMaxWidth()) {
-        HoyoRecordEntry(onOpenHoyoRecord)
-        GiBand()
         // 게임 블록은 마지막이 대시보드 진입 줄(위아래 12)이라 아래 8 — 띠까지 눈에 20(10/1). 빈 상태는 맨 아래라 20.
         ReportSection(bottom = if (stats != null) 8.dp else 20.dp) {
             Row(
@@ -101,25 +96,6 @@ fun GachaReportSection(
         }
     }
     GachaClearConfirm(show = showClear, onDismiss = { showClear = false }, onClear = onClear, fromReport = true)
-}
-
-/**
- * HoYoLAB 뽑기 기록 진입 행 — 제목 없는 섹션(위 22 · 아래 20), 줄 전체 탭. 꺾쇠 없이 오른쪽 「보기」.
- * iOS `GachaReportSection.hoyoRecordEntry` 와 같다.
- */
-@Composable
-private fun HoyoRecordEntry(onClick: () -> Unit) {
-    GldsSection(Modifier.clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("HoYoLAB 뽑기 기록", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Spacer(Modifier.height(2.dp))
-                Text("스타레일 · 젠레스 현재 천장과 5성 기록", fontSize = 12.sp, color = TextSecondary)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text("보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalAccentDeep.current)
-        }
-    }
 }
 
 /**

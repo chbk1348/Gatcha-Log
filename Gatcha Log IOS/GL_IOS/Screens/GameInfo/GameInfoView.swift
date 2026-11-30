@@ -12,7 +12,7 @@ struct GameInfoView: View {
     @State private var showHoyolab = false
     @State private var showGift = false
     @State private var showDashboard = false
-    /// HoYoLAB 뽑기 기록 — 가챠 효율 리포트 맨 위 진입 행에서 들어간다.
+    /// HoYoLAB 뽑기 기록 — 데일리 퀵버튼에서 들어간다.
     @State private var showHoyoGacha = false
     /// 상세 대시보드를 연 게임 — 리포트에서 누른 게임 블록의 키.
     @State private var dashboardGame: String? = nil
@@ -70,16 +70,14 @@ struct GameInfoView: View {
             HoyolabLinkView(store: store) { showHoyolab = false }
         }
         .navigationDestination(isPresented: $showReport) {
-            sectionPage("가챠 효율 리포트", flat: true) {
-                GachaReportSection(store: store, onOpenDashboard: { dashboardGame = $0; showDashboard = true }, onOpenHoyoRecord: { showHoyoGacha = true })
-            }
+            sectionPage("가챠 효율 리포트", flat: true) { GachaReportSection(store: store, onOpenDashboard: { dashboardGame = $0; showDashboard = true }) }
                 // 상세 대시보드는 **리포트의 하위 페이지**다 — 리포트 위에 쌓는다.
                 // 예전엔 리포트와 나란히 이 화면 뿌리에 걸려 있어, 리포트를 띄운 채 열면 리포트가 대시보드로
                 // 갈아 끼워졌다: 밀려 들어오는 애니메이션이 없고 뒤로가면 게임 정보 첫 화면까지 빠졌다(10/6). (Android 와 같다)
                 .navigationDestination(isPresented: $showDashboard) { GachaDashboardView(store: store, initialGame: dashboardGame) }
-                // 뽑기 기록도 리포트의 하위 페이지 — 대시보드와 같은 자리에 쌓는다(Android GiSub.HoyoGacha 와 같다).
-                .navigationDestination(isPresented: $showHoyoGacha) { HoyoGachaPage(store: store) }
         }
+        // 뽑기 기록 — 데일리 퀵버튼에서 바로 들어가는 하위 페이지라 뿌리에 건다(Android GiSub.HoyoGacha 와 같다).
+        .navigationDestination(isPresented: $showHoyoGacha) { HoyoGachaPage(store: store) }
         .navigationDestination(isPresented: $showGift) { GiftCodePage(store: store) }
         .navigationDestination(isPresented: $showSchedule) { GameSchedulePage(store: store) }
         .navigationDestination(isPresented: $showNews) { NewsPage(store: store) }
@@ -228,6 +226,11 @@ struct GameInfoView: View {
         }
     }
 
+    /// 데일리 퀵버튼 「뽑기 기록」 — 연동 + 스타레일 · 젠레스 UID 가 있을 때만(nil 이면 칸이 없다). 본문 식에서 빼 타입 추론을 가볍게 둔다.
+    private var openHoyoGacha: (() -> Void)? {
+        HoyoGachaLogic.shared.games(config: store.hoyolabConfig).isEmpty ? nil : { showHoyoGacha = true }
+    }
+
     /// 접은 iPhone Duo 인가 — 레일이 짧아 툴바 버튼을 줄여야 하는 자리.
     private var isFoldedDuo: Bool {
         GLGFormFactor.current == .duo && !glgIsWideCanvas(width: canvasWidth, sizeClass: hSizeClass)
@@ -245,7 +248,8 @@ struct GameInfoView: View {
                                  onConfig: { showHoyolab = true },
                                  onOpenAttendance: { showAttendance = true },
                                  onOpenGameContent: { showGameContent = true },
-                                 onOpenClears: { showCombatClears = true }).id("NOTES")
+                                 onOpenClears: { showCombatClears = true },
+                                 onOpenHoyoGacha: openHoyoGacha).id("NOTES")
                 // 호요랜드 — 「오늘 할 일」 바로 밑(미연동이면 데일리 자리의 연동 안내 밑). 바로가기 4칸이
                 // 하위 페이지로 곧장 들어간다. 폐막 뒤에는 섹션이 한 줄로 줄어든다(HoyolandSection).
                 // 입장권은 화면 폭을 꽉 채운다(10/1) — 좌우 여백 없이, 제목 · 종료 줄만 섹션 안에서 20 을 둔다.
