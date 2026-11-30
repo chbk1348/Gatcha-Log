@@ -202,7 +202,62 @@ data class HoyolandProgram(
      * 옛 빌드는 지금처럼 프로그램 섹션에 그린다. 어드민 `isPerkProgram` 과 **같아야 한다**. 푸드가 먼저다.
      */
     val isPerk: Boolean get() = !isFood && (title.startsWith("웰컴 키트") || title.startsWith("입장 특전"))
+
+    /**
+     * 입장 특전 한 건을 「입장 특전」 섹션이 쓰는 값으로 가른다(27.60.0 시안 NP).
+     *
+     * 설명 글 꼴: `· ` 줄 = 구성품, `· 리딤코드` 다음 **들여쓴** `· ` 줄 = 보상, 첫 구성품 줄 앞 문단 = 머리말,
+     * 구성품 뒤 문단 = 안내. 구성품이 없거나, 보상 없는 「리딤코드」(끝에 있든 들여쓰지 않은 줄이 바로 오든) ·
+     * 리딤코드 밖 들여쓴 줄처럼 꼴이 어긋나면 null — 화면은 옛 목록(설명 글 통째)으로 그려 글을 잃지 않는다.
+     */
+    fun perkDetail(): HoyolandPerkDetail? {
+        val lead = mutableListOf<String>()
+        val items = mutableListOf<String>()
+        val rewards = mutableListOf<String>()
+        val notes = mutableListOf<String>()
+        var inRedeem = false
+        for (raw in desc.lines()) {
+            if (raw.isBlank()) continue
+            val line = raw.trim()
+            if (!line.startsWith("·")) {
+                if (items.isEmpty()) lead += line else notes += line
+                continue
+            }
+            val text = line.removePrefix("·").trim()
+            when {
+                raw.first().isWhitespace() -> if (inRedeem) rewards += text else return null
+                // 보상 없이 다음 구성품이 오면 「리딤코드」 줄이 조용히 빠진다 — 옛 목록으로.
+                inRedeem && rewards.isEmpty() -> return null
+                text == "리딤코드" -> inRedeem = true
+                else -> { items += text; inRedeem = false }
+            }
+        }
+        if (items.isEmpty() || (inRedeem && rewards.isEmpty())) return null
+        return HoyolandPerkDetail(
+            name = title.substringAfter(" — ", "").trim(),
+            lead = lead,
+            items = items,
+            rewards = rewards,
+            notes = notes,
+            deadline = deadline.trim().removePrefix("리딤코드").trim(),
+        )
+    }
 }
+
+/** [HoyolandProgram.perkDetail] 결과. 빈 목록 · 빈 값은 화면이 그 줄째 뺀다. */
+data class HoyolandPerkDetail(
+    /** 제목 「웰컴 키트 — 」 뒤 — "원신" · "공통". */
+    val name: String,
+    /** 구성품 앞 문장 — 공통 키트의 "고른 게임과 무관하게 전원 받습니다." */
+    val lead: List<String>,
+    val items: List<String>,
+    /** 리딤코드 보상 — "원석 100". */
+    val rewards: List<String>,
+    /** 구성품 뒤 안내 문단. */
+    val notes: List<String>,
+    /** 교환 기한 · 조건 — deadline 앞 「리딤코드」를 뗀 값. */
+    val deadline: String,
+)
 
 /**
  * 호요랜드 사진 파일 경로 → 전체 주소.
@@ -286,7 +341,54 @@ data class HoyolandPastEvent(val title: String, val facts: List<HoyolandFact>) {
      */
     val editionYear: String get() = YEAR.find(title)?.value.orEmpty()
 
+    /**
+     * 「지난 행사」 연도 타임라인 한 칸(27.60.0) — 사실 목록을 화면이 쓰는 짧은 값으로 줄인다.
+     * 사실이 자유 문장이라 파싱은 한 곳(여기)에만 둔다. 없는 사실은 빈 값이고 화면이 그 요소만 뺀다.
+     */
+    fun summary(): HoyolandPastSummary {
+        fun fact(label: String) = facts.firstOrNull { it.label == label }?.value?.trim().orEmpty()
+        val rawPeriod = fact("기간")
+        val days = DAYS.find(rawPeriod)?.groupValues?.get(1).orEmpty()
+        // "2026.10.2 ~ 10.5 (4일)" → "10.2 ~ 10.5 · 4일"
+        val period = rawPeriod.replace(DAYS, "").replace(LEAD_YEAR, "").trim()
+        return HoyolandPastSummary(
+            year = editionYear,
+            tag = TAG.find(title)?.groupValues?.get(1)?.trim().orEmpty(),
+            period = if (days.isEmpty() || period.isEmpty()) period else "$period · ${days}일",
+            venue = fact("장소"),
+            visitors = fact("관람객").replace(PAREN, "").trim(),
+            // "30,000원(수수료 포함) · 매진 · …" → "30,000원"
+            ticket = fact("티켓").substringBefore(" · ").replace(PAREN, "").trim(),
+            ips = fact("참여 IP").split(" · ").map { it.trim() }.filter { it.isNotEmpty() },
+            composition = fact("구성"),
+        )
+    }
+
     private companion object {
         val YEAR = Regex("20\\d{2}")
+        val DAYS = Regex("""\s*\((\d+)일\)""")
+        val LEAD_YEAR = Regex("""^20\d{2}\.""")
+        val TAG = Regex("""\(([^)]*)\)""")
+        val PAREN = Regex("""\s*\([^)]*\)""")
     }
 }
+
+/** [HoyolandPastEvent.summary] 결과 — 비어 있는 값은 화면에서 그 요소째 뺀다. */
+data class HoyolandPastSummary(
+    /** "2026". */
+    val year: String,
+    /** 제목 괄호 안 말 — "첫 개최". */
+    val tag: String,
+    /** "10.2 ~ 10.5 · 4일". */
+    val period: String,
+    val venue: String,
+    /** "약 3만 4천 명". */
+    val visitors: String,
+    /** "30,000원". */
+    val ticket: String,
+    val ips: List<String>,
+    val composition: String,
+)
+
+/** 떠 있는 바의 예매 칸([HoyolandEvent.ticketBar]) — 키커 · 제목 · 예매 버튼 켜짐. */
+data class HoyolandTicketBar(val kicker: String, val title: String, val enabled: Boolean)

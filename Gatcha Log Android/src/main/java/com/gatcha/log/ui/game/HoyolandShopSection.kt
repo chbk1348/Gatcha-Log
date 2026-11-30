@@ -4,7 +4,8 @@ package com.gatcha.log.ui.game
 
 import com.gatcha.log.ui.components.GldsBottomSheet
 import com.gatcha.log.ui.components.gldsToastObstacle
-import com.gatcha.log.ui.components.glgHeaderSurface
+import com.gatcha.log.ui.components.GldsFloatingBarPill
+import com.gatcha.log.ui.components.GldsFloatingBar
 import com.gatcha.log.ui.game.hoyoland.HoyolandListText
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -619,7 +620,8 @@ private fun GoodsStepButton(label: String, onClick: () -> Unit) {
 /**
  * 굿즈 목록 하단 고정 바 — 담은 종수·개수와 **합계**, 장바구니로 가는 버튼(시안 S2, 11/30).
  * 스크롤과 무관하게 늘 보여야 한다. 지금까지 고른 결과가 곧 이 화면의 답이다.
- * 면은 헤더 면([glgHeaderSurface] — 흰 캡슐 · 테두리 1 · 들뜸 그림자) · 높이 56. 검정 알약을 걷었다.
+ * 상세 페이지 떠 있는 바와 **같은 틀**([GldsFloatingBar] — 56 · 반경 28 · 헤더 면 · 안쪽 20 / 12 · 요소 사이 6)이고,
+ * 「장바구니」는 같은 주 알약([GldsFloatingBarPill], 27.60.0). 바 어디를 눌러도 장바구니로 간다.
  * 구성은 iOS `goodsBar` 와 같다(면만 iOS 는 시스템 글래스).
  */
 @Composable
@@ -627,46 +629,29 @@ fun HoyolandGoodsBar(e: HoyolandEvent, cart: HoyolandCart, onOpenCart: () -> Uni
     // 지금 목록 기준으로 센다 — 목록에서 빠진 이름만 남은 장바구니로 「담은 0종 · 0원」 바가 서지 않게.
     val kinds = e.cartKindCount(cart)
     if (kinds == 0) return
+    // 합계도 카드 가격과 **같이 굴러간다**. 카드만 흘러가고 여기만 툭 바뀌면 두 값이
+    // 서로 다른 시점을 말하는 것처럼 보인다.
+    val total = e.cartTotal(cart)
+    val shownTotal by animateIntAsState(
+        targetValue = total,
+        animationSpec = glgStandardSpec(),
+        label = "cartTotal",
+    )
     // 바 뒤에 흰 판을 깔지 않는다. 판이 있으면 화면 아래 한 뼘이 통째로 막힌 것처럼 보여
     // 목록이 거기서 끝난 줄 알게 된다 — 실제로는 계속 스크롤된다.
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-            .navigationBarsPadding()
-            .padding(bottom = 8.dp),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                // 토스트의 가리는 것 — 바 면 자체(위 12 · 아래 여백은 빼고). 토스트는 이 바 위 12 에 선다(10/15).
-                .gldsToastObstacle()
-                .height(56.dp)
-                .glgHeaderSurface()
-                .clickable { onOpenCart() }
-                .padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 합계도 카드 가격과 **같이 굴러간다**. 카드만 흘러가고 여기만 툭 바뀌면 두 값이
-            // 서로 다른 시점을 말하는 것처럼 보인다.
-            val total = e.cartTotal(cart)
-            val shownTotal by animateIntAsState(
-                targetValue = total,
-                animationSpec = glgStandardSpec(),
-                label = "cartTotal",
+    GldsFloatingBar(
+        onClick = onOpenCart,
+        text = {
+            Text("${kinds}종 · ${e.cartItemCount(cart)}개 담음", fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+            Text(
+                // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(시안 보완 필요).
+                if (total == 0) "가격 미정" else e.wonLabel(shownTotal),
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             )
-            Column(Modifier.weight(1f)) {
-                Text("${kinds}종 · ${e.cartItemCount(cart)}개 담음", fontSize = 12.sp, color = TextSecondary, maxLines = 1)
-                Text(
-                    // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(시안 보완 필요).
-                    if (total == 0) "가격 미정" else e.wonLabel(shownTotal),
-                    fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1,
-                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                )
-            }
-            com.gatcha.log.ui.components.GldsButton("장바구니", onClick = onOpenCart, size = com.gatcha.log.ui.components.GldsSize.S)
-        }
+        },
+    ) {
+        GldsFloatingBarPill(icon = null, label = "장바구니", enabled = true, onClick = onOpenCart)
     }
 }
 

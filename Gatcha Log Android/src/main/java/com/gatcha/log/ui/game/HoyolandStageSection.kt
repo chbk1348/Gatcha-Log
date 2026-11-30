@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import kotlinx.coroutines.delay
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -63,16 +64,25 @@ import com.gatcha.log.ui.components.GldsTabs
 /**
  * 시간표용 현재 시각 — **분이 바뀔 때마다** 갱신한다(일정 탭 `rememberScheduleNow` 와 같은 방식).
  *
+ * 호요랜드 상세 본문 · 떠 있는 바도 이 값을 쓴다(27.60.0 — 남은 분 · 진행 막대 · 단계 전환).
+ *
  * 무대 시각이 분 단위라 연 시점부터 60초씩 세지 않고 다음 분 경계에 맞춰 깬다 — 60초 주기로 두면
- * 「지금 무대」가 최대 1분 늦게 넘어간다. 화면을 벗어나면 코루틴이 취소되므로 백그라운드에서는 돌지 않는다.
+ * 「지금 무대」가 최대 1분 늦게 넘어간다.
+ *
+ * 틱은 생명주기에 묶는다(27.60.0 QA) — 앱이 뒤로 가면(ON_STOP) 멈추고, 돌아오면(ON_START) 그 자리에서 바로
+ * 다시 읽은 뒤 분 경계 틱을 잇는다. 화면(컴포지션)을 벗어나면 코루틴째 취소된다.
  */
 @Composable
-private fun rememberStageNow(): Long {
+internal fun rememberStageNow(): Long {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000L - System.currentTimeMillis() % 60_000L)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             now = System.currentTimeMillis()
+            while (true) {
+                delay(60_000L - System.currentTimeMillis() % 60_000L)
+                now = System.currentTimeMillis()
+            }
         }
     }
     return now
