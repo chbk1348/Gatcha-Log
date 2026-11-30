@@ -181,6 +181,7 @@ final class SpendingStore {
         mirror(vm.enkaResults, to: \.enkaResults, .laterUnseeded)
         mirror(vm.enkaLoadingGames, to: \.enkaLoadingGames, .laterUnseeded)
         mirror(vm.gachaDashboard, to: \.gachaDashboard, .laterUnseeded)
+        mirror(vm.hoyoGachaStates, to: \.hoyoGachaStates, .laterUnseeded)
         mirror(vm.redeemState, to: \.redeemState, .laterUnseeded)
         mirror(vm.activeCodes, to: \.activeCodes, .laterUnseeded)
         mirror(vm.noteErrors, to: \.noteErrors, .laterUnseeded)
@@ -521,6 +522,20 @@ final class SpendingStore {
 
     /// 클리어 편성 조회 — 전용 페이지 진입 시에만(시즌 2개치라 무겁다).
     func refreshCombatClears(force: Bool = false) { vm.refreshCombatClears(force: force) }
+
+    // MARK: - HoYoLAB 뽑기 기록 (HoyoGachaController)
+
+    /// 게임 키(hsr · zzz) → 화면 상태. 갈래는 Shared `HoyoGachaLogic.screen` 이 정한다.
+    private(set) var hoyoGachaStates: [String: HoyoGachaState] = [:]
+
+    /// 뽑기 기록 조회 — 지금 고른 게임만. 받는 중이면 무시, force 가 아니면 30분 안엔 건너뛴다.
+    func refreshHoyoGacha(_ game: String, force: Bool = false) { vm.refreshHoyoGacha(game: game, force: force) }
+
+    /// 뽑기 기록 페이지 첫 프레임 전에 — 기기 캐시를 채우고 **바로** 옮겨 담는다(구독은 다음 틱이라 그사이 스켈레톤이 비쳤다).
+    func seedHoyoGacha() {
+        vm.seedHoyoGacha()
+        hoyoGachaStates = vm.hoyoGachaStates.value
+    }
 
     // MARK: - 로스터 (EnkaRosterController) · 캐릭터 상세 설정
 

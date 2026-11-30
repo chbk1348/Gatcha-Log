@@ -7,6 +7,8 @@ struct GachaReportSection: View {
     var store: SpendingStore
     /// 상세 대시보드 열기 — 누른 줄의 게임 키를 넘긴다(대시보드가 그 게임으로 열린다).
     let onOpenDashboard: (String) -> Void
+    /// HoYoLAB 뽑기 기록 열기 — 맨 위 진입 행(미연동이어도 보인다).
+    let onOpenHoyoRecord: () -> Void
     @Environment(\.glgAccent) private var accent
     @State private var importing = false
     /// 「초기화」 확인 창 — 데이터 관리와 같은 2단계를 거친다(27.52.0).
@@ -20,6 +22,8 @@ struct GachaReportSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             let games = sortedGames
+            hoyoRecordEntry
+            GiBand()
             // 게임 블록은 마지막이 대시보드 진입 줄(위아래 12)이라 아래 8 — 띠까지 눈에 20(10/1). 빈 상태는 맨 아래라 20.
             reportSection(bottom: stats != nil ? 8 : 20) {
                 HStack {
@@ -63,6 +67,24 @@ struct GachaReportSection: View {
         }
         // 창 · 문구는 데이터 관리와 한 곳(DataManagementView.swift 의 gachaClearConfirm)을 같이 쓴다.
         .gachaClearConfirm(isPresented: $confirmClear, store: store, fromReport: true)
+    }
+
+    /// HoYoLAB 뽑기 기록 진입 행 — 제목 없는 섹션(위 22 · 아래 20), 줄 전체 탭. 꺾쇠 없이 오른쪽 「보기」(Android HoyoRecordEntry 와 같다).
+    private var hoyoRecordEntry: some View {
+        Button(action: onOpenHoyoRecord) {
+            GldsSection {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("HoYoLAB 뽑기 기록").font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                        Text("스타레일 · 젠레스 현재 천장과 5성 기록").font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("보기").font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(accent.deep)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var emptyState: some View {

@@ -520,6 +520,8 @@ fun HoyolandDetailPage(
                     stickyTop = if (e.dayYmds.size > 1) {
                         { HoyolandDayTabs(e, stageDay) { stageDay = it } }
                     } else null,
+                    // 날짜 탭(붙박이)이 설 때만 바탕판 — 없으면 시간표가 헤더 · 탭 사이로 비쳐 지나간다.
+                    showBackdrop = e.dayYmds.size > 1,
                 ) {
                     // 날짜 탭(붙박이)이 아래 10 을 이미 둔다 — 위 여백을 더 얹지 않는다(10/6, 12 → 0).
                     // 날짜 탭과 게임 탭 사이가 10 + 12 + 10 으로 쌓여 두 탭이 따로 노는 것처럼 벌어져 있었다.

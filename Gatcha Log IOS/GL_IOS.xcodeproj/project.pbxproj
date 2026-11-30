@@ -54,6 +54,7 @@
 		A2F4158A73805AFB736EF6D0 /* SpendingDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E67D38A3417978B0AEDC5AE /* SpendingDetailView.swift */; };
 		A7BFA61A876C89B76798AD9A /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05DA476A730AFA37D40240E5 /* iOSApp.swift */; };
 		AC21306B60B6E218C753C1A5 /* GachaReportSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3AE615BDC494C0880E998A /* GachaReportSection.swift */; };
+		5D1A7C3E9B2F4A6081C3E7D2 /* HoyoGachaPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E2B8D4FAC305B7192D4F8E3 /* HoyoGachaPage.swift */; };
 		AFA2F96399CF2D05807FDCAF /* NewsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAB28B37B0E20AFF6F250226 /* NewsDetailView.swift */; };
 		B12CF4AFED645198409C9D33 /* GiftCodeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846F3D6CE1BD91FB25597AA6 /* GiftCodeSheet.swift */; };
 		BC629DA3F2422EA4BC6CDB2D /* SelectableText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6A123A37D43A8A1E98AF768 /* SelectableText.swift */; };
@@ -127,6 +128,7 @@
 		43857C0EDD6E6397211940A6 /* GameTabbedSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameTabbedSection.swift; sourceTree = "<group>"; };
 		439879BBC52F89415C2831E6 /* GameTag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameTag.swift; sourceTree = "<group>"; };
 		4A3AE615BDC494C0880E998A /* GachaReportSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GachaReportSection.swift; sourceTree = "<group>"; };
+		6E2B8D4FAC305B7192D4F8E3 /* HoyoGachaPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoyoGachaPage.swift; sourceTree = "<group>"; };
 		4B37442CBBC81555E93CE322 /* HoyolandStageSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoyolandStageSection.swift; sourceTree = "<group>"; };
 		4E67D38A3417978B0AEDC5AE /* SpendingDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingDetailView.swift; sourceTree = "<group>"; };
 		5964E551478F1EBAFEFA8CAD /* AnnualReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnualReportView.swift; sourceTree = "<group>"; };
@@ -230,6 +232,7 @@
 				B8E1563A89FD1762C317ABC2 /* EnkaCharSection.swift */,
 				6A7AD50D44CC890634902ADD /* GachaDashboardView.swift */,
 				4A3AE615BDC494C0880E998A /* GachaReportSection.swift */,
+				6E2B8D4FAC305B7192D4F8E3 /* HoyoGachaPage.swift */,
 				11D16F5E46E7E8DC2FD63907 /* GameInfoView.swift */,
 				43857C0EDD6E6397211940A6 /* GameTabbedSection.swift */,
 				846F3D6CE1BD91FB25597AA6 /* GiftCodeSheet.swift */,
@@ -580,6 +583,7 @@
 				E04926A07296AA0D760F37A8 /* GLGSkeleton.swift in Sources */,
 				FE473FA3E330163CA197055C /* GachaDashboardView.swift in Sources */,
 				AC21306B60B6E218C753C1A5 /* GachaReportSection.swift in Sources */,
+				5D1A7C3E9B2F4A6081C3E7D2 /* HoyoGachaPage.swift in Sources */,
 				3CEC973D3915C5EAA8F3144D /* GameInfoView.swift in Sources */,
 				F9A4415B104B132762948DEB /* GameTabbedSection.swift in Sources */,
 				41B110450192D19FA4D5F232 /* GameTag.swift in Sources */,

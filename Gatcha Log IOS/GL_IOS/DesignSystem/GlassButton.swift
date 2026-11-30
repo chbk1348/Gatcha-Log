@@ -108,7 +108,7 @@ struct GldsButtonStyle: ButtonStyle {
         case .inverse: (GLGColor.textPrimary, .white)
         case .danger: (GLGColor.dangerBackground, GLGColor.dangerText)
         case .onTint: (.white, accent.deep)
-        case .text: (pressed ? accent.primary.opacity(0.08) : .clear, accent.primary)
+        case .text: (pressed ? accent.primary.opacity(0.08) : .clear, accent.deep)
         }
         let dims = pressed && variant != .secondary && variant != .text
         let bg: Color = !enabled && variant != .text ? Color(hex: 0xFFD8D8DE) : base

@@ -49,6 +49,7 @@ import com.gatcha.log.data.vm.AttendanceController
 import com.gatcha.log.data.vm.CharMetaController
 import com.gatcha.log.data.vm.CloudSyncController
 import com.gatcha.log.data.vm.CombatClearsController
+import com.gatcha.log.data.vm.HoyoGachaController
 import com.gatcha.log.data.vm.EnkaRosterController
 import com.gatcha.log.data.vm.FeedbackController
 import com.gatcha.log.data.vm.GachaRecordsController
@@ -857,6 +858,7 @@ class SpendingViewModel : ViewModel() {
             target.saveLiveNotes(emptyList())
             target.saveCombatModes(emptyList())
             target.saveCombatClears(emptyList())
+            target.clearHoyoGacha()
         }
     }
 
@@ -874,6 +876,7 @@ class SpendingViewModel : ViewModel() {
         _combat.value = emptyList()
         _accountStats.value = emptyList()
         clears.reset()
+        hoyoGacha.reset()
         lastLiveNoteAt = 0L
     }
 
@@ -1246,6 +1249,18 @@ class SpendingViewModel : ViewModel() {
 
     /** 엔드 콘텐츠 클리어 편성 조회. 캐시가 신선하면(30분) 건너뛴다. */
     fun refreshCombatClears(force: Boolean = false) { clears.refreshCombatClears(force) }
+
+    // ── HoYoLAB 뽑기 기록(스타레일 도약 · 젠레스 변조) — [HoyoGachaController] ──
+    private val hoyoGacha = HoyoGachaController(viewModelScope, { repo }, { _hoyolabConfig.value }, onError = { emitError(it) })
+
+    /** 게임 키(hsr · zzz) → 화면 상태. 갈래는 [HoyoGachaLogic.screen] 이 정한다. */
+    val hoyoGachaStates: StateFlow<Map<String, HoyoGachaState>> = hoyoGacha.states
+
+    /** 뽑기 기록 조회 — 지금 고른 게임만. 받는 중이면 무시, [force] 가 아니면 30분 안엔 건너뛴다. */
+    fun refreshHoyoGacha(game: String, force: Boolean = false) { hoyoGacha.refresh(game, force) }
+
+    /** 뽑기 기록 페이지 첫 프레임 전에 — 기기 캐시를 먼저 채워 스켈레톤이 비치지 않게 한다. 조회는 하지 않는다. */
+    fun seedHoyoGacha() { hoyoGacha.seed() }
 
 
     private val _gameEvents = MutableStateFlow<List<GameEvent>>(emptyList())

@@ -8,6 +8,8 @@ import com.gatcha.log.data.CombatMode
 import com.gatcha.log.data.CombatRoom
 import com.gatcha.log.data.DateUtil
 import com.gatcha.log.data.Game
+import com.gatcha.log.data.HoyoGachaFailure
+import com.gatcha.log.data.HoyoGachaLogic
 import com.gatcha.log.data.LedgerEntry
 import com.gatcha.log.data.LiveNote
 import com.gatcha.log.data.MonthlyLedger
@@ -18,6 +20,7 @@ import com.gatcha.log.util.currentTimeMillis
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.gatcha.log.util.md5Hex
@@ -698,6 +701,166 @@ object HoyolabApi {
             json.optJSONObject("data")?.let { out += "  data: ${describeKeys(it, maxDepth = 2)}" }
         }
         return out
+    }
+
+    // ----------------------------------------------------------------- 뽑기 기록(스타레일 도약 · 젠레스 변조)
+    //
+    // 2026-11-29 실측(디버그 프로브): 스타레일 `rpg_gacha_record` 는 HoYoLAB 쿠키만으론 -100 — 먼저 배지 로그인으로
+    // 게임 전용 쿠키(`e_hkrpg_token` 등)를 받아 합쳐야 한다(genshin.py badge.py 기준). 젠레스 `nap_gacha_record` 는
+    // webCookie 그대로 된다. 둘 다 `x-rpc-device_id` 를 붙이면 거절된다(genshin.py 주석). 요청은 순차 · 사이 300ms.
+
+    /** 뽑기 기록 한 게임치 — 성공이면 [raw]([HoyoGachaLogic] 이 읽는 모양), 실패면 [failure]. 토큰 · 쿠키는 싣지 않는다. */
+    data class GachaFetch(val raw: JSONObject?, val failure: HoyoGachaFailure?)
+
+    private const val GACHA_HOST = "https://sg-act-public-api.hoyolab.com"
+    private const val GACHA_GAP_MS = 300L
+
+    /** 조회를 멈출 사유 — 아래 두 조회 함수 안에서만 던지고 받는다. */
+    private class GachaStop(val failure: HoyoGachaFailure) : Exception()
+
+    private fun gachaHeaders(cookie: String) = HoyoHeaders().withCookie(cookie).withActOrigin()
+        .put("x-rpc-lang", LANG).put("x-rpc-language", LANG).withUserAgent(UA_WEB).build()
+
+    /** 요청 하나 — (HTTP, retcode, 성공이면 data). 로그는 경로 끝과 코드만 남긴다(쿠키 · 쿼리 없음). */
+    private suspend fun gachaGet(url: String, cookie: String): Triple<Int, Int, JSONObject?> {
+        val res = Net.get(url, gachaHeaders(cookie))
+        val json = if (res.code == -1) null else runCatching { JSONObject(res.body) }.getOrNull()
+        val rc = json?.optInt("retcode", -1) ?: -1
+        if (rc != 0) println("GatchaHoyo: 뽑기 기록 ${url.substringBefore('?').substringAfterLast('/')} HTTP ${res.code} retcode=$rc")
+        return Triple(res.code, rc, if (rc == 0) json?.optJSONObject("data") else null)
+    }
+
+    /** -100 은 다시 연동, 429 · 10101 은 「요청이 많아요」, 나머지는 실패. */
+    private fun gachaFailure(http: Int, retcode: Int): HoyoGachaFailure = when {
+        retcode == -100 -> HoyoGachaFailure.RELINK
+        http == 429 || retcode == 10101 -> HoyoGachaFailure.RATE_LIMITED
+        else -> HoyoGachaFailure.FAILED
+    }
+
+    /**
+     * 배지 로그인 — 받은 게임 전용 쿠키(`이름=값`). 쿠키는 **메모리에만** 둔다(부른 쪽이 이 조회 동안만 들고 있다).
+     * 쿠키는 cookie_token 계열 — [webCookie] 에 cookie_token_v2 가 있으면 그것과 account_id_v2 만, 없으면 전체.
+     * 실패해도 홈 「토큰 만료」 배너를 켜지 않는다(ErrorBus 로 올리지 않는다).
+     */
+    private suspend fun gachaBadge(webCookie: String, gameBiz: String, region: String, uid: String): List<String> {
+        val pairs = cookiePairs(webCookie)
+        val loginCookie = if (pairs.containsKey("cookie_token_v2")) {
+            pairs.filterKeys { it == "cookie_token_v2" || it == "account_id_v2" }.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        } else webCookie
+        val body = JSONObject().put("game_biz", gameBiz).put("lang", LANG).put("region", region).put("uid", uid).toString()
+        val (res, setCookies) = Net.postWithSetCookies("$GACHA_HOST/common/badge/v1/login/account", gachaHeaders(loginCookie), body)
+        val rc = runCatching { JSONObject(res.body).optInt("retcode", -1) }.getOrDefault(-1)
+        if (res.code == 429 || rc == 10101) throw GachaStop(HoyoGachaFailure.RATE_LIMITED)
+        if (!res.isOk) throw GachaStop(HoyoGachaFailure.FAILED)
+        val badge = setCookies.map { it.substringBefore(';').trim() }.filter { '=' in it }
+        if (rc != 0 || badge.isEmpty()) {
+            println("GatchaHoyo: 배지 로그인 실패 HTTP ${res.code} retcode=$rc")
+            throw GachaStop(HoyoGachaFailure.RELINK)
+        }
+        return badge
+    }
+
+    /**
+     * 스타레일 도약 기록 — 배지 로그인 → 11 · 12 · 21 · 22 · 1 · 2 마다 pool_stat + five_star_list(쪽 넘김).
+     * -100 이면 배지를 한 번만 다시 받아 그 요청을 다시 보내고, 또 -100 이면 다시 연동.
+     * 필수 필드(cards · list)가 없으면 빈 기록이 아니라 실패다. 하나라도 실패하면 raw 없이 돌려준다(캐시 교체 안 함).
+     */
+    suspend fun fetchHsrGachaRecord(webCookie: String, uid: String): GachaFetch {
+        if (webCookie.isBlank()) return GachaFetch(null, HoyoGachaFailure.RELINK)
+        if (uid.isBlank()) return GachaFetch(null, HoyoGachaFailure.FAILED)
+        val region = inferServer("hsr", uid)
+        val base = "$GACHA_HOST/event/rpg_gacha_record/"
+        // gacha_type 을 빼면 retcode 0 에 빈 목록이 온다 — 요청마다 반드시 붙인다.
+        val q = "game_biz=hkrpg_global&badge_region=$region&badge_uid=$uid&region=$region&uid=$uid&lang=$LANG"
+        return try {
+            var cookie = mergeCookies(webCookie, gachaBadge(webCookie, "hkrpg_global", region, uid))
+            var badgeRetried = false
+            suspend fun call(path: String, extra: String): JSONObject {
+                delay(GACHA_GAP_MS)
+                var res = gachaGet("$base$path?$q$extra", cookie)
+                if (res.second == -100 && !badgeRetried) {
+                    badgeRetried = true
+                    delay(GACHA_GAP_MS)
+                    cookie = mergeCookies(webCookie, gachaBadge(webCookie, "hkrpg_global", region, uid))
+                    delay(GACHA_GAP_MS)
+                    res = gachaGet("$base$path?$q$extra", cookie)
+                }
+                return res.third ?: throw GachaStop(gachaFailure(res.first, res.second))
+            }
+            val pools = JSONArray()
+            for (type in HoyoGachaLogic.HSR_TYPES) {
+                val cards = call("pool_stat", "&gacha_type=$type").optJSONArray("cards") ?: throw GachaStop(HoyoGachaFailure.FAILED)
+                val list = JSONArray()
+                val seenIds = mutableSetOf<String>()
+                var sent: String? = null
+                var page = 1
+                var extra = "&gacha_type=$type"
+                var truncated: Boolean
+                while (true) {
+                    val d = call("five_star_list", extra)
+                    val items = d.optJSONArray("list") ?: throw GachaStop(HoyoGachaFailure.FAILED)
+                    // 쪽 경계에서 같은 기록이 되풀이돼 오면 한 번만 싣는다(id 없는 줄 — 진행 중 천장 — 은 그대로).
+                    for (i in 0 until items.length()) items.optJSONObject(i)?.takeIf { it.optString("id").let { id -> id.isEmpty() || seenIds.add(id) } }?.let { list.put(it) }
+                    val step = HoyoGachaLogic.pageStep(d, sent, page)
+                    truncated = step.truncated
+                    val next = step.nextMaxId ?: break
+                    extra = "&gacha_type=$type&version_id=${d.optString("version_id")}&max_id=$next"
+                    sent = next
+                    page++
+                }
+                pools.put(JSONObject().put("type", type).put("cards", cards).put("list", list).put("truncated", truncated))
+            }
+            GachaFetch(JSONObject().put("pools", pools), null)
+        } catch (e: GachaStop) {
+            GachaFetch(null, e.failure)
+        }
+    }
+
+    /**
+     * 젠레스 변조 기록 — index 1 + cur_pool_stat 2 · 102 · 3 · 103 · 1 · 5(7회 고정). 배지 없이 webCookie 그대로.
+     * -100 은 재시도 없이 다시 연동. 필수 필드(type_stats · list)가 없으면 실패. 지난 배너(hist_pool_stat)는 받지 않는다.
+     */
+    suspend fun fetchZzzGachaRecord(webCookie: String, uid: String): GachaFetch {
+        if (webCookie.isBlank()) return GachaFetch(null, HoyoGachaFailure.RELINK)
+        if (uid.isBlank()) return GachaFetch(null, HoyoGachaFailure.FAILED)
+        val region = inferServer("zzz", uid)
+        val base = "$GACHA_HOST/event/nap_gacha_record/api/zzz/"
+        val q = "uid=$uid&region=$region&lang=$LANG"
+        suspend fun call(path: String, extra: String): JSONObject {
+            val res = gachaGet("$base$path?$q$extra", webCookie)
+            return res.third ?: throw GachaStop(gachaFailure(res.first, res.second))
+        }
+        return try {
+            val index = call("index", "")
+            if (index.optJSONArray("type_stats") == null) throw GachaStop(HoyoGachaFailure.FAILED)
+            val pools = JSONArray()
+            for (type in HoyoGachaLogic.ZZZ_TYPES) {
+                delay(GACHA_GAP_MS)
+                val list = call("cur_pool_stat", "&gacha_type=$type").optJSONArray("list") ?: throw GachaStop(HoyoGachaFailure.FAILED)
+                pools.put(JSONObject().put("type", type).put("list", list))
+            }
+            GachaFetch(JSONObject().put("index", index).put("pools", pools), null)
+        } catch (e: GachaStop) {
+            GachaFetch(null, e.failure)
+        }
+    }
+
+    /** 쿠키 문자열을 이름 → 값으로 — 같은 이름은 뒤의 것이 이긴다. */
+    private fun cookiePairs(cookie: String): LinkedHashMap<String, String> {
+        val map = linkedMapOf<String, String>()
+        for (part in cookie.split(';')) {
+            val p = part.trim()
+            if ('=' !in p) continue
+            map[p.substringBefore('=').trim()] = p.substringAfter('=')
+        }
+        return map
+    }
+
+    /** [cookie] 에 `이름=값` 들을 합친다 — 같은 이름은 [extra] 쪽으로 갈아끼운다. */
+    internal fun mergeCookies(cookie: String, extra: List<String>): String {
+        val map = cookiePairs(cookie)
+        map.putAll(cookiePairs(extra.joinToString(";")))
+        return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     // ----------------------------------------------------------------- 젠레스 전투(시유 방어전 · 위험 구역)

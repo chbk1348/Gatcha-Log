@@ -14,6 +14,7 @@ import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.TextContent
 
@@ -147,6 +148,26 @@ object Net {
     internal suspend fun ping(url: String, timeoutMs: Long): NetResult =
         request(HttpMethod.Get, url, emptyMap(), null, timeoutMs, quiet = true)
 
+    /**
+     * POST 하고 응답 `Set-Cookie` 원문 줄까지 돌려준다 — 실패 · 예외면 빈 목록. 값을 로그에 찍지 않는다.
+     * 스타레일 뽑기 기록의 배지 로그인([HoyolabApi.fetchHsrGachaRecord])이 쓴다 — 받은 쿠키는 부른 쪽 메모리에만 둔다.
+     */
+    internal suspend fun postWithSetCookies(url: String, headers: Map<String, String>, body: String): Pair<NetResult, List<String>> {
+        var setCookies = emptyList<String>()
+        val res = gated(url) { request(HttpMethod.Post, url, headers, body, TIMEOUT_MS) { setCookies = splitSetCookies(it.getAll("Set-Cookie").orEmpty()) } }
+        return res to setCookies
+    }
+
+    /** 쉼표 뒤가 `토큰=` 꼴일 때만 — expires 의 「Thu, 01 Jan …」 쉼표는 경계가 아니다. */
+    private val setCookieBoundary = Regex(""",\s*(?=[!#$%&'*+.^_`|~0-9A-Za-z-]+=)""")
+
+    /**
+     * Set-Cookie 를 쿠키 하나에 한 줄로 편다. Darwin(iOS) 엔진은 여러 Set-Cookie 를 쉼표로 이은 한 값으로 줄 수 있어,
+     * 그대로 쓰면 첫 쿠키만 남는다(스타레일 배지 `e_hkrpg_token` 이 빠져 -100 → 「다시 연동」 루프).
+     */
+    internal fun splitSetCookies(values: List<String>): List<String> =
+        values.flatMap { it.split(setCookieBoundary) }.map { it.trim() }.filter { it.isNotEmpty() }
+
     private suspend fun request(
         method: HttpMethod,
         url: String,
@@ -154,6 +175,7 @@ object Net {
         body: String?,
         timeoutMs: Long,
         quiet: Boolean = false,
+        onHeaders: ((Headers) -> Unit)? = null,
     ): NetResult = try {
         val response = (if (headers.keys.any { it.equals("Cookie", ignoreCase = true) }) cookieClient else client).request(url) {
             this.method = method
@@ -167,6 +189,7 @@ object Net {
                 socketTimeoutMillis = timeoutMs
             }
         }
+        onHeaders?.invoke(response.headers)
         val result = NetResult(response.status.value, response.bodyAsText())
         // 진단용: 비정상 응답만 로깅 (시스템 로그에서 "GatchaNet" 로 검색)
         if (!result.isOk) {

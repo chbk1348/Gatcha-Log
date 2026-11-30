@@ -79,15 +79,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 게임정보 탭의 풀스크린 하위 페이지 (열리면 하단바·FAB 숨김) */
-private enum class GiSub { Main, HoyoLink, Dashboard, Report, Gift, Schedule, News, NewsDetail, CharStats, CharRoster, Hoyoland, GameContent, CombatClear, Attendance }
+private enum class GiSub { Main, HoyoLink, Dashboard, Report, Gift, Schedule, News, NewsDetail, CharStats, CharRoster, Hoyoland, GameContent, CombatClear, Attendance, HoyoGacha }
 
 /** 화면 전환 push/pop 방향용 계층 깊이. Main=0, 하위 페이지=1, 상세(목록서 진입)=2. */
 private fun subDepth(s: GiSub): Int = when (s) {
     GiSub.Main -> 0
     // 호요랜드는 **일정 페이지에서도** 들어온다(Schedule=1). 같은 깊이로 두면 돌아올 때도
     // push 로 밀려, 뒤로가기인데 화면이 앞으로 나가는 것처럼 보였다.
-    // 상세 대시보드는 **가챠 효율 리포트(1)의 하위**다 — 같은 깊이로 두면 리포트로 돌아올 때 push 로 밀린다.
-    GiSub.CharStats, GiSub.NewsDetail, GiSub.CombatClear, GiSub.Hoyoland, GiSub.Dashboard -> 2
+    // 상세 대시보드 · 뽑기 기록은 **가챠 효율 리포트(1)의 하위**다 — 같은 깊이로 두면 리포트로 돌아올 때 push 로 밀린다.
+    GiSub.CharStats, GiSub.NewsDetail, GiSub.CombatClear, GiSub.Hoyoland, GiSub.Dashboard, GiSub.HoyoGacha -> 2
     else -> 1
 }
 
@@ -158,6 +158,8 @@ fun GameInfoScreen(
     var hoyolandReturn by remember { mutableStateOf(GiSub.Main) }
     // 호요랜드 상세에 들어가며 곧장 열 하위 페이지(섹션의 바로가기 4칸). 다른 진입점은 None.
     var hoyolandInitial by remember { mutableStateOf(HoyolandSub.None) }
+    // HoYoLAB 연동에서 돌아갈 위치 — 뽑기 기록의 「HoYoLAB 연동 · 다시 연동」에서 들어오면 그 페이지로. 다른 진입점은 Main.
+    var linkReturn by remember { mutableStateOf(GiSub.Main) }
     val openNews: (NewsItem, GiSub) -> Unit = { n, from ->
         newsItem = n
         newsReturn = from
@@ -275,11 +277,12 @@ fun GameInfoScreen(
                 onSave = {
                     // 검증·저장에 실패하면(안내는 VM 이 띄운다) 폼을 닫지 않는다 — 입력을 다시 치게 하지 않는다.
                     if (viewModel.updateHoyolabConfig(it)) {
-                        subPage = GiSub.Main
+                        subPage = linkReturn
+                        linkReturn = GiSub.Main
                         viewModel.refreshGameInfo(force = true)
                     }
                 },
-                onBack = { subPage = GiSub.Main },
+                onBack = { subPage = linkReturn; linkReturn = GiSub.Main },
             )
             // 리포트에서만 들어온다 — 뒤로가기는 들어온 곳(리포트)으로. 예전엔 게임 정보 첫 화면까지 한 번에 빠졌다(10/6).
             GiSub.Dashboard -> GachaDashboardScreen(
@@ -330,8 +333,15 @@ fun GameInfoScreen(
                     onImport = { uris -> scope.launch { viewModel.importGachaFromContents(SafIO.readTexts(context, uris)) } },
                     onClear = { viewModel.clearGachaRecords() },
                     onOpenDashboard = { gk -> dashboardGame = gk; subPage = GiSub.Dashboard },
+                    onOpenHoyoRecord = { subPage = GiSub.HoyoGacha },
                 )
             }
+            // 리포트 맨 위 진입 행에서만 들어온다 — 뒤로가기는 리포트로.
+            GiSub.HoyoGacha -> HoyoGachaPage(
+                viewModel,
+                onBack = { subPage = GiSub.Report },
+                onLink = { linkReturn = GiSub.HoyoGacha; subPage = GiSub.HoyoLink },
+            )
             GiSub.Gift -> GiftCodePage(
                 hoyolab = hoyolab,
                 state = redeemState,
@@ -707,11 +717,11 @@ internal fun SectionPage(
      */
     lazyContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     /**
-     * 스크롤하면 헤더 뒤에 차오르는 바탕판. 기본은 켜짐 — 붙박이 줄(탭)이 있는 페이지는 판이 없으면 목록이
-     * 헤더 · 탭 사이로 비쳐 지나간다. 붙박이 줄이 없는 페이지는 끄면 **다른 상세 페이지처럼** 콘텐츠가
-     * 헤더 밑으로 지나간다(호요랜드 상세, 2026-09-15 요청).
+     * 스크롤하면 헤더 뒤에 차오르는 바탕판. 기본은 꺼짐 — **다른 상세 페이지처럼** 콘텐츠가 투명 헤더 밑으로
+     * 지나간다(켜 두면 흰 판에 본문이 잘려 보였다, 11/29). 붙박이 줄(탭)이 있는 페이지만 켠다 — 판이 없으면 목록이
+     * 헤더 · 탭 사이로 비쳐 지나간다. [lazyContent] 갈래는 이 값과 상관없이 판을 깐다(쓰는 곳이 붙박이 탭 있는 굿즈 목록뿐).
      */
-    showBackdrop: Boolean = true,
+    showBackdrop: Boolean = false,
     /**
      * 본문을 스크롤하지 않는다 — 본문이 헤더 아래 **남은 화면 전체**를 받는다(`fillMaxSize` 로 채운다).
      * 화면에 꼭 맞춰 그리는 페이지(배치도 가로 보기)에 쓴다. 당겨서 새로고침과 함께 쓰지 않는다.

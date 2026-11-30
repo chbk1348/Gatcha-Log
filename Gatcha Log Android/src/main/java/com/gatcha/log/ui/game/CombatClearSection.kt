@@ -211,9 +211,9 @@ fun CombatClearPage(
     }
 }
 
-/** 게임 선택 — 헤더 드롭다운 알약(공지·뉴스 게임 필터와 같은 부품). 고른 게임이 라벨이다. */
+/** 게임 선택 — 헤더 드롭다운 알약(공지·뉴스 게임 필터와 같은 부품). 고른 게임이 라벨이다. 뽑기 기록 페이지도 쓴다(게임 키). */
 @Composable
-private fun GameMenu(games: List<String>, selected: String, background: Color?, tint: Color?, onSelect: (String) -> Unit) {
+internal fun GameMenu(games: List<String>, selected: String, background: Color?, tint: Color?, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         GlgHeaderDropdownPill(

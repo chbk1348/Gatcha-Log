@@ -119,7 +119,7 @@ fun GldsButton(
         GldsVariant.Inverse -> TextPrimary to Color.White
         GldsVariant.Danger -> DangerBackground to DangerText
         GldsVariant.OnTint -> Color.White to deep
-        GldsVariant.Text -> Color.Transparent to accent
+        GldsVariant.Text -> Color.Transparent to deep
     }
     val fill = when {
         !enabled && variant != GldsVariant.Text -> GldsDisabledBg
