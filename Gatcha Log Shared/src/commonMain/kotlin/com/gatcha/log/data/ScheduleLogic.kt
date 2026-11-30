@@ -278,8 +278,8 @@ object ScheduleLogic {
             val named = lead?.pickups?.filter { it.type != "weapon" }?.ifEmpty { lead.pickups }
             val head = named?.firstOrNull()?.name
             // 픽업이 없는 게임은 **일정 건수로 요약한다** — 예전엔 여기서 걸러내 행 자체가 없었다.
-            // 젠존제는 픽업 배너 기능을 뺐고(27.30.x), 명조는 애초에 배너 정보를 안 준다.
-            // 그런데 둘 다 이벤트·도전은 있어서, 일정이 있는데도 목록에서 게임이 통째로 빠져 보였다.
+            // 젠존제는 픽업 배너 기능을 뺐다(27.30.x).
+            // 그런데 이벤트·도전은 있어서, 일정이 있는데도 목록에서 게임이 통째로 빠져 보였다.
             if (lead == null || head == null) return@mapNotNull scheduleOnlyLine(game, entries, nowMillis)
             val more = named.size - 1
             val who = if (more > 0) "$head 외 $more" else head

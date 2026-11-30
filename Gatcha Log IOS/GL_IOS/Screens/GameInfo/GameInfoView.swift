@@ -538,7 +538,7 @@ private struct GameLineRow: View {
             Text(line.shortName).font(.pretendard(size: 13.5, weight: .bold)).foregroundStyle(c).lineLimit(1)
             if line.hasCollab { CollabChip() }
             if line.faces.isEmpty {
-                // 픽업이 없는 게임(젠존제·명조)은 얼굴이 없다 — 일정 건수 요약("이벤트 5")이 그 자리를 지킨다.
+                // 픽업이 없는 게임(젠존제)은 얼굴이 없다 — 일정 건수 요약("이벤트 5")이 그 자리를 지킨다.
                 Text(line.summary).font(.pretendard(size: 11.5)).foregroundStyle(GLGColor.textSecondary)
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -1307,7 +1307,7 @@ private struct RewardList: View {
         .padding(.top, 8)
     }
 
-    /// 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(젠레스 폴리크롬)은 선물 아이콘을 세운다.
+    /// 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(상류가 빈 icon 을 준 항목)은 선물 아이콘을 세운다.
     private func cell(_ r: RewardItem) -> some View {
         HStack(spacing: 8) {
             ZStack {

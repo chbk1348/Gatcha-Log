@@ -53,11 +53,14 @@ struct SettingsView: View {
         let label = "RELEASE"
         let color = accent.primary
         #endif
+        // 크기는 GldsBadge 틀(높이 20 · 반경 6 · 좌우 7 · 12 Bold), 색은 빌드별 그대로.
         return Text(label)
-            .font(.pretendard(size: 10, weight: .bold))
+            .font(.pretendard(size: 12, weight: .bold))
             .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .frame(height: 20)
             .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
@@ -287,11 +290,15 @@ struct SettingsView: View {
             // 아이콘 칸(34) 가운데에 맞춘다 — .top 이면 제목이 위로 붙어 보였다(9/29 지적).
             HStack(alignment: .center, spacing: 12) {
                 SetIcon(symbol: "checkmark.seal", tint: .teal)
-                Text("서명 만료").font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                HStack(alignment: .center, spacing: 6) {
+                    Text("서명 만료").font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                    if let installer = SigningInfo.installer { GldsBadge(label: installer) }
+                }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(SigningInfo.absFormatter.string(from: exp))
                         .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+                        .lineLimit(1)
                     Text(remainingText(exp, now: ctx.date))
                         .font(.pretendard(size: 12, weight: .semibold).monospacedDigit())
                         .foregroundStyle(exp.timeIntervalSince(ctx.date) < 86_400 ? .red : accent.primary)
@@ -472,6 +479,18 @@ enum SigningInfo {
         else { return nil }
         return plist["ExpirationDate"] as? Date
     }()
+
+    /// 설치 앱 — AltStore · SideStore 는 재서명 때 `altstore-{번들ID}` · `sidestore-{번들ID}` URL 스킴을 넣는다.
+    /// 둘 다 없으면(Xcode · Sideloadly 등) nil.
+    static let installer: String? = detectInstaller(
+        urlTypes: Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] ?? [])
+
+    static func detectInstaller(urlTypes: [[String: Any]]) -> String? {
+        let schemes = urlTypes.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        if schemes.contains(where: { $0.hasPrefix("sidestore-") }) { return "SideStore" }
+        if schemes.contains(where: { $0.hasPrefix("altstore-") }) { return "AltStore" }
+        return nil
+    }
 
     static let absFormatter: DateFormatter = {
         let f = DateFormatter()

@@ -33,12 +33,13 @@ data class GiftReward(val name: String, val qty: String, val premium: Boolean) {
     companion object {
         /**
          * 공식 한국어 이름 → 아이콘. 출처는 Project Amber(yatta) 의 ID 주소 —
-         * 이름 · ID 는 yatta `api/v2/kr` 로 맞춰 봤다(10/15). 젠레스(폴리크롬 · 데니 · 마스터 테이프)는
-         * 안정 공개 출처가 없어 비워 둔다.
+         * 이름 · ID 는 yatta `api/v2/kr` 로 맞춰 봤다(10/15). 젠레스는 일정 탭과 같은 nanoka CDN —
+         * 이름 · 파일은 nanoka `zzz/3.3/ko/item.json` 으로 맞춰 봤다(11/29).
          */
         private val ICONS: Map<String, String> = buildMap {
             val gi = "https://gi.yatta.moe/assets/UI/UI_ItemIcon_"
             val sr = "https://sr.yatta.moe/hsr/assets/UI/item/"
+            val zzz = "https://static.nanoka.cc/assets/zzz/"
             // 원신
             put("원석", "${gi}201.png"); put("모라", "${gi}202.png")
             put("방랑자의 경험", "${gi}104001.png"); put("모험가의 경험", "${gi}104002.png"); put("영웅의 경험", "${gi}104003.png")
@@ -47,6 +48,10 @@ data class GiftReward(val name: String, val qty: String, val premium: Boolean) {
             put("성옥", "${sr}900001.png"); put("신용 포인트", "${sr}2.png"); put("연료", "${sr}201.png")
             put("여행 견문", "${sr}211.png"); put("모험 기록", "${sr}212.png"); put("여행 가이드", "${sr}213.png")
             put("희박한 에테르", "${sr}221.png"); put("응축한 에테르", "${sr}222.png"); put("정제한 에테르", "${sr}223.png")
+            // 젠레스 — 자동 수집은 「Master Tape」 를 「마스터 테이프」 로 적는다(ITEM_KO). 공식명은 「오리지널 마스터 테이프」.
+            put("폴리크롬", EnneadApi.ZZZ_POLYCHROME_ICON); put("데니", "${zzz}IconCoin.webp")
+            put("마스터 테이프", "${zzz}GachaTicket1.webp"); put("오리지널 마스터 테이프", "${zzz}GachaTicket1.webp")
+            put("기밀 마스터 테이프", "${zzz}GachaTicket2.webp")
         }
 
         private val PREMIUM = setOf("원석", "성옥", "폴리크롬")

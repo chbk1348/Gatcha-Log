@@ -29,7 +29,7 @@ class GiftRewardParseTest {
         val items = GiftCode("D", "원석 ×60, 성옥 ×50, 폴리크롬 ×30, 낯선 보상 ×1").items
         assertEquals("https://gi.yatta.moe/assets/UI/UI_ItemIcon_201.png", items[0].iconUrl)
         assertEquals("https://sr.yatta.moe/hsr/assets/UI/item/900001.png", items[1].iconUrl)
-        assertEquals("", items[2].iconUrl)
+        assertEquals("https://static.nanoka.cc/assets/zzz/IconCurrency.webp", items[2].iconUrl)
         assertEquals("", items[3].iconUrl)
     }
 

@@ -242,7 +242,7 @@ private fun GameLineRow(line: GameScheduleLine) {
         Text(line.shortName, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c, maxLines = 1)
         if (line.hasCollab) CollabChip()
         if (line.faces.isEmpty()) {
-            // 픽업이 없는 게임(젠존제·명조)은 얼굴이 없다 — 일정 건수 요약("이벤트 5")이 그 자리를 지킨다.
+            // 픽업이 없는 게임(젠존제)은 얼굴이 없다 — 일정 건수 요약("이벤트 5")이 그 자리를 지킨다.
             Text(
                 line.summary, fontSize = 11.5.sp, color = TextSecondary, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -850,7 +850,7 @@ private fun RewardList(items: List<RewardItem>, expanded: Boolean, onToggle: () 
     }
 }
 
-/** 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(젠레스 폴리크롬)은 선물 아이콘을 세운다. */
+/** 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(상류가 빈 icon 을 준 항목)은 선물 아이콘을 세운다. */
 @Composable
 private fun RewardCell(r: RewardItem, modifier: Modifier = Modifier) {
     Row(

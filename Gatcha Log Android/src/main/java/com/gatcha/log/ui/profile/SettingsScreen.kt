@@ -1366,13 +1366,15 @@ private fun BuildVariantChip() {
         isDebug -> Color(0xFFFF7A45)
         else -> LocalAccent.current
     }
-    Surface(color = color.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
-        Text(
-            label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+    // 크기는 GldsBadge 틀(높이 20 · 반경 6 · 좌우 7 · 12 Bold), 색은 빌드별 그대로.
+    Box(
+        Modifier
+            .height(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.15f))
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, softWrap = false)
     }
 }

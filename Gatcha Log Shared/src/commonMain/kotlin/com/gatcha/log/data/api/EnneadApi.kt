@@ -55,7 +55,7 @@ object EnneadApi {
      * 젠레스 존 제로 일정 — 응답 형태가 달라 [fetch] 와 따로 둔다.
      *
      * 필드명이 젠레스만 `agents`/`w_engines` 다(다른 게임은 `characters`/`weapons`·`light_cones`).
-     * 그건 [firstItems] 가 흡수한다. 보상은 폴리크롬 숫자 필드라 [rewardItemsOf] 가 따로 다룬다.
+     * 그건 [firstItems] 가 흡수한다. 보상은 폴리크롬 숫자 필드라 [rewardItemsOf] 가 아이콘을 붙여 따로 다룬다.
      *
      * 예전엔 여기서 영문→한국어 이름 매핑을 씌웠다. ennead 가 ko-kr 요청에도 영문을 주던 시절의
      * 장치인데, **지금은 에이전트·W엔진·이벤트가 전부 한국어로 온다**(레미엘·실낙원·충돌 위치 에너지…).
@@ -179,8 +179,8 @@ object EnneadApi {
     /**
      * 이벤트/도전 보상 항목 — API `rewards` 를 **순서대로 전부**.
      * `rewards` 엔 대표 보상(special_reward, 원신의 원석 등)이 빠져 있을 때가 있어, 목록에 없으면 맨 앞에 둔다.
-     * `rewards` 가 비면 special_reward 하나만. 젠레스는 `polychrome` 정수 필드뿐이라 **아이콘 없는 항목 하나**로
-     * 싣는다(10/13) — 다른 게임과 같은 보상 목록에 들어가고, 아이콘 자리는 화면이 선물 아이콘으로 채운다.
+     * `rewards` 가 비면 special_reward 하나만. 젠레스는 `polychrome` 정수 필드뿐이라 **폴리크롬 항목 하나**로
+     * 싣는다(10/13) — 다른 게임과 같은 보상 목록에 들어간다. 아이콘은 상류가 주지 않아 [ZZZ_POLYCHROME_ICON] 을 붙인다.
      */
     internal fun rewardItemsOf(o: JSONObject): List<RewardItem> {
         val special = o.optJSONObject("special_reward")?.let(::rewardItemOf)
@@ -189,8 +189,11 @@ object EnneadApi {
         val all = if (special != null && list.none { it.name == special.name }) listOf(special) + list else list
         if (all.isNotEmpty()) return all
         val poly = o.optInt("polychrome", 0)
-        return if (poly > 0) listOf(RewardItem("폴리크롬", "", poly)) else emptyList()
+        return if (poly > 0) listOf(RewardItem("폴리크롬", ZZZ_POLYCHROME_ICON, poly)) else emptyList()
     }
+
+    /** 폴리크롬 아이콘 — nanoka `zzz/{ver}/ko/item.json` id 100 의 `IconCurrency.png` 를 같은 CDN 이 webp 로 준다(11/29 실측 200). */
+    internal const val ZZZ_POLYCHROME_ICON = "https://static.nanoka.cc/assets/zzz/IconCurrency.webp"
 
     private fun rewardItemOf(o: JSONObject): RewardItem? {
         val name = spaced(o.optString("name"))

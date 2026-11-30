@@ -37,9 +37,12 @@ class EnneadRewardTest {
     }
 
     @Test
-    fun polychromeOnlyBecomesIconlessItem() {
-        // 젠레스는 숫자 필드뿐 — 아이콘 없는 항목 하나로 실어 다른 게임과 같은 목록에 넣는다(10/13).
-        assertEquals(listOf(RewardItem("폴리크롬", "", 800)), EnneadApi.rewardItemsOf(JSONObject("""{"polychrome":800}""")))
+    fun polychromeOnlyBecomesSingleItemWithIcon() {
+        // 젠레스는 숫자 필드뿐 — 폴리크롬 항목 하나로 실어 다른 게임과 같은 목록에 넣는다(10/13). 아이콘은 nanoka(11/29).
+        assertEquals(
+            listOf(RewardItem("폴리크롬", "https://static.nanoka.cc/assets/zzz/IconCurrency.webp", 800)),
+            EnneadApi.rewardItemsOf(JSONObject("""{"polychrome":800}""")),
+        )
         assertTrue(EnneadApi.rewardItemsOf(JSONObject("""{"polychrome":0}""")).isEmpty())
         assertTrue(EnneadApi.rewardItemsOf(JSONObject("""{}""")).isEmpty())
     }
