@@ -592,6 +592,8 @@ struct EnkaRosterPage: View {
                     GLGLineIcon("IconFilter", label: "필터")
                 }
             }
+            // 걸린 축 수 배지(0 이면 없음) — Android badgeCount 와 같은 계산, 지출 필터와 같은 시스템 배지.
+            .badge((rarity != 0 ? 1 : 0) + (element.isEmpty ? 0 : 1) + (path.isEmpty ? 0 : 1))
         }
         // overrides/onSetOverride 를 반드시 넘긴다 — 빠뜨리면 기본값(빈 맵 + 빈 클로저)이 들어가
         // 이 경로로 들어온 캐릭터만 유효옵션 사용자 설정이 무시되고 '저장'도 아무 일도 하지 않는다.

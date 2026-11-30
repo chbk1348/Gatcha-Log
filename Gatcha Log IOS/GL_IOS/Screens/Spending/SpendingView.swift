@@ -249,7 +249,7 @@ struct SpendingView: View {
         // (최상단에서 contentOffset.y == -contentInsets.top 이므로 더하면 0 이 된다 →
         //  내비바 높이가 기기마다 달라도 임계값이 흔들리지 않는다)
         //
-        // ⚠️ 이 수정자는 **하위의 모든 스크롤뷰**에 걸린다. 퀵필터의 가로 ScrollView 도 걸려서
+        // ⚠️ 이 수정자는 **하위의 모든 스크롤뷰**에 걸린다. 예전 퀵필터 줄 같은 가로 ScrollView 도 걸려서
         // 그쪽 contentOffset.y(항상 0)가 값을 덮어써 버튼이 영영 안 떴다.
         // 세로로 넘치는 스크롤뷰만 취하고(가로 줄은 세로로 안 넘친다) 나머지는 NaN 으로 버린다.
         .onScrollGeometryChange(for: CGFloat.self) { geo in
@@ -575,7 +575,7 @@ struct SpendingView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// 퀵필터 메뉴 항목 — Android `QuickFilterBar` 와 같은 목록 · 같은 닫힘 규칙
+    /// 필터 바 메뉴 항목 — Android `SpendingFilterBar` 와 같은 목록 · 같은 닫힘 규칙
     /// (단일 선택 축은 고르면 닫고, 게임은 여러 개를 연달아 켜도록 열어 둔다). 고른 항목은 시스템 체크 표시로 보인다.
     @ViewBuilder
     private func quickMenuItems(_ id: String) -> some View {

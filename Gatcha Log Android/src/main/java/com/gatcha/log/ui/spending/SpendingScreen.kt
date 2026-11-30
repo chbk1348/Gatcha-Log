@@ -120,7 +120,7 @@ fun SpendingScreen(
     // 기간 지정(직접 범위) — 기본값 '최근 한 달'. 시작>끝이면 판정에서 뒤집어 쓴다.
     var customStart by rememberSaveable { mutableStateOf(System.currentTimeMillis() - 30 * DAY_MS) }
     var customEnd by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
-    // 퀵필터에서 연 날짜 선택 대상 — null=닫힘, 0=시작, 1=종료.
+    // 기간 지정 줄에서 연 날짜 선택 대상 — null=닫힘, 0=시작, 1=종료.
     var quickPickTarget by remember { mutableStateOf<Int?>(null) }
     var paymentFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOrder by rememberSaveable { mutableStateOf(SortOrder.DATE_DESC) }
@@ -468,7 +468,7 @@ fun SpendingScreen(
         }
     }
 
-    // 퀵필터의 기간 지정 날짜 선택 — 시트를 거치지 않고 리스트에서 바로 연다.
+    // 기간 지정 줄의 날짜 선택 — 시트를 거치지 않고 리스트에서 바로 연다.
     quickPickTarget?.let { target ->
         GlgDatePickerDialog(
             initialMillis = if (target == 0) customStart else customEnd,

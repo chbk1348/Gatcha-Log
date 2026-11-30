@@ -354,19 +354,19 @@ private struct DailyQuickButtons: View {
     var body: some View {
         let pending = !summary.allDone
         HStack(spacing: 0) {
-            DailyQuickButton(icon: "IconAttendance", lineIcon: true, title: "출석 체크",
+            DailyQuickButton(icon: "IconAttendance", title: "출석 체크",
                              raised: pending, badge: pending ? Int(summary.pending) : 0, onTap: onOpenAttendance)
             if let onOpenGameContent {
                 if !pending { divider }
-                DailyQuickButton(icon: "IconProgress", lineIcon: true, title: "전투 진행도", onTap: onOpenGameContent)
+                DailyQuickButton(icon: "IconProgress", title: "전투 진행도", onTap: onOpenGameContent)
             }
             if let onOpenClears {
                 if onOpenGameContent != nil || !pending { divider }
-                DailyQuickButton(icon: "IconParty", lineIcon: true, title: "엔드콘텐츠", onTap: onOpenClears)
+                DailyQuickButton(icon: "IconParty", title: "엔드콘텐츠", onTap: onOpenClears)
             }
             if let onOpenHoyoGacha {
                 if onOpenClears != nil || onOpenGameContent != nil || !pending { divider }
-                DailyQuickButton(icon: "IconGachaHistory", lineIcon: true, title: "뽑기 기록", onTap: onOpenHoyoGacha)
+                DailyQuickButton(icon: "IconGachaHistory", title: "뽑기 기록", onTap: onOpenHoyoGacha)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -383,8 +383,6 @@ private struct DailyQuickButtons: View {
 /// 띠 안 한 칸 — 아이콘 위 · 제목 아래. raised 면 흰 칸 + 위험색 아이콘(할 일 남음).
 private struct DailyQuickButton: View {
     let icon: String
-    /// [icon] 이 GLDS 라인 아이콘 에셋(`Icon*`)인가 — 아니면 SF Symbol 이름.
-    var lineIcon: Bool = false
     let title: String
     var raised: Bool = false
     var badge: Int = 0
@@ -394,12 +392,8 @@ private struct DailyQuickButton: View {
     var body: some View {
         Button(action: onTap) {
             VStack(spacing: 4) {
-                // 같은 **글꼴 크기 · 굵기**로 그린다(9/30) — 20×20 상자에 늘려 맞추면 옆으로 넓은 person.3 만 크게
-                // 줄어 선이 혼자 얇아졌다. 세로형이라 폭이 달라도 줄이 어긋나지 않는다. 높이만 20 으로 맞춘다.
-                Group {
-                    if lineIcon { GLGLineIcon(icon, size: 20) }
-                    else { Image(systemName: icon).font(.system(size: 17, weight: .semibold)) }
-                }
+                // 네 칸 모두 GLDS 선 아이콘(`Icon*`) 20 — 높이도 20 으로 맞춘다.
+                GLGLineIcon(icon, size: 20)
                     .foregroundStyle(raised ? GLGColor.dangerText : accent.deep)
                     .frame(height: 20)
                 // 4칸이라 좁으면 두 줄까지 접는다(11/30) — 줄이거나 말줄임하지 않는다(Android 와 같다).
