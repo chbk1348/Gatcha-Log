@@ -101,8 +101,8 @@ struct SpendingView: View {
         SpendingInsightView(store: store)
     }
 
-    private var listContent: some View {
-        ScrollViewReader { proxy in
+    /// 목록 스크롤뷰 + 데이터 갱신 수정자 — listContent 한 식이 길어 타입 검사가 시간 초과돼(iOS 26 SDK) 갈랐다. 수정자 순서는 그대로.
+    private var listScroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // 맨 위로 버튼이 되돌아올 지점.
@@ -159,6 +159,47 @@ struct SpendingView: View {
         .onChange(of: sortOrder) { _, _ in recompute(store.spendings) }
         // 앱에 돌아올 때도 — '이번 달/지난 달/올해' 는 오늘 기준이라 달이 넘어가면 캐시가 옛 달에 머문다.
         .onChange(of: scenePhase) { _, phase in if phase == .active { recompute(store.spendings) } }
+    }
+
+    /// 내비 바 버튼 — 좌 캘린더 · 인사이트, 우 필터 · 선택. listContent 식에서 빼 타입 검사를 가볍게 둔다.
+    @ToolbarContentBuilder
+    private var listToolbar: some ToolbarContent {
+        if !selectionMode {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    calendarPage
+                } label: { GLGLineIcon("IconCalendar", label: "캘린더") }
+            }
+            ToolbarSpacer(.fixed, placement: .topBarLeading)
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    insightPage
+                } label: { GLGLineIcon("IconInsight", label: "인사이트") }
+            }
+        }
+
+        // 선택 모드의 「취소」는 하단 선택 바에 있다 — 여기엔 아무것도 두지 않는다.
+        // [필터 | 선택] — 사이에 ToolbarSpacer 를 두지 않아 시스템이 글래스 캡슐 하나로 묶는다(보유 캐릭터 헤더와 같은 방식 · 같은 IconFilter, 11/30).
+        // 필터는 아래 필터 바를 열고 닫는다. 열려 있으면 짙은 강조색, 걸린 필터 수(정렬 제외)는 닫혀 있을 때만 배지 — 열려 있으면 바가 값을 보여 준다(Android 와 같다).
+        if !selectionMode {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { filterBarOpen.toggle() } label: {
+                    GLGLineIcon("IconFilter", label: filterBarOpen ? "필터 닫기" : "필터")
+                        .foregroundStyle(filterBarOpen ? accent.deep : Color.primary)
+                }
+                // ToolbarItem 에는 badge 가 없어(iOS 26 SDK) 안의 Button 에 건다.
+                .badge(filterBadgeCount)
+            }
+            // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { filterBarOpen = false; selectionMode = true; selectedIds = [] } label: { GLGLineIcon("IconSelect", label: "선택") }
+            }
+        }
+    }
+
+    private var listContent: some View {
+        ScrollViewReader { proxy in
+        listScroll
         // 카드를 걷었으니 바탕은 흰 면 — 띠(F2F4F6)와 헤어라인이 구분을 맡는다(Android 와 같다).
         .background(Color.white)
         // 화면에는 안 보이지만 제목은 채운다 — 비우면 뒤로가기 길게 누르기 메뉴가 공백 줄이 된다.
@@ -188,38 +229,7 @@ struct SpendingView: View {
         // 버튼마다 ToolbarItem 을 따로 두고 그 사이에 ToolbarSpacer 를 넣는다 —
         // iOS 26 은 인접한 툴바 아이템을 **하나의 글래스 캡슐로 묶어** 버리므로, 스페이서로 갈라야
         // 버튼이 각각 독립된 원형으로 떨어진다.
-        .toolbar {
-            if !selectionMode {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        calendarPage
-                    } label: { GLGLineIcon("IconCalendar", label: "캘린더") }
-                }
-                ToolbarSpacer(.fixed, placement: .topBarLeading)
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        insightPage
-                    } label: { GLGLineIcon("IconInsight", label: "인사이트") }
-                }
-            }
-
-            // 선택 모드의 「취소」는 하단 선택 바에 있다 — 여기엔 아무것도 두지 않는다.
-            // [필터 | 선택] — 사이에 ToolbarSpacer 를 두지 않아 시스템이 글래스 캡슐 하나로 묶는다(보유 캐릭터 헤더와 같은 방식 · 같은 IconFilter, 11/30).
-            // 필터는 아래 필터 바를 열고 닫는다. 열려 있으면 짙은 강조색, 걸린 필터 수(정렬 제외)는 닫혀 있을 때만 배지 — 열려 있으면 바가 값을 보여 준다(Android 와 같다).
-            if !selectionMode {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { filterBarOpen.toggle() } label: {
-                        GLGLineIcon("IconFilter", label: filterBarOpen ? "필터 닫기" : "필터")
-                            .foregroundStyle(filterBarOpen ? accent.deep : Color.primary)
-                    }
-                }
-                .badge(filterBarOpen ? 0 : filterCount)
-                // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { filterBarOpen = false; selectionMode = true; selectedIds = [] } label: { GLGLineIcon("IconSelect", label: "선택") }
-                }
-            }
-        }
+        .toolbar { listToolbar }
         // 하단 필터 바 · 선택 바 — overlay 가 아닌 safeAreaInset 으로 배치해 스크롤 콘텐츠를 그만큼 위로 인셋한다.
         // (overlay 는 콘텐츠를 안 밀어 최하단 항목이 바에 가려져 선택 불가였음)
         // 같은 자리에서 바꿔 끼운다 — 선택 모드에선 필터 바가 숨고 선택 바가 들어온다(11/30 시안 F). 필터 바는 열었을 때만.
@@ -460,6 +470,9 @@ struct SpendingView: View {
     private var filterCount: Int {
         (period != .all ? 1 : 0) + (gameFilters.isEmpty ? 0 : 1) + (paymentFilter != nil ? 1 : 0)
     }
+
+    /// 헤더 필터 배지 — 필터 바가 닫혀 있을 때만 걸린 수(열려 있으면 바가 값을 보여 준다).
+    private var filterBadgeCount: Int { filterBarOpen ? 0 : filterCount }
 
     /// 결과 줄 「초기화」 — 걸린 것(정렬 포함)이 있을 때만. 선택 중엔 숨긴다(필터 바도 숨어 필터를 바꾸지 않는다).
     /// 0건이면 결과 줄 자체가 숨어 빈 상태의 「필터 초기화」 하나만 남는다.

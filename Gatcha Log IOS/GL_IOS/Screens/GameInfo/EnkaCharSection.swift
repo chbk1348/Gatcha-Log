@@ -426,6 +426,10 @@ struct EnkaRosterPage: View {
     @State private var element = "" // ""=전체
     @State private var path = "" // ""=전체 (HSR)
     @State private var query = ""
+    /// 걸린 축 수(등급 · 속성 · 운명의 길) — 헤더 필터 배지. 본문 식에서 빼 타입 추론을 가볍게 둔다.
+    private var rosterFilterCount: Int {
+        (rarity != 0 ? 1 : 0) + (element.isEmpty ? 0 : 1) + (path.isEmpty ? 0 : 1)
+    }
 
     /// 열 수 — 60명 넘는 계정은 3열이 훨씬 덜 스크롤한다. 기본은 2열(넓은 카드가 읽기 쉽다).
     @AppStorage("roster_cols") private var colCount = 2
@@ -591,9 +595,10 @@ struct EnkaRosterPage: View {
                 } label: {
                     GLGLineIcon("IconFilter", label: "필터")
                 }
+                // 걸린 축 수 배지(0 이면 없음) — Android badgeCount 와 같은 계산, 지출 필터와 같은 시스템 배지.
+                // ToolbarItem 에는 badge 가 없어(iOS 26 SDK) 안의 Menu 에 건다.
+                .badge(rosterFilterCount)
             }
-            // 걸린 축 수 배지(0 이면 없음) — Android badgeCount 와 같은 계산, 지출 필터와 같은 시스템 배지.
-            .badge((rarity != 0 ? 1 : 0) + (element.isEmpty ? 0 : 1) + (path.isEmpty ? 0 : 1))
         }
         // overrides/onSetOverride 를 반드시 넘긴다 — 빠뜨리면 기본값(빈 맵 + 빈 클로저)이 들어가
         // 이 경로로 들어온 캐릭터만 유효옵션 사용자 설정이 무시되고 '저장'도 아무 일도 하지 않는다.
