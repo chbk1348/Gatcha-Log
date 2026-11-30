@@ -303,10 +303,13 @@ fun EnkaRosterPage(
                 when {
                     // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
                     all.isEmpty() && (loading || result == null) -> RosterListSkeleton()
-                    all.isEmpty() -> Box(Modifier.padding(horizontal = 20.dp)) { Hint("표시할 캐릭터가 없어요") }
-                    chars.isEmpty() -> Box(Modifier.padding(horizontal = 20.dp)) {
-                        Hint(if (q.isNotBlank()) "‘$q’ 검색 결과가 없어요" else "조건에 맞는 캐릭터가 없어요")
-                    }
+                    // 조회 실패 — 사유와 함께 재시도를 준다(캐시 무시 재조회). 글만 두면 '캐릭터 없음'처럼 읽혔다.
+                    all.isEmpty() && result?.error != null ->
+                        RosterPageState(result.error.orEmpty()) { viewModel.autoLoadEnka(game, force = true) }
+                    // 프로필도 에러도 없으면 조회할 UID 가 없던 것(VM 이 빈 결과로 채운다) — '캐릭터 없음'이 아니다.
+                    all.isEmpty() && result?.profile == null -> RosterPageState("게임 UID 가 없어요 — HoYoLAB 연동 또는 UID 입력")
+                    all.isEmpty() -> RosterPageState("표시할 캐릭터가 없어요 (인게임 쇼케이스 공개 확인)")
+                    chars.isEmpty() -> RosterPageState(if (q.isNotBlank()) "‘$q’ 검색 결과가 없어요" else "조건에 맞는 캐릭터가 없어요")
                 }
             }
         }
@@ -401,6 +404,24 @@ fun EnkaRosterPage(
 @Composable
 private fun Hint(text: String) {
     Text(text, fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(vertical = 12.dp))
+}
+
+/**
+ * 보유 캐릭터 페이지 상태 칸(GLDS 「하위 페이지 틀 ▸ 상태 칸」) — 안내 13 #6C727A · 가운데 · 위 40 · 아래 20.
+ * [onRetry] 가 있으면 안내 → 10 → 「다시 시도」(S Secondary). iOS EnkaRosterPage 와 같은 값.
+ */
+@Composable
+private fun RosterPageState(text: String, onRetry: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, fontSize = 13.sp, color = TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (onRetry != null) {
+            Spacer(Modifier.height(10.dp))
+            GldsButton("다시 시도", onClick = onRetry, variant = GldsVariant.Secondary, size = GldsSize.S)
+        }
+    }
 }
 
 /**

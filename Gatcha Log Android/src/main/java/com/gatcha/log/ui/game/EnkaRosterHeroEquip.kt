@@ -174,7 +174,7 @@ private val RankTickOff = Color(0xFFC8CBD3)
  * 보유 캐릭터 한 줄(시안 F, 11/30) — 초상 48 · 이름(+특별 뱃지) · 「속성 · 등급」 · 오른쪽 「Lv.90」 + 돌파 눈금 6칸 · 숫자.
  *
  * 높이는 고정하지 않는다 — 줄마다 따로 서니 이름이 두 줄인 줄만 길어져도 어긋날 격자가 없다.
- * 이름은 자르지 않고 두 줄까지 어절에서 접는다. 뱃지는 이름 바로 옆, 자리가 없으면 뱃지째 다음 줄로 흘린다.
+ * 이름은 줄 제한 없이 다 보이고 어절에서 접는다(자르지도 「…」도 없음). 뱃지는 이름 바로 옆 6, 자리가 없으면 뱃지째 다음 줄(줄 사이 6).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -201,11 +201,10 @@ internal fun RosterListRow(c: EnkaChar, game: String, onClick: () -> Unit) {
             }
         }
         Column(Modifier.weight(1f)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Phrase 는 API 33+ 만 어절에서 접는다 — 미만은 기본 줄바꿈.
                 Text(
-                    c.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, lineHeight = 20.sp,
-                    maxLines = 2,
+                    c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 20.sp,
                     style = LocalTextStyle.current.copy(lineBreak = LineBreak.Simple.copy(wordBreak = LineBreak.WordBreak.Phrase)),
                 )
                 if (badge != null) GldsBadge(badge)

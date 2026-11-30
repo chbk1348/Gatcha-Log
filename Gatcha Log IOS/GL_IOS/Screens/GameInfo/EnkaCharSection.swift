@@ -225,6 +225,18 @@ private struct MoreSlot: View {
     }
 }
 
+/// 보유 캐릭터 페이지 상태 칸(GLDS 「하위 페이지 틀 ▸ 상태 칸」) — 가운데 · 좌우 20 · 위 40 · 아래 20.
+/// 안내 → 버튼 간격(10)은 호출부 VStack 이 둔다. Android `RosterPageState` 와 같은 값.
+private struct RosterStateCell: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.top, 40)
+            .padding(.bottom, 20)
+    }
+}
+
 /**
  보유 캐릭터 한 줄(시안 F, 11/30) — Android `RosterListRow` 와 같은 값.
 
@@ -272,7 +284,7 @@ private struct EnkaRosterListRow: View {
         .accessibilityHidden(true)
     }
 
-    /// 이름은 자르지 않고 두 줄까지 접는다. 뱃지는 이름 바로 옆 6, 자리가 없으면 뱃지째 다음 줄(4).
+    /// 이름은 줄 제한 없이 다 보인다(자르지도 「…」도 없음). 뱃지는 이름 바로 옆 6, 자리가 없으면 뱃지째 다음 줄(줄 사이 6).
     @ViewBuilder
     private var nameLine: some View {
         if let badge = CharDisplayKt.specialBadge(gameKey: game, char: c) {
@@ -281,7 +293,7 @@ private struct EnkaRosterListRow: View {
                     nameText.fixedSize()
                     GldsBadge(label: badge)
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     nameText
                     GldsBadge(label: badge)
                 }
@@ -294,10 +306,9 @@ private struct EnkaRosterListRow: View {
     private var nameText: some View {
         // 행 20 — 15pt 기본 행(약 18) + 2.
         Text(c.name)
-            .font(.pretendard(size: 15, weight: .semibold))
+            .font(.pretendard(size: 15, weight: .bold))
             .foregroundStyle(GLGColor.textPrimary)
             .lineSpacing(2)
-            .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -366,9 +377,9 @@ struct EnkaRosterPage: View {
     ///
     /// 캐릭터 스탯은 **여러 캐릭터를 번갈아 견주는** 화면이다 — 무기·성유물·유효 롤을 비교하려고
     /// 들어갔다 나오기를 반복하게 된다. 좌측에 목록을 남겨두면 그 왕복이 사라진다.
-    /// 좌측 폭 440 은 2열 격자 시절 값 그대로다 — 한 줄 목록(시안 F, 11/30)에서 기본값(392)으로 줄일지는 정하지 않았다.
+    /// 좌측 폭은 기본값(392 — 한 줄 행 목록 규칙, AdaptiveLayout `GLGSplitDetail`)을 따른다.
     var body: some View {
-        GLGSplitDetail(listWidth: 440, isSplit: $isWide) { listContent } detail: { detailPane }
+        GLGSplitDetail(isSplit: $isWide) { listContent } detail: { detailPane }
             // 게임을 바꾸거나 새로고침으로 목록이 갈리면 우측이 사라진 캐릭터를 붙들고 있을 수 있다.
             .onChange(of: store.enkaResults[game]?.profile?.chars.count ?? 0) { _, _ in
                 let alive = store.enkaResults[game]?.profile?.chars ?? []
@@ -425,6 +436,14 @@ struct EnkaRosterPage: View {
         }
     }
 
+    /// 상태 칸 안내 — 13 #6C727A · 가운데(Android `RosterPageState` 와 같은 값).
+    private func rosterStateText(_ text: String) -> some View {
+        Text(text)
+            .font(.pretendard(size: 13))
+            .foregroundStyle(GLGColor.textSecondary)
+            .multilineTextAlignment(.center)
+    }
+
     /// 등급 섹션 하나 — Android EnkaRosterPage 의 섹션 item 들과 같은 값.
     /// 섹션 사이 띠 10(위 8 — 줄 아래 12 와 합쳐 20) · 머리 위 22(첫 섹션 12) · 아래 2(줄 위 12 와 합쳐 첫 줄 글자까지 14).
     /// 본문 식에서 떼어 타입 검사를 가볍게 둔다.
@@ -477,20 +496,18 @@ struct EnkaRosterPage: View {
                 GLGRosterListSkeleton()
             } else if all.isEmpty, let err = result?.error {
                 // 조회 실패 — 사유 + 다시 시도(캐시 무시 재조회). '캐릭터 없음'과 구분한다.
-                VStack(spacing: 6) {
-                    Text(err).font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                VStack(spacing: 10) {
+                    rosterStateText(err)
                     GldsButton(title: "다시 시도", variant: .secondary, size: .s, fullWidth: false) { store.autoLoadEnka(game: game, force: true) }
                 }
-                .frame(maxWidth: .infinity).padding(.top, 40)
+                .modifier(RosterStateCell())
             } else if all.isEmpty {
                 // profile·error 가 둘 다 nil 이면 UID 가 비어 조회를 안 한 것이다.
-                Text(result?.profile == nil ? "게임 UID 가 없어요 — HoYoLAB 연동 또는 UID 입력" : "표시할 캐릭터가 없어요 (인게임 쇼케이스 공개 확인)")
-                    .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
-                    .frame(maxWidth: .infinity).padding(.top, 40)
+                rosterStateText(result?.profile == nil ? "게임 UID 가 없어요 — HoYoLAB 연동 또는 UID 입력" : "표시할 캐릭터가 없어요 (인게임 쇼케이스 공개 확인)")
+                    .modifier(RosterStateCell())
             } else if chars.isEmpty {
-                Text(q.isEmpty ? "조건에 맞는 캐릭터가 없어요" : "‘\(q)’ 검색 결과가 없어요")
-                    .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
-                    .frame(maxWidth: .infinity).padding(.top, 40)
+                rosterStateText(q.isEmpty ? "조건에 맞는 캐릭터가 없어요" : "‘\(q)’ 검색 결과가 없어요")
+                    .modifier(RosterStateCell())
             }
             // 시안 F(11/30) — 한 줄에 한 명, 등급 섹션(5성 · 4성 / 젠레스 S급 · A급)으로 묶는다(Shared `rosterGroups`, 걸러진 목록에 건다).
             // 격자(2열 · 3열)와 열 전환은 걷었다(저장된 roster_cols 는 더 읽지 않는다).

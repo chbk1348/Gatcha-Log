@@ -96,7 +96,7 @@ struct GLGSkeleton: View {
 }
 
 /// 보유 캐릭터 페이지 로딩 스켈레톤 — 실제 줄(`EnkaRosterListRow`)과 **같은 패딩 · 높이**(좌우 20 · 위아래 12 · 초상 48)와
-/// 같은 헤어라인(시작 80 · 끝 20). 첫머리에 첫 섹션 머리 자리(위 12 · 제목 17 막대 · 오른쪽 「N명」 자리 · 아래 2)를 둔다.
+/// 같은 헤어라인(시작 80 · 끝 20). 첫머리에 첫 섹션 머리 자리(위 12 · 제목 막대 높이 20 — 17pt 글자 줄 높이 · 오른쪽 「N명」 자리 · 아래 2)를 둔다.
 /// (Android RosterListSkeleton 패리티)
 struct GLGRosterListSkeleton: View {
     var rows: Int = 6
@@ -115,7 +115,7 @@ struct GLGRosterListSkeleton: View {
 
     private var head: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            GLGSkeleton().frame(width: 40, height: 17)
+            GLGSkeleton().frame(width: 40, height: 20)
             Spacer(minLength: 0)
             GLGSkeleton().frame(width: 28, height: 12)
         }
