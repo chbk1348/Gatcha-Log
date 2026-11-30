@@ -161,7 +161,8 @@ struct HoyolandGoodsView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // 지금 목록 기준으로 센다 — 목록에서 빠진 이름만 남은 장바구니로 「담은 0종 · 0원」 바가 서지 않게.
             if hasCartLines {
-                goodsBar(cart).gldsToastObstacle().transition(.move(edge: .bottom).combined(with: .opacity))
+                // 토스트의 가리는 것은 바 부품(GldsFloatingBar)이 바 면에 스스로 건다.
+                goodsBar(cart).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(GLGMotion.standard(), value: hasCartLines)
@@ -362,34 +363,25 @@ struct HoyolandGoodsView: View {
     /**
      하단 고정 바 — 담은 종수·개수와 **합계**, 장바구니로 가는 버튼(시안 S2, 11/30).
      스크롤과 무관하게 늘 보여야 한다. 지금까지 고른 결과가 곧 이 화면의 답이다.
-     구성은 Android `HoyolandGoodsBar` 와 같다 — [N종 · N개 담음 12 / 합계 15 Bold] + 장바구니 S · 높이 56. 면만 시스템 글래스.
+     구성은 Android `HoyolandGoodsBar` 와 같다 — GLDS 2.2 떠 있는 바([GldsFloatingBar])의 한 쓰임(27.60.0 합침):
+     키커 [N종 · N개 담음 12 #6C727A] / 제목 [합계 15 Bold 고정폭] + 「장바구니」 바 주 알약 · 높이 56 · 오른쪽 안 12 · 바닥 위 12.
+     면만 시스템 글래스이고 「장바구니」 알약만 눌린다(가이드 「플랫폼 차이」).
+     FAB 는 바가 뜨는 동안 감춘다(iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 바를 덮는다).
      */
     @ViewBuilder private func goodsBar(_ cart: HoyolandCart) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(event.cartKindCount(cart: cart))종 · \(event.cartItemCount(cart: cart))개 담음")
-                    .font(.pretendard(size: 12))
-                    .foregroundStyle(GLGColor.textSecondary).lineLimit(1)
-                let total = event.cartTotal(cart: cart)
-                // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(시안 보완 필요).
-                Text(total == 0 ? "가격 미정" : event.wonLabel(v: total))
-                    .font(.pretendard(size: 15, weight: .bold)).monospacedDigit().lineLimit(1)
-                    // 합계도 카드 가격과 같이 굴러간다 — 한쪽만 툭 바뀌면 두 값이 다른 시점을 말한다.
-                    .contentTransition(.numericText(value: Double(total)))
-                    .animation(GLGMotion.standard(), value: total)
-                    .foregroundStyle(GLGColor.textPrimary)
-            }
-            Spacer(minLength: 0)
-            GldsButton(title: "장바구니", size: .s, fullWidth: false) { showCart = true }
+        let total = event.cartTotal(cart: cart)
+        GldsFloatingBar(
+            kicker: "\(event.cartKindCount(cart: cart))종 · \(event.cartItemCount(cart: cart))개 담음",
+            // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(시안 보완 필요).
+            title: total == 0 ? "가격 미정" : event.wonLabel(v: total),
+            kickerColor: GLGColor.textSecondary,
+            kickerWeight: .regular,
+            numericTitle: true
+        ) {
+            GldsFloatingBarPill(text: "장바구니") { showCart = true }
         }
-        .padding(.leading, 20).padding(.trailing, 8)
-        .frame(height: 56)
-        // 시스템 글래스(Liquid Glass) — 떠 있는 라운드 바.
-        .modifier(SystemGlassBar())
-        .padding(.horizontal, 16)
-        // 비켜나는 여백을 두지 않는다 — 바가 뜨는 동안 FAB 자체를 감추기 때문이다.
-        // (iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 바를 덮는다)
-        .padding(.bottom, 8)
+        // 합계도 카드 가격과 같이 굴러간다 — 한쪽만 툭 바뀌면 두 값이 다른 시점을 말한다.
+        .animation(GLGMotion.standard(), value: total)
     }
 
     private func gameColor(_ game: String) -> Color {

@@ -29,6 +29,19 @@ extension View {
 
 }
 
+/**
+ 떠 있는 하단 액션 바의 바탕 — Liquid Glass(`.glassEffect`).
+
+ 지출 선택 바 · 필터 바 · 호요랜드 떠 있는 바([GldsFloatingBar]) · 장바구니 바가 같이 쓴다(27.60.0 SpendingView 에서 옮김).
+ `.safeAreaInset(edge: .bottom)` 과 짝이다 — overlay 로 얹으면 콘텐츠를 안 밀어 최하단 항목이 바에 가려진다.
+ */
+struct SystemGlassBar: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = Capsule(style: .continuous)
+        content.glassEffect(.regular, in: shape)
+    }
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // 시스템 머티리얼을 직접 래핑한 블러 뷰 — iOS 18~25 폴백용이었다(27.60.0 기준 쓰는 곳 없음).
 //

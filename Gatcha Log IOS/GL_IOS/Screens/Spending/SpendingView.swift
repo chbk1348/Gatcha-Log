@@ -233,10 +233,11 @@ struct SpendingView: View {
         // 하단 필터 바 · 선택 바 — overlay 가 아닌 safeAreaInset 으로 배치해 스크롤 콘텐츠를 그만큼 위로 인셋한다.
         // (overlay 는 콘텐츠를 안 밀어 최하단 항목이 바에 가려져 선택 불가였음)
         // 같은 자리에서 바꿔 끼운다 — 선택 모드에선 필터 바가 숨고 선택 바가 들어온다(11/30 시안 F). 필터 바는 열었을 때만.
-        // 인셋은 바 유무와 상관없이 높은 쪽(선택 바 52 + 아래 12)으로 고정 — 열고 닫을 때 목록이 튀지 않는다(Android 상수와 같다).
+        // 인셋은 바가 보일 때만 [barInset](높은 쪽 선택 바 기준, 윗변에서 8)으로 잡는다 — 두 바를 오가도 목록이 튀지 않는다(Android 와 같다).
+        // 둘 다 없으면 0 — 필터 바 없이 아래 여백이 남던 것(11/30). 켜고 끌 때는 아래 .animation 으로 줄고 는다.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack(alignment: .bottom) {
-                Color.clear.frame(height: 52 + 12).allowsHitTesting(false)
+                Color.clear.frame(height: selectionMode || filterBarOpen ? Self.barInset : 0).allowsHitTesting(false)
                 if selectionMode {
                     // 토스트는 이 바 위 12 에 선다(「선택된 항목이 없어요」가 바를 덮지 않게).
                     selectionBar.gldsToastObstacle().transition(.move(edge: .bottom).combined(with: .opacity))
@@ -289,10 +290,10 @@ struct SpendingView: View {
                 // 같게 두면 가운데가 4pt 어긋났다(10/12 지적). '추가' 원과 같은 폭의 칸을 잡고 그 가운데에 세운다.
                 .frame(width: alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.diameter : nil)
                 .padding(.trailing, alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.trailingInset : GLGLegacyAddButton.trailingInset)
-                // 아래 바는 safeAreaInset 이고 이 overlay 는 그 바깥이라 바 높이를 직접 비킨다 — 높은 쪽(선택 바) 기준
-                // 52 로 고정해 모드를 바꿔도 원이 움직이지 않는다(11/30, Android 와 같은 기준). 탭 화면 바닥 → 바 아래 12 + 52 + 12.
-                // 필터 바(48) 윗변과는 16 이 벌어진다.
-                .padding(.bottom, 12 + 52 + 12)
+                // 아래 바는 safeAreaInset 이고 이 overlay 는 그 바깥이라 바 높이를 직접 비킨다([scrollTopAboveBar]).
+                // 선택 모드에선 이 버튼이 숨으니 비킬 바는 필터 바뿐 — 닫혀 있으면 기본 자리 12(11/30 필터 바 없이 떠 보이던 것).
+                .padding(.bottom, filterBarOpen ? Self.scrollTopAboveBar : Self.scrollTopBase)
+                .animation(GLGMotion.standard(), value: filterBarOpen)
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
@@ -306,6 +307,13 @@ struct SpendingView: View {
             content.glgFloatingCircleButton(tint: tint, diameter: GLGLegacyAddButton.size)
         }
     }
+
+    /// 아래 바가 보일 때 목록 인셋 — 바 아래 12 + 높은 쪽(선택 바) 52 + 윗변에서 8. 필터 바(48)와는 12(Android 와 같다).
+    private static let barInset: CGFloat = 12 + 52 + 8
+    /// 맨 위로 기본 자리(바 없음) — 탭 화면 바닥에서 12.
+    private static let scrollTopBase: CGFloat = 12
+    /// 필터 바가 열렸을 때 맨 위로 자리 — 바 아래 12 + 52 + 12. 필터 바(48) 윗변과 16(Android 와 같다).
+    private static let scrollTopAboveBar: CGFloat = 12 + 52 + 12
 
     /// 맨 위로 버튼이 되돌아갈 앵커 id.
     private static let topAnchor = "spendingTop"
@@ -802,20 +810,6 @@ struct TagChip: View {
         } else {
             GLGChip(label: tag, variant: .tag)
         }
-    }
-}
-
-/// 시스템 글래스 배경 — Liquid Glass(.glassEffect).
-/**
- 떠 있는 하단 액션 바의 바탕 — Liquid Glass(`.glassEffect`).
-
- 지출 선택 모드와 굿즈 목록이 같이 쓴다. `.safeAreaInset(edge: .bottom)` 과 짝이다 —
- overlay 로 얹으면 콘텐츠를 안 밀어 최하단 항목이 바에 가려진다.
- */
-struct SystemGlassBar: ViewModifier {
-    func body(content: Content) -> some View {
-        let shape = Capsule(style: .continuous)
-        content.glassEffect(.regular, in: shape)
     }
 }
 
