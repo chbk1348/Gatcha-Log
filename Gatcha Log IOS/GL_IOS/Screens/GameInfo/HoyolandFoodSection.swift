@@ -7,7 +7,6 @@ import Shared
 // Android 대응 = HoyolandSection.kt 의 HoyolandFoodContent.
 
 private let GLGFoodRowBg = Color(hex: 0xFFF7F8FA)
-private let GLGFoodTextThird = Color(hex: 0xFF98A0AB)
 
 // 메뉴판을 파는 줄 / 읽는 줄로 가르는 규칙은 공용 `HoyolandText.foodBlocks` 에 있다(Android 와 같은 함수).
 
@@ -38,7 +37,7 @@ struct HoyolandFoodView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if list.isEmpty {
                     // 빈 상태도 카드 없이 글만(10/1).
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text("메뉴는 아직 공개 전이에요")
                                 .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                             Text("게임별 푸드존·푸드트럭 메뉴가 나오면 이 자리에 채워져요.")
@@ -105,7 +104,7 @@ struct HoyolandFoodView: View {
     // 다를 때 "앱이 틀렸다"가 아니라 "바뀌었구나"로 읽히게 하는 한 줄이다.
     private var foodNudge: some View {
         Text("가격·구성은 공식 공지 기준이에요. 현장 사정으로 바뀔 수 있어요.")
-            .font(.pretendard(size: 12)).foregroundStyle(GLGFoodTextThird)   // 11 → 12(10/1)
+            .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)   // 11 → 12(10/1)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -126,23 +125,14 @@ struct HoyolandFoodView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     if !game.isEmpty {
-                        Text(event.stageLabel(game: game))
-                            .font(.pretendard(size: 9.5, weight: .black)).foregroundStyle(c)
-                            .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(c.opacity(0.14),
-                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        hoyoGameBadge(event.stageLabel(game: game), c)
                     }
                     Text(p.title.components(separatedBy: " — ").first ?? p.title)
                         .font(.pretendard(size: 17, weight: .bold))   // 섹션 제목 17(10/1)
                         .foregroundStyle(GLGColor.textPrimary)
                     Spacer(minLength: 6)
                     if menuCount > 0 {
-                        Text("\(menuCount)종")
-                            .font(.pretendard(size: 10.5, weight: .bold))
-                            .foregroundStyle(GLGColor.textSecondary)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(GLGColor.textSecondary.opacity(0.12), in: Capsule())
-                            .layoutPriority(1)
+                        GldsBadge(label: "\(menuCount)종").layoutPriority(1)   // GLDS 정보 뱃지 Neutral(11/30)
                     }
                 }
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
@@ -152,17 +142,17 @@ struct HoyolandFoodView: View {
                         // ("오렐리아 아카데미 카페테리아" · "CuppaMoment"). 뒤에 오는 문장은
                         // 그 메뉴에 붙는 안내다("코스 A·B 를 주문하면 …"). 같은 회색 문단으로
                         // 두면 한 카드 안에 카운터가 둘이라는 사실이 안 보인다.
-                        HStack(spacing: 7) {
+                        HStack(spacing: 8) {
                             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(c).frame(width: 3, height: 13)
-                            Text(block.text).font(.pretendard(size: 13, weight: .bold))
+                                .fill(c).frame(width: 3, height: 14)
+                            Text(block.text).font(.pretendard(size: 14, weight: .bold))   // 줄 제목 14(11/30)
                                 .foregroundStyle(GLGColor.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
                     case .note:
                         // 안내 문단도 여러 줄 글이다 — 줄바꿈 · 목록 줄을 다른 화면과 같이 그린다(10/6).
-                        HoyolandListText(text: block.text, size: 12.5, lineSpacing: 4)
+                        HoyolandListText(text: block.text, size: 13, lineSpacing: 4)   // 안내 13(11/30)
                             .foregroundStyle(GLGColor.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     case .menu:
@@ -187,7 +177,7 @@ struct HoyolandFoodView: View {
                                         }
                                         .buttonStyle(.plain)
                                     }
-                                    VStack(alignment: .leading, spacing: 3) {
+                                    VStack(alignment: .leading, spacing: 4) {
                                         HStack(spacing: 10) {
                                             Text(row.name).font(.pretendard(size: 15, weight: .bold))   // 13 → 15(10/1)
                                                 .foregroundStyle(GLGColor.textPrimary)
@@ -196,13 +186,14 @@ struct HoyolandFoodView: View {
                                             if !row.price.isEmpty {
                                                 Text(row.price)
                                                     .font(.pretendard(size: 15, weight: .bold)).monospacedDigit()   // 13 → 15(10/1)
-                                                    .foregroundStyle(c)
+                                                    // 값 15 Bold 먹색 — 굿즈 · DIY 가격과 같은 규칙(11/30 QA, 게임색 원색 글자를 걷었다).
+                                                    .foregroundStyle(GLGColor.textPrimary)
                                                     .layoutPriority(1)
                                             }
                                         }
                                         if !row.sub.isEmpty {
-                                            HoyolandListText(text: row.sub, size: 12.5, lineSpacing: 3)
-                                                .foregroundStyle(GLGFoodTextThird)
+                                            HoyolandListText(text: row.sub, size: 12, lineSpacing: 3)   // 보조 12(11/30)
+                                                .foregroundStyle(GLGColor.textSecondary)
                                         }
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,10 +204,9 @@ struct HoyolandFoodView: View {
                     }
                 }
                 if !p.deadline.isEmpty {
-                    Text(p.deadline)
-                        .font(.pretendard(size: 10.5, weight: .bold)).foregroundStyle(c)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(c.opacity(0.12), in: Capsule())
+                    // 마감 — 지나면 Neutral, 아직이면 Accent(11/30, GLDS 정보 뱃지).
+                    GldsBadge(label: p.deadline,
+                              tone: event.isDeadlinePast(deadline: p.deadline, nowMillis: nowMs()) ? .neutral : .accent)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,7 +255,7 @@ struct HoyolandRichText: View {
 
     @ViewBuilder private func line(_ body: String, indented: Bool) -> some View {
         if indented {
-            Text(body).font(.pretendard(size: 11.5)).foregroundStyle(GLGFoodTextThird)
+            Text(body).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)   // 보조 12(11/30)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 12)
@@ -275,7 +265,7 @@ struct HoyolandRichText: View {
             let r = item.range(of: " — ", options: .backwards)
             HStack(spacing: 7) {
                 // 목록 점은 굵은 점 — `HoyolandListText` 와 같은 도형이다(10/6). 사이 7 은 예전 그대로다.
-                HoyolandListDot(level: 0, size: 13, width: nil).foregroundStyle(GLGFoodTextThird)
+                HoyolandListDot(level: 0, size: 13, width: nil).foregroundStyle(GLGColor.textSecondary)
                 Text(r.map { String(item[..<$0.lowerBound]) } ?? item)
                     .font(.pretendard(size: 13, weight: .medium))
                     .foregroundStyle(GLGColor.textPrimary)
@@ -302,7 +292,7 @@ struct HoyolandRichText: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Text(body).font(.pretendard(size: 12.5)).foregroundStyle(GLGColor.textSecondary)
+            Text(body).font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)   // 안내 13(11/30)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -430,19 +420,19 @@ struct HoyolandPhotoSheet: View {
                 .background(GLGFoodRowBg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             if !label.isEmpty {
-                hoyolandSheetBadge(label, color).padding(.top, 12)
+                hoyoGameBadge(label, color).padding(.top, 12)
             }
-            Text(title).font(.pretendard(size: 18, weight: .bold))
+            Text(title).font(.pretendard(size: 17, weight: .bold))   // 시트 제목 17 Bold(11/30)
                 .foregroundStyle(GLGColor.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 7)
+                .padding(.top, 8)
             if !price.isEmpty {
                 Text(price).font(.pretendard(size: 20, weight: .black)).monospacedDigit()
                     .foregroundStyle(color).padding(.top, 4)
             }
             }
             // 마지막 줄이 값(가격)이라 아래 여백을 넉넉히 준다.
-            .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 22)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glgSheetContentHeight($contentHeight)
             // 재고 나서 위로 붙인다 — `NavigationStack` 은 자식을 세로 가운데 놓아,

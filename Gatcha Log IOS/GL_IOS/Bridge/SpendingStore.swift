@@ -497,6 +497,9 @@ final class SpendingStore {
     /// 화면 상태는 페이지가 갖는다 — 미러하지 않는다.
     var rosterSort: RosterSort { vm.rosterSort }
     func setRosterSort(_ v: RosterSort) { vm.rosterSort = v }
+    /// 캐릭터 상세에서 마지막으로 고른 탭(상세 B안, 11/30) — 앱 실행 중 메모리에만(Shared `SpendingViewModel.charDetailTab`). 상세가 열 때 읽는다.
+    var charDetailTab: CharTab { vm.charDetailTab }
+    func setCharDetailTab(_ v: CharTab) { vm.charDetailTab = v }
 
     // MARK: - 공지 본문 (NewsArticleController)
 

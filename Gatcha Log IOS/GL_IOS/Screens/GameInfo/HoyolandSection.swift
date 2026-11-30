@@ -169,12 +169,13 @@ struct HoyolandSection: View {
         let e = event
         let now = nowMs()
         let phase = e.phase(nowMillis: now)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("호요랜드").font(.pretendard(size: 17, weight: .bold))
                 Spacer()
                 Button { onOpen(.none) } label: {
-                    Text("전체 보기").font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(HoyolandTicketColor.subText)
+                    // 섹션 머리 오른쪽 액션 — 13 SemiBold 강조색(11/30).
+                    Text("전체 보기").font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(accent.primary)
                 }
                 .buttonStyle(.plain)
             }
@@ -223,12 +224,12 @@ struct HoyolandSection: View {
                         Text(e.edition).font(.pretendard(size: 17, weight: .bold))
                             .foregroundStyle(GLGColor.textPrimary).lineLimit(1)
                         if !e.lineup.isEmpty {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 6) {
                                 ForEach(Array(e.lineup.prefix(3).enumerated()), id: \.offset) { _, l in
                                     let raw = e.stageColor(game: l.game)
-                                    miniChip(e.stageLabel(game: l.game), raw == 0 ? HoyolandTicketColor.subText : Color(argb64: raw))
+                                    miniChip(e.stageLabel(game: l.game), raw == 0 ? GLGColor.textSecondary : Color(argb64: raw))
                                 }
-                                if e.lineup.count > 3 { miniChip("+\(e.lineup.count - 3)", HoyolandTicketColor.subText) }
+                                if e.lineup.count > 3 { miniChip("+\(e.lineup.count - 3)", GLGColor.textSecondary) }
                             }
                         }
                     }
@@ -259,7 +260,7 @@ struct HoyolandSection: View {
                 }
                 // ── 바로가기 4칸 — 상세를 한 번 거치지 않고 곧장.
                 let slots = e.days.reduce(0) { $0 + $1.slots.count }
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     quickTile("calendar", "시간표", slots > 0 ? "\(slots)편" : "공개 전", deep) { onOpen(.stage) }
                     quickTile("bag", "굿즈", e.visibleGoods.isEmpty ? "공개 전" : "\(e.visibleGoods.count)종", deep) { onOpen(.goods) }
                     quickTile("storefront", "부스", e.booths.isEmpty ? "공개 전" : "\(e.booths.count)곳", deep) { onOpen(.booth) }
@@ -296,28 +297,22 @@ struct HoyolandSection: View {
         return "예매 일정 미정"
     }
 
-    private func miniChip(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.pretendard(size: 12, weight: .bold)).foregroundStyle(color).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-    }
+    private func miniChip(_ text: String, _ color: Color) -> some View { hoyoGameBadge(text, color) }
 
-    /// 정보 줄 사이 구분선 — 카드 흰 면 위에서 보이는 한 단 짙은 회색.
-    private var rowDivider: some View {
-        Rectangle().fill(HoyolandTicketColor.rowDivider).frame(height: 1)
-    }
+    /// 정보 줄 사이 구분선 — GLDS 헤어라인.
+    private var rowDivider: some View { GldsHairline() }
 
     /// 정보 줄 — 라벨 · 값 · 셰브론. 줄 전체가 누르는 자리다(44pt).
     private func actionRow(_ label: String, _ value: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Text(label).font(.pretendard(size: 14)).foregroundStyle(HoyolandTicketColor.labelText)
+                Text(label).font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary)
                     .frame(width: 40, alignment: .leading)
                 Text(value).font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(HoyolandTicketColor.chevron)
+                    .foregroundStyle(GLGColor.textSecondary)
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -340,15 +335,15 @@ struct HoyolandSection: View {
                 HStack(spacing: 10) {
                     Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(tint)
                         .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(.pretendard(size: 13, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
-                        Text(sub).font(.pretendard(size: 12)).foregroundStyle(HoyolandTicketColor.labelText).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                        Text(sub).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .background(HoyolandTicketColor.tileBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(gldsBandColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -360,16 +355,16 @@ struct HoyolandSection: View {
     private func compactQuickTile(_ icon: String, _ title: String, _ sub: String, _ tint: Color,
                                   _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(tint)
                     .frame(height: 20)
-                Text(title).font(.pretendard(size: 13, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
-                Text(sub).font(.pretendard(size: 12)).foregroundStyle(HoyolandTicketColor.labelText).lineLimit(1)
+                Text(title).font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                Text(sub).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
             }
             // 여백을 먼저 주고 높이를 잡는다 — 반대 순서면 여백이 68 바깥에 붙어 칸이 87 로 자란다.
-            .padding(.top, 10).padding(.bottom, 9)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 68)
-            .background(HoyolandTicketColor.tileBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(gldsBandColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -522,7 +517,7 @@ struct HoyolandDetailView: View {
         .toolbar {
             // ── 내 입장권 — 고르는 일은 **표를 살 때 한 번**이고 그 뒤로는 읽기만 한다.
             // 나흘 × 여섯 조를 본문에 늘 펼쳐 두면 다 고른 사람에게는 스크롤을 먹는 격자일
-            // 뿐이라, 정해 둔 값은 히어로 `MY ENTRY` 줄이 답하고 고치는 자리만 여기 둔다.
+            // 뿐이라, 정해 둔 값은 히어로 「내 입장권」 줄이 답하고 고치는 자리만 여기 둔다.
             // 조 편성이 공개되기 전에는 버튼부터 서지 않는다. (Android 와 파리티)
             // 넓은 화면에서는 히어로 액션 줄이 대신 맡는다(→ [heroActions]).
             // 종료 · 일정 미정이면 고를 날이 없다 — 버튼째 걷는다. 개수는 기간 안 날짜만 센다.
@@ -530,10 +525,11 @@ struct HoyolandDetailView: View {
                 let days = Int(e.entryDayCount(entry: store.hoyolandEntry))
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { entrySheetOpen = true } label: {
-                        HStack(spacing: 5) {
+                        // 글자 13 Bold · 아이콘 뒤 6(11/30). 면은 시스템 툴바(Liquid Glass) 그대로 — 가이드 「iOS 는 시스템 툴바」.
+                        HStack(spacing: 6) {
                             GLGLineIcon("IconTicket", size: 16)
                             Text(days == 0 ? "내 입장권" : "\(days)일")
-                                .font(.pretendard(size: 12, weight: .black))
+                                .font(.pretendard(size: 13, weight: .bold))
                         }
                         .foregroundStyle(days == 0 ? GLGColor.textPrimary : accent.deep)
                     }
@@ -698,28 +694,24 @@ struct HoyolandDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             // 행사명 줄 — 왼쪽은 이름, 오른쪽은 지금 어느 단계인지.
             HStack(spacing: 8) {
-                // 머리줄은 **영문 대문자**다(`HOYOLAND 2026`). 바로 아래 큰 숫자·영문 단계
-                // 배지와 같은 결로 서야 패널이 한 덩이로 읽힌다 — 한글 행사명은 그 사이에서
-                // 혼자 튀었다. 행사 중 며칠째인지도 영문(`DAY 1`)으로 맞춘다.
+                // 머리줄은 영문 행사명(`HOYOLAND 2026`) — 입장권 표기라 영문을 남기고 자간은 0(11/30).
+                // 행사 중에는 며칠째인지가 붙는다(「1일차」, 카운트다운과 같은 말).
                 Text(live && e.dayOrdinal(nowMillis: now) > 0
-                     ? "\(e.editionLabel) · DAY \(Int(e.dayOrdinal(nowMillis: now)))" : e.editionLabel)
+                     ? "\(e.editionLabel) · \(Int(e.dayOrdinal(nowMillis: now)))일차" : e.editionLabel)
                     // 머리줄에 **크기와 색**을 준다 — 패널에서 제일 먼저 읽히는 줄이 되어야
                     // 아래 숫자가 무엇의 D-day 인지 바로 붙는다. 색은 글자용 `accent.deep`.
-                    .font(.pretendard(size: 17, weight: .black)).kerning(1)
+                    .font(.pretendard(size: 17, weight: .bold))
                     .foregroundStyle(accent.deep)
                 Spacer(minLength: 0)
-                Text(stageLabel(phase))
-                    // 머리줄(17) 옆에 서는 배지 — 9.5 로는 같은 줄에서 곁다리처럼 읽혔다.
-                    // 이 배지가 답하는 건 "지금 어느 단계인가" 라 행사명 다음으로 먼저 읽혀야 한다.
-                    .font(.pretendard(size: 12, weight: .black)).kerning(1.2)
-                    .foregroundStyle(live || ended ? Color.white : accent.deep)
-                    // 진행 중만 **면이 찬 빨강**이다 — 다른 단계와 같은 옅은 배지로 두면
-                    // "지금 열리고 있다" 가 배지에서 안 읽힌다.
-                    // 종료 · 일정 미정은 **진한 회색 채움**에 흰 글자 — 옅은 회색 면(#F0F0F0)은 패널의 옅은
-                    // 강조색과 밝기가 같아 배지가 면으로 서지 않았다(10/6 지적). 진행 중(빨강 채움)과 같은 결이다.
-                    .padding(.horizontal, 9).padding(.vertical, 4.5)
-                    .background(live ? GLGLiveRed : (ended ? GLGColor.textSecondary : accent.primary.opacity(0.16)),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                // 단계 뱃지 — GLDS 뱃지 틀(20 · 반경 6 · 좌우 7 · 12). 개막 전 · 내일 · 오늘은 Accent,
+                // 진행 중은 강조색 채움(11/30 — 급한 경고색 #E8634A 를 걷었다), 종료 · 일정 미정은 「색 면 위 상태 뱃지」(#6C727A 면 · 흰 글자).
+                if live {
+                    hoyoGameBadge(stageLabel(phase), accent.primary, filled: true)
+                } else if ended {
+                    hoyoGameBadge(stageLabel(phase), GLGColor.textSecondary, filled: true)
+                } else {
+                    GldsBadge(label: stageLabel(phase), tone: .accent)
+                }
             }
             .padding(.bottom, 10)
 
@@ -734,14 +726,15 @@ struct HoyolandDetailView: View {
             // 남은 날짜 — **숫자 그 자체**가 패널의 주인공이다.
             if ended {
                 // 일정 미정(TBA)도 이 자리 — 셀 날짜가 없으니 숫자 대신 한 마디.
-                Text(phase == .tba ? e.statusLabel(nowMillis: now) : "EVENT ENDED")
-                    .font(.pretendard(size: 24, weight: .black)).kerning(1)
+                // 「종료」 · 「일정 미정」 — 영문 EVENT ENDED · 자간 1 을 걷었다(11/30).
+                Text(e.statusLabel(nowMillis: now))
+                    .font(.pretendard(size: 24, weight: .black))
                     .foregroundStyle(GLGColor.textSecondary)
             } else {
                 // **밑선으로 맞춘다.** `.bottom` 은 글자 상자의 아래를 맞추는 거라, 64 과 13
                 // 처럼 크기가 크게 벌어지면 큰 쪽 상자 아래 여백만큼 작은 글자가 내려앉아
                 // 어긋나 보인다. `.lastTextBaseline` 은 글자가 실제로 앉는 선을 맞춘다.
-                HStack(alignment: .lastTextBaseline, spacing: 9) {
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
                     Text(live ? "\(Int(e.dayOrdinal(nowMillis: now)))"
                               : "\(Int(e.daysUntilStart(nowMillis: now)))")
                         .font(.pretendard(size: 64, weight: .black)).kerning(-2)
@@ -775,15 +768,15 @@ struct HoyolandDetailView: View {
             // 일정 미정(TBA)이면 적을 기간 · 장소가 없다 — 박스째 뺀다.
             if phase != .tba {
             VStack(alignment: .leading, spacing: 0) {
-                hudField("DATE", e.periodLongLabel)
-                hudField("PLACE", e.venueShort).padding(.top, 11)
+                hudField("일시", e.periodLongLabel)
+                hudField("장소", e.venueShort).padding(.top, 12)
             // ── 내 조 — **정해 둔 사람에게만** 뜬다. 기간·장소는 누구에게나 같은 값이지만
             // 이 줄만 내 값이라, 있으면 히어로에서 제일 먼저 찾게 되는 줄이 된다.
                 if !entryLine.isEmpty {
-                    hudField("MY PASS", entryLine, valueColor: accent.deep).padding(.top, 11)
+                    hudField("내 입장권", entryLine, valueColor: accent.deep).padding(.top, 12)
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 13)
+            .padding(.horizontal, 14).padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.white.opacity(0.72),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -829,20 +822,26 @@ struct HoyolandDetailView: View {
     /**
      지금 무대 — 행사 중 히어로의 주인공.
 
-     제목이 가장 크고, 그 아래로 시각 · 게임 · 남은 시간이 붙는다. 진행 바가 빨강인 이유는
-     이 줄만 **지금 이 순간에 묶인 값**이라서다(다른 값은 하루 종일 그대로다).
+     제목이 가장 크고, 그 아래로 시각 · 게임 · 남은 시간이 붙는다. 점 · 진행 바 · 남은 시간은 그 무대의 게임색
+     (공통 무대면 강조색, 11/30 — 급한 경고색 #E8634A 를 걷었다). 이 줄만 **지금 이 순간에 묶인 값**이다.
      */
     @ViewBuilder private func heroLiveStage(_ e: HoyolandEvent, _ live: StageSlot,
                                             now: Int64) -> some View {
         let place = live.slot.desc.split(separator: "\n").first.map(String.init)?
             .trimmingCharacters(in: .whitespaces) ?? ""
         let next = e.nextStageSlot(nowMillis: now)
+        let liveRaw = e.stageColor(game: live.slot.game)
+        let liveColor = liveRaw == 0 ? accent.primary : Color(argb64: liveRaw)
+        // 점 · 진행 막대(글자가 아님)는 게임색 원색, 글자는 히어로 패널(강조색 10%) 대비 4.5 를 맞춘 짙은 게임색(11/30 QA, 공용 계산).
+        let panelArgb = GameTextColorKt.mixArgb(a: glgArgb64(accent.primary), b: 0xFFFFFFFF, t: 0.90)
+        let liveText = liveRaw == 0 ? accent.deep
+            : Color(argb64: GameTextColorKt.readableTextArgb(argb: liveRaw, background: panelArgb))
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 5) {
-                Circle().fill(GLGLiveRed).frame(width: 7, height: 7)
-                Text(place.isEmpty ? "LIVE" : "LIVE · \(place)")
-                    .font(.pretendard(size: 10.5, weight: .black)).kerning(0.7)
-                    .foregroundStyle(GLGLiveRed).lineLimit(1)
+            HStack(spacing: 6) {
+                Circle().fill(liveColor).frame(width: 8, height: 8)
+                Text(place.isEmpty ? "진행 중" : "진행 중 · \(place)")
+                    .font(.pretendard(size: 12, weight: .bold))
+                    .foregroundStyle(liveText).lineLimit(1)
             }
             Text(live.slot.title)
                 .font(.pretendard(size: 21, weight: .heavy)).kerning(-0.4)
@@ -856,20 +855,20 @@ struct HoyolandDetailView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(GLGColor.divider).frame(height: 6)
-                    Capsule().fill(GLGLiveRed)
+                    Capsule().fill(liveColor)
                         .frame(width: geo.size.width * CGFloat(min(max(live.progress, 0), 1)), height: 6)
                 }
             }
             .frame(height: 6)
-            .padding(.top, 13)
+            .padding(.top, 14)
             if live.remainMin > 0 {
                 Text("\(Int(live.remainMin))분 남음")
                     .font(.pretendard(size: 12, weight: .bold))
-                    .foregroundStyle(GLGLiveRed)
-                    .padding(.top, 7)
+                    .foregroundStyle(liveText)
+                    .padding(.top, 8)
             }
             if let next {
-                heroDivider.padding(.top, 14).padding(.bottom, 13)
+                heroDivider.padding(.vertical, 14)
                 HStack(spacing: 0) {
                     Text("다음 ").font(.pretendard(size: 12))
                         .foregroundStyle(GLGColor.textSecondary)
@@ -895,13 +894,13 @@ struct HoyolandDetailView: View {
     /// 단계 배지 글자. 개막 하루 전·당일이 갈려 있어야 "내일이네"가 화면에서 읽힌다.
     private func stageLabel(_ phase: HoyolandPhase) -> String {
         switch phase {
-        case .upcoming: return "UPCOMING"
-        case .tomorrow: return "TOMORROW"
-        case .today: return "TODAY"
-        case .ongoing: return "ONGOING"
-        case .ended: return "ENDED"
-        case .tba: return "TBA"
-        default: return "UPCOMING"
+        case .upcoming: return "개막 전"
+        case .tomorrow: return "내일 개막"
+        case .today: return "오늘 개막"
+        case .ongoing: return "진행 중"
+        case .ended: return "종료"
+        case .tba: return "일정 미정"
+        default: return "개막 전"
         }
     }
 
@@ -914,36 +913,34 @@ struct HoyolandDetailView: View {
     @ViewBuilder private func heroGauge(_ e: HoyolandEvent, now: Int64) -> some View {
         let cells = 14
         let filled = max(1, Int(min(max(e.progress(nowMillis: now), 0), 1) * Float(cells)))
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 3) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
                 ForEach(0..<cells, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(i < filled ? accent.primary : GLGColor.divider)
                         .frame(height: 6)
                 }
             }
             HStack(spacing: 6) {
-                Text(tick("발표", e.announceYmd)).font(.pretendard(size: 10))
+                Text(tick("발표", e.announceYmd)).font(.pretendard(size: 11))
                     .foregroundStyle(GLGColor.textSecondary)
                 Spacer(minLength: 0)
                 Text(e.ticket.openLabel.isEmpty ? "예매 \(e.ticket.statusLabel)" : e.ticket.openLabel)
-                    .font(.pretendard(size: 10))
+                    .font(.pretendard(size: 11))
                     .foregroundStyle(e.ticket.isUndecided ? GLGColor.textSecondary : accent.deep)
                 Spacer(minLength: 0)
-                Text(tick("개막", e.startYmd)).font(.pretendard(size: 10))
+                Text(tick("개막", e.startYmd)).font(.pretendard(size: 11))
                     .foregroundStyle(GLGColor.textSecondary)
             }
         }
     }
 
-    /// 라벨 한 줄 — 영문 소캡스 라벨 + 한국어 값. 라벨은 작고 흐리게 둬 값이 먼저 읽힌다.
-    ///
-    /// PERIOD · VENUE 에서 **한 낱말 더 흔한 말**로 바꿨다 — 값이 한국어라 라벨은 눈이 스치듯
-    /// 지나가는 자리고, 거기서 굳이 사전에서 찾을 단어를 쓸 이유가 없다.
+    /// 라벨 한 줄 — 보조 라벨 + 값. 라벨은 작고 흐리게 둬 값이 먼저 읽힌다.
+    /// 한국어 라벨 12 #6C727A · 자간 0(일시 · 장소 · 내 입장권, 11/30) — 영문 대문자 9 · 자간 1.1 을 걷었다.
     @ViewBuilder private func hudField(_ label: String, _ value: String,
                                        valueColor: Color = GLGColor.textPrimary) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.pretendard(size: 9, weight: .black)).kerning(1.1)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.pretendard(size: 12))
                 .foregroundStyle(GLGColor.textSecondary)
             Text(value).font(.pretendard(size: 14, weight: .semibold))
                 .foregroundStyle(valueColor)
@@ -1037,17 +1034,15 @@ struct HoyolandDetailView: View {
                 // 오른쪽 보조 문구 11.5. 여기만 영문 소캡스 제목에 설명이 카드 아래 따로
                 // 붙어 있어, 제목이 두 종류로 갈리고 설명도 딴 자리에서 떠 있었다.
                 // 카드를 걷었다(10/1) — 좌우 20 은 여기서 직접 둔다(줄 면이 화면 끝까지 닿도록).
-                HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text("라인업").font(.pretendard(size: 17, weight: .bold))
-                        .foregroundStyle(GLGColor.textPrimary)
-                    Spacer(minLength: 0)
+                // 섹션 머리는 GLDS 부품(11/30). 목록 섹션이라 제목 → 첫 줄은 줄 위 여백 12 가 맡는다(titleGap 0).
+                GldsSection("라인업", top: 0, bottom: 0, titleGap: 0) {
+                    EmptyView()
+                } trailing: {
                     if e.lineup.contains(where: { !$0.url.isEmpty }) {
-                        Text("누르면 게임 공지로 가요").font(.pretendard(size: 12.5))
+                        Text("누르면 게임 공지로 가요").font(.pretendard(size: 12))
                             .foregroundStyle(GLGColor.textSecondary)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 6)
                 VStack(spacing: 0) {
                     ForEach(Array(e.lineup.enumerated()), id: \.offset) { i, item in
                         if i > 0 { HoyolandHairline().padding(.horizontal, 20) }
@@ -1076,20 +1071,21 @@ struct HoyolandDetailView: View {
         let dim = !liveGame.isEmpty && !isLive
         let status = e.lineupStatusOf(game: item.game, nowMillis: nowMs())
         let caption = status.isEmpty ? item.theme : status
-        HStack(spacing: 11) {
+        HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(c.opacity(dim ? 0.45 : 1))
                 .frame(width: 3, height: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.game)
-                    .font(.pretendard(size: 13.5, weight: isLive ? .black : .bold))
+                    .font(.pretendard(size: 14, weight: isLive ? .black : .bold))
                     .foregroundStyle(dim ? GLGColor.textSecondary : GLGColor.textPrimary)
                     .lineLimit(1)
                 if !caption.isEmpty {
                     Text(caption)
-                        .font(.pretendard(size: 12.5,   // 11.5 → 12.5(10/1)
+                        .font(.pretendard(size: 12,   // 보조 12(11/30)
                                           weight: isLive || status.hasSuffix("다음 무대") ? .bold : .regular))
-                        .foregroundStyle(isLive ? c
+                        // 6% 게임색 면 위 — 대비 4.5 를 맞춘 짙은 게임색(11/30 QA).
+                        .foregroundStyle(isLive ? hoyoReadable(c, face: 0.06)
                                          : status.hasSuffix("다음 무대") ? accent.deep
                                          : GLGColor.textSecondary.opacity(dim ? 0.7 : 1))
                         .lineLimit(1)
@@ -1097,10 +1093,9 @@ struct HoyolandDetailView: View {
             }
             Spacer(minLength: 8)
             if isLive {
-                Text("LIVE").font(.pretendard(size: 9.5, weight: .black)).kerning(0.5)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5).padding(.vertical, 2)
-                    .background(GLGLiveRed, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                // 그 게임색 채움 · 12(11/30 — LIVE 빨강 9.5 · 자간을 걷었다).
+                // 채움 바탕은 흰 글자 대비 4.5 를 맞춘 짙은 게임색(11/30 QA).
+                hoyoGameBadge("진행 중", Color(argb64: GameTextColorKt.readableTextArgb(argb: lineupArgb(item), background: 0xFFFFFFFF)), filled: true)
             } else if !item.url.isEmpty {
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
                     .foregroundStyle(GLGColor.textSecondary.opacity(0.55))
@@ -1113,9 +1108,10 @@ struct HoyolandDetailView: View {
     }
 
     /// 게임 색 — config 가 주면 그 값, 없으면 `GameData` 기본값.
-    private func lineupColor(_ item: HoyolandLineup) -> Color {
-        item.colorArgb != 0 ? Color(argb64: item.colorArgb)
-                            : Color(argb64: GameData.shared.colorFor(name: item.game))
+    private func lineupColor(_ item: HoyolandLineup) -> Color { Color(argb64: lineupArgb(item)) }
+
+    private func lineupArgb(_ item: HoyolandLineup) -> Int64 {
+        item.colorArgb != 0 ? item.colorArgb : GameData.shared.colorFor(name: item.game)
     }
 
     /**
@@ -1125,7 +1121,7 @@ struct HoyolandDetailView: View {
      하루만 갈 수도 있으므로 **하루에 한 조**를 나흘 치 따로 들고 있는다(`HoyolandEntry`).
 
      본문 섹션이 아니라 헤더 버튼 + 시트인 이유: 고르는 일은 **표를 살 때 한 번**이고 그 뒤로는
-     읽기만 한다. 정해 둔 값은 히어로 `MY ENTRY` 줄이 답한다. (Android `HoyolandEntrySheet` 와 파리티)
+     읽기만 한다. 정해 둔 값은 히어로 「내 입장권」 줄이 답한다. (Android `HoyolandEntrySheet` 와 파리티)
      */
     @ViewBuilder private func entrySheet(_ e: HoyolandEvent) -> some View {
         let ymds = e.dayYmds
@@ -1133,18 +1129,15 @@ struct HoyolandDetailView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // 기간 안 날짜만 센다 — 지난 회차 날짜가 남아 「4일 중 6일」이 되지 않게.
-                    let days = Int(e.entryDayCount(entry: entry))
-                    Text(days == 0 ? "가는 날의 조를 골라 두세요 · 안 가는 날은 비워 두면 돼요"
-                                   : "\(ymds.count)일 중 \(days)일 · 같은 조를 다시 누르면 취소돼요")
+                    // 안내 한 줄(시안 S3, 11/30) — 몇 날 골랐는지는 날짜 줄마다 칸 색이 말한다.
+                    Text("가는 날의 입장 조를 골라요 · 다시 누르면 해제")
                         .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
-                        .padding(.bottom, 14)
+                    // 날짜 줄 사이 16 · 구분선 없음(시안 S3).
                     ForEach(Array(ymds.enumerated()), id: \.offset) { i, ymd in
-                        if i > 0 { Divider().padding(.vertical, 12) }
-                        entryDayRow(e, entry, ymd)
+                        entryDayRow(e, entry, ymd, dayOrdinal: i + 1).padding(.top, 16)
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // 재는 자리는 스크롤 **안쪽** — 바깥 `ScrollView` 는 시트가 준 높이를 그대로
                 // 돌려주므로, 그걸로 시트 높이를 정하면 열 때마다 시트가 커진다.
@@ -1179,7 +1172,7 @@ struct HoyolandDetailView: View {
                     }
                     HoyolandRichText(text: e.ticket.note, valueColor: accent.deep)
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // 스크롤 **안쪽**에서 잰다(→ [entrySheet] 와 같은 이유).
                 .glgSheetContentHeight($noteContentHeight)
@@ -1199,51 +1192,52 @@ struct HoyolandDetailView: View {
     }
 
     /**
-     하루 한 줄 — 날짜 · 내 조 시각 · 조 칩.
+     하루 한 줄 — 날짜 줄 + 조 칸(시안 S3, 11/30). Android `HoyolandEntryDayRow` 와 같은 값.
 
-     조 칩은 **누른 것을 다시 누르면 해제**된다(= 안 가는 날). "안 감" 칩을 따로 두면 나흘 ×
-     일곱 칸이 되어 한 줄에 안 들어가고, 안 가는 날이 기본값이라 굳이 고를 이유도 없다.
+     날짜 줄: 날짜 14 Bold + 「N일차」 12 #6C727A(안 고른 날은 「· 안 가요」가 붙는다).
+     조 칸: 3열 · 사이 6 · 칸 48 · 반경 12. 안 고름 = 흰 면 + 안쪽 1 #E3E5EA, 고름 = 강조색 12% 면 + 짙은 강조색 글자(테두리 없음).
+     조 이름 14 Bold · 시각 「10:00 입장」 12. **누른 칸을 다시 누르면 해제**된다(= 안 가는 날).
      */
     @ViewBuilder private func entryDayRow(_ e: HoyolandEvent, _ entry: HoyolandEntry,
-                                          _ ymd: String) -> some View {
+                                          _ ymd: String, dayOrdinal: Int) -> some View {
         let mine = entry.groupOn(ymd: ymd)
         let going = !mine.isEmpty
-        let time = e.entryTimeOf(group: mine)
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(e.dayTabLabel(ymd: ymd))
-                    .font(.pretendard(size: 13.5, weight: going ? .bold : .regular))
-                    .foregroundStyle(going ? GLGColor.textPrimary : GLGColor.textSecondary)
-                Spacer(minLength: 0)
-                // 고른 날은 **시각**이 답이다 — 조 글자는 아래 칩에 이미 굵게 서 있다.
-                Text(!going ? "안 가요" : (time.isEmpty ? "\(mine)조" : "\(mine)조 · \(time) 입장"))
-                    .font(.pretendard(size: 12.5, weight: going ? .bold : .regular))
-                    .foregroundStyle(going ? accent.deep : GLGColor.textSecondary.opacity(0.7))
+                    .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                Text(going ? "\(dayOrdinal)일차" : "\(dayOrdinal)일차 · 안 가요")
+                    .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
             }
-            HStack(spacing: 5) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(Array(e.entryGroups.enumerated()), id: \.offset) { _, g in
                     let on = g.name == mine
                     Button {
                         store.setEntryGroup(ymd, g.name)
                     } label: {
-                        VStack(spacing: 1) {
-                            Text(g.name).font(.pretendard(size: 13, weight: .black))
-                                .foregroundStyle(on ? .white : GLGColor.textSecondary)
+                        VStack(spacing: 2) {
+                            Text("\(g.name)조").font(.pretendard(size: 14, weight: .bold))
+                                .foregroundStyle(on ? accent.deep : GLGColor.textPrimary).lineLimit(1)
+                            // 고르기 **전에** 시각이 보여야 무엇을 고르는지 안다 — 조 이름만으로는 A 와 C 의 차이가 안 보인다.
                             if !g.time.isEmpty {
-                                // 고르기 **전에** 시각이 보여야 무엇을 고르는지 안다. 조 이름만으로는
-                                // A 와 C 의 차이가 안 보인다(그게 이 화면의 유일한 차이인데도).
-                                Text(g.time).font(.pretendard(size: 9, weight: .bold))
-                                    .foregroundStyle(on ? Color.white.opacity(0.85)
-                                                        : GLGColor.textSecondary.opacity(0.7))
+                                Text("\(g.time) 입장").font(.pretendard(size: 12))
+                                    .foregroundStyle(on ? accent.deep : GLGColor.textSecondary).lineLimit(1)
                             }
                         }
-                        // 손가락으로 고르는 칸이라 세로를 44 아래로 내리지 않는다(HIG 최소).
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(on ? accent.primary : GLGColor.divider.opacity(0.55),
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(maxWidth: .infinity).frame(height: 48)
+                        .background(on ? accent.primary.opacity(0.12) : Color.white,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay {
+                            if !on {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color(hex: 0xFFE3E5EA), lineWidth: 1)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // 선택 상태를 읽어 준다(접근성, 11/30 QA) — 다시 누르면 해제.
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }
@@ -1288,8 +1282,7 @@ struct HoyolandDetailView: View {
     // ── 예매 — **이 페이지에서 유일하게 안 정해진 항목**이라 단독 카드로 세운다.
     // 다른 정보와 같은 목록에 섞어 두면 "미정" 한 줄이 확정 정보들 사이에 묻힌다.
     @ViewBuilder private func ticketSection(_ e: HoyolandEvent) -> some View {
-        // 미정일 때 강조색을 쓰면 정해진 것처럼 보인다 — 회색으로 낮춘다.
-        let tone: Color = e.ticket.isUndecided ? GLGColor.textSecondary : accent.primary
+        // 미정일 때 강조색을 쓰면 정해진 것처럼 보인다 — 뱃지를 Neutral 로 낮춘다(아래 GldsBadge).
         // config 값은 "29,000원 · 수수료 1,000원 (결제 30,000원)" 한 줄이다. 괄호 안이 실제로 내는
         // 돈이라 그쪽을 머리로 올리고 내역은 작게 내린다(괄호가 없어도 줄 전체가 머리로 간다).
         let paid = e.ticket.priceLabel.components(separatedBy: "(").count > 1
@@ -1307,9 +1300,8 @@ struct HoyolandDetailView: View {
 
         // 섹션 전체를 하나의 VStack 으로 낸다 — 개막일에 「현장에서」와 자리를 맞바꾸느라
         // 이 함수의 결과에 통째로 여백을 거는데, 여러 뷰를 흩어 내면 그게 걸리지 않는다.
-        VStack(alignment: .leading, spacing: 0) {
-            Text("예매").font(.pretendard(size: 17, weight: .bold)).padding(.bottom, 10)
-            // 감싸던 카드를 걷었다(10/1) — 섹션 자체가 화면 폭 흰 면이다.
+        // 감싸던 카드를 걷었다(10/1) — 섹션 자체가 화면 폭 흰 면이다. 머리는 GLDS 섹션 부품(제목 → 내용 14, 11/30).
+        GldsSection("예매", top: 0, bottom: 0, horizontal: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     // ── 머리 한 줄 — **상태 · 예매처 · 결제 금액.**
                     //
@@ -1322,9 +1314,9 @@ struct HoyolandDetailView: View {
                         : (e.isEventLive(nowMillis: nowMs()) ? "진행 중" : e.ticket.statusLabel)
                     let ticketMuted = phaseNow == .ended || e.isEventLive(nowMillis: nowMs())
                     HStack(spacing: 6) {
-                        hoyoBadge(ticketLabel, ticketMuted ? GLGColor.textSecondary : tone)
+                        GldsBadge(label: ticketLabel, tone: ticketMuted || e.ticket.isUndecided ? .neutral : .accent)
                         if !e.ticket.vendor.isEmpty {
-                            hoyoBadge(e.ticket.vendor, GLGColor.textSecondary)
+                            GldsBadge(label: e.ticket.vendor)
                         }
                         Spacer(minLength: 8)
                         if !e.ticket.priceLabel.isEmpty {
@@ -1341,9 +1333,9 @@ struct HoyolandDetailView: View {
                             .padding(.top, 4)
                     }
                     if !firstNoteLine.isEmpty || !e.ticket.openLabel.isEmpty {
-                        HoyolandHairline().padding(.top, 14).padding(.bottom, 13)
+                        HoyolandHairline().padding(.vertical, 14)
                         Text(firstNoteLine.isEmpty ? "\(e.ticket.openLabel) 오픈" : firstNoteLine)
-                            .font(.pretendard(size: 12.5)).foregroundStyle(GLGColor.textSecondary)
+                            .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     // ── 전체 보기 — 고르는 순서 · 조별 시각은 열 줄이 넘어 카드에 펼치면 이 카드가
@@ -1359,7 +1351,7 @@ struct HoyolandDetailView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.top, 11)
+                        .padding(.top, 12)
                     }
                     // 예매 버튼은 히어로 하나로 모았다 — 여기와 히어로에 같은 버튼이 두 번 서면
                     // 화면 한 장 안에서 같은 걸 두 번 권하는 셈이라 중복으로 읽힌다.
@@ -1377,19 +1369,19 @@ struct HoyolandDetailView: View {
      */
     @ViewBuilder private func onsiteSection(_ e: HoyolandEvent) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                // 「현장에서」 였던 자리 — 개막 전에도 보이는 섹션이라 행사 중에만 맞는 말이었다.
-                // 넷의 공통점은 "이 행사에서 볼 수 있는 것" 이고, 미리 보든 실제로 돌든 같다.
-                Text("둘러보기").font(.pretendard(size: 17, weight: .bold))
-                Spacer(minLength: 0)
+            // 「현장에서」 였던 자리 — 개막 전에도 보이는 섹션이라 행사 중에만 맞는 말이었다.
+            // 넷의 공통점은 "이 행사에서 볼 수 있는 것" 이고, 미리 보든 실제로 돌든 같다.
+            // 머리는 GLDS 섹션 부품 — 오른쪽 보조 12 #6C727A · 제목 → 내용 14(11/30).
+            GldsSection("둘러보기", top: 0, bottom: 0, horizontal: 0) {
+                EmptyView()
+            } trailing: {
                 // 종료 · 일정 미정이면 올라올 개막이 없다 — 부제를 뺀다.
                 if !e.phase(nowMillis: nowMs()).isOffSeason {
                     Text(e.isEventLive(nowMillis: nowMs()) ? "행사 중에는 여기가 먼저예요"
                                                             : "개막하면 맨 위로 올라와요")
-                        .font(.pretendard(size: 12.5)).foregroundStyle(GLGColor.textSecondary)   // 11.5 → 12.5(10/1)
+                        .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
                 }
             }
-            .padding(.bottom, 10)
             // 한 줄에 선 두 칸은 **높이를 맞춘다**(`fillHeight` + HStack 의 `fixedSize`). 부제가
             // 한 줄인 칸과 두 줄인 칸이 나란히 서면 카드 아래가 서로 다른 자리에서 끝나 격자가
             // 어긋나 보인다. 높이를 맞춘 뒤 글자는 칸 안에서 **세로 가운데**에 둔다.
@@ -1436,9 +1428,9 @@ struct HoyolandDetailView: View {
         switch kind {
         case .stage:
             NavigationLink { HoyolandStageView(event: e, entry: liveEntry, readOnly: readOnly) } label: {
-                // 지금 무대가 돌고 있으면 이 칸만 빨갛다 — 넷 중 **지금 열어야 하는 칸**이다.
+                // 지금 무대가 돌고 있으면 이 칸만 강조색 — 넷 중 **지금 열어야 하는 칸**이다(11/30 빨강을 걷었다).
                 onsiteTile("clock", "시간표", e.onsiteStageLine(nowMillis: nowMs()),
-                           subColor: e.isStageLiveNow(nowMillis: nowMs()) ? GLGLiveRed : nil,
+                           subColor: e.isStageLiveNow(nowMillis: nowMs()) ? accent.deep : nil,
                            fillHeight: true)
             }
             .buttonStyle(.plain)
@@ -1477,8 +1469,8 @@ struct HoyolandDetailView: View {
                     .frame(height: 20, alignment: .leading)
                 Text(title).font(.pretendard(size: 14, weight: .bold))
                     .foregroundStyle(GLGColor.textPrimary)
-                    .padding(.top, 9)
-                Text(sub).font(.pretendard(size: 11.5, weight: subColor == nil ? .regular : .bold))
+                    .padding(.top, 10)
+                Text(sub).font(.pretendard(size: 12, weight: subColor == nil ? .regular : .bold))
                     .foregroundStyle(subColor ?? GLGColor.textSecondary)
                     .lineLimit(2).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1509,7 +1501,7 @@ struct HoyolandDetailView: View {
                 Text(title).font(.pretendard(size: 14, weight: .bold))
                     .foregroundStyle(GLGColor.textPrimary)
                     .padding(.leading, 10)
-                Text(sub).font(.pretendard(size: 11.5))
+                Text(sub).font(.pretendard(size: 12))
                     .foregroundStyle(GLGColor.textSecondary)
                     .lineLimit(1)
                     .padding(.leading, 8)
@@ -1548,7 +1540,8 @@ struct HoyolandDetailView: View {
     @ViewBuilder private func programList(_ e: HoyolandEvent, title: String, list: [HoyolandProgram]) -> some View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.pretendard(size: 17, weight: .bold)).padding(.bottom, 2)
+            // GLDS 섹션 머리 — 목록 섹션이라 제목 → 첫 줄은 줄 위 여백(14)이 맡는다(11/30, 2 → 0).
+            GldsSection(title, top: 0, bottom: 0, horizontal: 0, titleGap: 0) { EmptyView() }
             // 한 장짜리 카드에 구분선으로 쌓다가 **항목당 카드**로 갈아탔다. 웰컴 키트가 들어오며
             // 항목이 다섯으로 늘고 본문이 여러 줄이 되자, 구분선 하나로는 어디서 끊기는지 안 보여
             // 글자 벽이 됐다. 굿즈·부스가 이미 카드 목록이라 규격도 그쪽에 맞춘다.
@@ -1563,11 +1556,7 @@ struct HoyolandDetailView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 8) {
                             if !pg.isEmpty {
-                                Text(e.stageLabel(game: pg))
-                                    .font(.pretendard(size: 9.5, weight: .black)).foregroundStyle(pc)
-                                    .padding(.horizontal, 6).padding(.vertical, 3)
-                                    .background(pc.opacity(0.14),
-                                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                hoyoGameBadge(e.stageLabel(game: pg), pc)
                             }
                             Text(p.title).font(.pretendard(size: 14, weight: .bold))
                                 .foregroundStyle(GLGColor.textPrimary)
@@ -1577,12 +1566,12 @@ struct HoyolandDetailView: View {
                             // 웰컴 키트처럼 구성품을 줄바꿈으로 늘어놓는 값이 있어 줄간을 넉넉히 준다.
                             HoyolandListText(text: p.desc, size: 13, lineSpacing: 5)
                                 .foregroundStyle(GLGColor.textSecondary)
-                                .padding(.top, 9)
+                                .padding(.top, 10)
                         }
                         if !p.deadline.isEmpty {
                             // 이미 지난 마감은 회색 — 강조색이면 아직 응모할 수 있는 것처럼 읽힌다.
-                            hoyoBadge(p.deadline, e.isDeadlinePast(deadline: p.deadline, nowMillis: nowMs())
-                                      ? GLGColor.textSecondary : accent.primary).padding(.top, 10)
+                            GldsBadge(label: p.deadline, tone: e.isDeadlinePast(deadline: p.deadline, nowMillis: nowMs())
+                                      ? .neutral : .accent).padding(.top, 10)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1618,8 +1607,8 @@ struct HoyolandDetailView: View {
                 Text("지난 행사").font(.pretendard(size: 17, weight: .bold))
                     .foregroundStyle(GLGColor.textPrimary)
                 Spacer(minLength: 0)
-                Text(pastExpanded ? "접기" : "펼치기")
-                    .font(.pretendard(size: 12, weight: .bold)).foregroundStyle(accent.primary)
+                Text(pastExpanded ? "접기" : "펼치기")   // 섹션 머리 오른쪽 액션 13 SemiBold(11/30)
+                    .font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(accent.primary)
                 Image(systemName: "chevron.down").font(.pretendard(size: 12, weight: .semibold))
                     .foregroundStyle(accent.primary)
                     .rotationEffect(.degrees(pastExpanded ? 180 : 0))
@@ -1665,8 +1654,6 @@ struct HoyolandDetailView: View {
 
 // MARK: - 홈·일정 탭 진입점
 
-/// NOW LIVE 배지 색 — 게임색 위에서도 읽히는 단 하나의 고정색(앱의 '임박' 주황과 같은 계열).
-private let GLGLiveRed = Color(hex: 0xFFE8634A)
 
 /**
  호요랜드 홈 카드 — 개막이 가까울 때(D-60 이내)만 뜨는 **한시적 광고 배너**.
@@ -1786,27 +1773,6 @@ struct HoyolandScheduleBanner: View {
 
 // MARK: - 공용 서브뷰
 
-/// 참여 게임 1줄 — 게임 태그 + 게임명 + 테마 제목.
-@MainActor
-@ViewBuilder private func lineupRow(_ item: HoyolandLineup) -> some View {
-    HStack(spacing: 12) {
-        // 빈 문자열·0 은 "지정 안 함"이라는 뜻 — GLGGameTag 의 nil 규약으로 옮긴다.
-        GLGGameTag(
-            game: item.game,
-            abbrOverride: item.abbr.isEmpty ? nil : item.abbr,
-            colorOverride: item.colorArgb == 0 ? nil : item.colorArgb
-        )
-        VStack(alignment: .leading, spacing: 2) {
-            Text(item.game).font(.pretendard(size: 13, weight: .bold))
-                .foregroundStyle(GLGColor.textPrimary)
-            Text(item.theme).font(.pretendard(size: 12.5))
-                .foregroundStyle(GLGColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: 0)
-    }
-}
-
 /// 지난 행사 1건 — 제목 + "종료" 배지 + 팩트 목록. 카드를 걷고 헤어라인 목록의 한 줄이 됐다(10/1).
 /// `trailing` — 제목 줄 오른쪽 끝(보관본이 있는 회차의 「상세 보기」). 비어 있으면 아무것도 서지 않는다.
 @MainActor
@@ -1814,7 +1780,7 @@ struct HoyolandScheduleBanner: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(title).font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
-                hoyoBadge("종료", GLGColor.textSecondary)
+                GldsBadge(label: "종료")
                 Spacer(minLength: 0)
                 trailing()
             }
@@ -1843,14 +1809,17 @@ extension View {
     }
 }
 
-/// 상태 배지 — [color] 12% 배경 + [color] 라벨(Compose GlgBadge 대응).
+/// 게임 라벨 · 상태 뱃지 — GLDS 「같은 틀의 다른 뱃지」(등급 뱃지와 같은 틀, 11/30): 높이 20 · 반경 6 · 좌우 7 · 12 Bold.
+/// 기본은 `color` 14% 면 + 같은 색 글자, `filled` 면 `color` 로 채우고 흰 글자(색 면 위 상태 뱃지 · 진행 중).
+/// 정보 뱃지(예매 상태 · 마감 · 메뉴 수)는 `GldsBadge` 를 쓴다. Android `HoyolandGameBadge` 와 같은 값.
 @MainActor
-/// 호요랜드 정보 넛지 배지 — 공용 배지보다 **한 단계 세게**(11 · Bold · 면 16%). 이 페이지의 배지는
-/// "지금 챙길 것" 이라 본문에 묻히면 안 된다(2026-09-15 요청). Android `HoyolandInfoBadge` 와 같은 값.
-@ViewBuilder private func hoyoBadge(_ label: String, _ color: Color) -> some View {
-    Text(label).font(.pretendard(size: 11, weight: .bold)).foregroundStyle(color)
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+func hoyoGameBadge(_ label: String, _ color: Color, filled: Bool = false) -> some View {
+    // 14% 면 위 글자는 면 대비 4.5 를 맞춘 짙은 게임색(11/30 Mia). 면은 원색 14%.
+    let text = filled ? Color.white : hoyoReadable(color, face: 0.14)
+    return Text(label).font(.pretendard(size: 12, weight: .bold)).foregroundStyle(text)
+        .lineLimit(1).fixedSize()
+        .padding(.horizontal, 7).frame(height: 20)
+        .background(filled ? color : color.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 }
 
 /// 라벨(고정폭) + 값 — 요약 카드용(한 줄에 들어가는 자리라 라벨 칸이 더 좁다).
@@ -1867,11 +1836,26 @@ extension View {
 @MainActor
 @ViewBuilder private func factRow(_ label: String, _ value: String) -> some View {
     HStack(alignment: .top, spacing: 0) {
-        Text(label).font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary).frame(width: 64, alignment: .leading)
-        Text(value).font(.pretendard(size: 13, weight: .medium)).foregroundStyle(GLGColor.textPrimary)
+        Text(label).font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary).frame(width: 64, alignment: .leading)
+        Text(value).font(.pretendard(size: 14, weight: .medium)).foregroundStyle(GLGColor.textPrimary)
             .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
     }
+}
+
+/// 글자용 짙은 색 — `color` 를 검정 쪽으로 섞어 글자가 얹히는 면 대비 4.5 를 맞춘다(11/30 QA, 공용 계산 `readableTextArgb`).
+/// `face` 는 그 색을 흰 바탕에 깐 비율(0 = 흰 바탕, 0.14 = 뱃지 면). 점 · 막대 · 면은 원색을 그대로 쓴다. Android `hoyoReadable` 과 같다.
+func hoyoReadable(_ color: Color, face: Double = 0) -> Color {
+    let argb = glgArgb64(color)
+    return Color(argb64: GameTextColorKt.readableTextArgb(argb: argb, background: GameTextColorKt.mixArgb(a: argb, b: 0xFFFFFFFF, t: 1 - face)))
+}
+
+/// SwiftUI Color → 0xAARRGGBB(불투명) — 공용 색 계산(Kotlin `readableTextArgb` 등)에 넘길 때 쓴다.
+func glgArgb64(_ c: Color) -> Int64 {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+    func ch(_ v: CGFloat) -> Int64 { Int64((min(max(v, 0), 1) * 255).rounded()) }
+    return (Int64(0xFF) << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(b)
 }
 
 /// Compose `lerp(a, b, t)` 대응 — 배너 그라디언트 두 끝을 accent 하나에서 만든다.
@@ -1897,15 +1881,11 @@ func glgMix(_ a: Color, _ b: Color, _ t: Double) -> Color {
 /// 조각 폭 — 절취선이 오른쪽 끝에서 이만큼 들어온 자리에 선다.
 let HoyolandTicketStubWidth: CGFloat = 100
 
-/// 시안의 회색 단계 — 앱 공용 토큰보다 한 단 짙다(흰 면 위 작은 글자의 대비를 맞춘 값).
+/// 시안의 회색 — 게임정보 카드는 GLDS 회색(#6C727A · 띠 · 헤어라인)으로 옮겼다(11/30). 남은 하나는 홈 배너가 쓴다.
 enum HoyolandTicketColor {
     static let subText = Color(hex: 0xFF4B5259)
-    static let labelText = Color(hex: 0xFF5E666E)
-    static let chevron = Color(hex: 0xFF8A9099)
-    static let tileBg = Color(hex: 0xFFF2F4F7)
+    /// 절취선 — 시그니처라 남긴다.
     static let rule = Color(hex: 0xFFDDE1E6)
-    /// 게임정보 카드의 정보 줄(예매 · 장소) 사이 실선.
-    static let rowDivider = Color(hex: 0xFFE8EBEF)
 }
 
 /// 조각 · 머리글 색 — 강조색을 짙은 남색으로 55% 가라앉힌다(흰 글자가 얹힌다).
@@ -1964,7 +1944,8 @@ struct HoyolandTicketKicker: View {
     let text: String
     let deep: Color
     var body: some View {
-        Text(text).font(.pretendard(size: 11, weight: .heavy)).tracking(1.1)
+        // 12 Bold · 자간 0(11/30 — 11 Heavy · 자간 1.1 대문자 결을 걷었다). 홈 배너도 같은 부품이다.
+        Text(text).font(.pretendard(size: 12, weight: .bold))
             .foregroundStyle(deep).lineLimit(1)
     }
 }
@@ -1977,8 +1958,8 @@ struct HoyolandTicketStub: View {
     var sub: String? = nil
 
     var body: some View {
-        VStack(spacing: 3) {
-            Text(cap).font(.pretendard(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.95)).lineLimit(1)
+        VStack(spacing: 4) {
+            Text(cap).font(.pretendard(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.95)).lineLimit(1)
             Text(big).font(.pretendard(size: big.count > 4 ? 22 : 30, weight: .black)).foregroundStyle(.white)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if let sub, !sub.isEmpty {

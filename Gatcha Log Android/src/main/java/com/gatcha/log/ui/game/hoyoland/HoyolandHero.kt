@@ -39,7 +39,7 @@ import com.gatcha.log.data.HoyolandEvent
 import com.gatcha.log.data.HoyolandPhase
 import com.gatcha.log.data.StageSlot
 import com.gatcha.log.data.HoyolandTicketStatus
-import com.gatcha.log.ui.game.LiveRed
+import com.gatcha.log.ui.game.HoyolandGameBadge
 import com.gatcha.log.ui.game.HoyolandHairline
 import com.gatcha.log.ui.components.glgDetailContentTop
 import com.gatcha.log.ui.components.GldsButton
@@ -51,6 +51,8 @@ import com.gatcha.log.ui.theme.LocalAccentDeep
 import com.gatcha.log.ui.theme.TextPrimary
 import com.gatcha.log.ui.theme.TextSecondary
 import com.gatcha.log.ui.theme.toColor
+import com.gatcha.log.ui.theme.readableTextArgb
+import androidx.compose.ui.graphics.toArgb
 
 
 /**
@@ -69,7 +71,7 @@ import com.gatcha.log.ui.theme.toColor
  *
  * - 큰 고정폭 숫자 — 자릿수가 줄어도 폭이 안 흔들린다
  * - 칸으로 끊은 게이지 — 연속 막대보다 "얼마나 왔나"가 눈금으로 읽힌다
- * - 영문 소캡스 라벨 — 값이 한국어라 라벨은 짧은 영문이 덜 시끄럽다
+ * - 라벨 · 단계는 한국어 12 · 자간 0(11/30 — 영문 대문자 자간 라벨을 걷었다. 행사명 `HOYOLAND 2026` 만 영문)
  *
  * @param onTicket 예매처로. 살 수 없는 상태면 눌리지 않는다.
  * @param onMap 지도 앱으로.
@@ -147,19 +149,19 @@ fun HoyolandHero(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color.White.copy(alpha = 0.72f))
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
                     ) {
-                        HudField("DATE", e.periodLongLabel)
-                        Spacer(Modifier.height(11.dp))
-                        HudField("PLACE", e.venueShort)
+                        HudField("일시", e.periodLongLabel)
+                        Spacer(Modifier.height(12.dp))
+                        HudField("장소", e.venueShort)
                         // ── 내 입장권 — **정해 둔 사람에게만** 뜬다. 기간·장소는 누구에게나 같은
                         // 값이지만 이 줄만 내 값이라, 있으면 제일 먼저 찾게 되는 줄이 된다.
                         // 고른 날을 **전부** 건다(나흘을 한눈에 봐야 하는 값이다).
                         // 끝난 행사의 표는 더 쓸 데가 없다 — 종료 뒤엔 걷는다.
                         val entryLines = if (ended) emptyList() else e.entryLines(entry)
                         if (entryLines.isNotEmpty()) {
-                            Spacer(Modifier.height(11.dp))
-                            HudField("MY PASS", entryLines.joinToString("\n"), valueColor = deep)
+                            Spacer(Modifier.height(12.dp))
+                            HudField("내 입장권", entryLines.joinToString("\n"), valueColor = deep)
                         }
                     }
                 }
@@ -215,71 +217,56 @@ private fun HudLabelRow(e: HoyolandEvent, phase: HoyolandPhase, ended: Boolean) 
     val deep = LocalAccentDeep.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            // 머리줄은 **영문 대문자**다(`HOYOLAND 2026`). 바로 아래 큰 숫자·영문 단계 배지와
-            // 같은 결로 서야 패널이 한 덩이로 읽힌다 — 한글 행사명은 그 사이에서 혼자 튀었다.
-            // 행사 중에는 며칠째인지가 붙는데, 그것도 영문(`DAY 1`)으로 맞춘다.
+            // 머리줄은 영문 행사명(`HOYOLAND 2026`) — 입장권 표기라 영문을 남기고 자간은 0(11/30).
+            // 행사 중에는 며칠째인지가 붙는다(「1일차」, 카운트다운과 같은 말).
             if (phase.isEventLive && e.dayOrdinal() > 0) {
-                "${e.editionLabel} · DAY ${e.dayOrdinal()}"
+                "${e.editionLabel} · ${e.dayOrdinal()}일차"
             } else {
                 e.editionLabel
             },
             // 머리줄에 **크기와 색**을 준다 — 패널에서 제일 먼저 읽히는 줄이 되어야 아래 숫자가
             // 무엇의 D-day 인지 바로 붙는다. 색은 글자용 `LocalAccentDeep`(대비 5.2).
-            fontSize = 17.sp, fontWeight = FontWeight.Black, color = deep,
-            letterSpacing = 1.sp,
+            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = deep,
         )
         Spacer(Modifier.weight(1f))
         val stage = when (phase) {
-            HoyolandPhase.UPCOMING -> "UPCOMING"
-            HoyolandPhase.TOMORROW -> "TOMORROW"
-            HoyolandPhase.TODAY -> "TODAY"
-            HoyolandPhase.ONGOING -> "ONGOING"
-            HoyolandPhase.ENDED -> "ENDED"
-            HoyolandPhase.TBA -> "TBA"
+            HoyolandPhase.UPCOMING -> "개막 전"
+            HoyolandPhase.TOMORROW -> "내일 개막"
+            HoyolandPhase.TODAY -> "오늘 개막"
+            HoyolandPhase.ONGOING -> "진행 중"
+            HoyolandPhase.ENDED -> "종료"
+            HoyolandPhase.TBA -> "일정 미정"
         }
-        Text(
-            stage,
-            // 머리줄(17sp) 옆에 서는 배지 — 9.5sp 로는 같은 줄에서 곁다리처럼 읽혔다.
-            // 이 배지가 답하는 건 "지금 어느 단계인가" 라 행사명 다음으로 먼저 읽혀야 한다.
-            fontSize = 12.sp, fontWeight = FontWeight.Black,
-            color = when {
-                phase.isEventLive || ended -> Color.White
-                else -> deep
-            },
-            letterSpacing = 1.2.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(
-                    when {
-                        // 진행 중만 **면이 찬 빨강**이다 — 다른 단계와 같은 옅은 배지로 두면
-                        // "지금 열리고 있다" 가 배지에서 안 읽힌다.
-                        phase.isEventLive -> LiveRed
-                        // 종료 · 일정 미정은 **진한 회색 채움**에 흰 글자 — 옅은 회색 면(#F0F0F0)은 패널의 옅은
-                        // 강조색과 밝기가 같아 배지가 면으로 서지 않았다(10/6 지적). 진행 중(빨강 채움)과 같은 결이다.
-                        ended -> TextSecondary
-                        else -> accent.copy(alpha = 0.16f)
-                    },
-                )
-                .padding(horizontal = 9.dp, vertical = 4.5.dp),
-        )
+        // 단계 뱃지 — GLDS 뱃지 틀(20 · 반경 6 · 좌우 7 · 12). 개막 전 · 내일 · 오늘은 Accent,
+        // 진행 중은 강조색 채움(11/30 — 급한 경고색 #E8634A 를 걷었다), 종료 · 일정 미정은 「색 면 위 상태 뱃지」(#6C727A 면 · 흰 글자).
+        when {
+            phase.isEventLive -> HoyolandGameBadge(stage, accent, filled = true)
+            ended -> HoyolandGameBadge(stage, TextSecondary, filled = true)
+            else -> com.gatcha.log.ui.components.GldsBadge(stage, tone = com.gatcha.log.ui.components.GldsBadgeTone.Accent)
+        }
     }
 }
 
 /**
  * 지금 무대 — 행사 중 히어로의 주인공.
  *
- * 제목이 가장 크고, 그 아래로 시각 · 게임 · 남은 시간이 붙는다. 진행 바가 빨강인 이유는
- * 이 줄만 **지금 이 순간에 묶인 값**이라서다(다른 값은 하루 종일 그대로다).
+ * 제목이 가장 크고, 그 아래로 시각 · 게임 · 남은 시간이 붙는다. 점 · 진행 바 · 남은 시간은 그 무대의 게임색
+ * (공통 무대면 강조색, 11/30 — 급한 경고색 #E8634A 를 걷었다). 이 줄만 **지금 이 순간에 묶인 값**이다.
  */
 @Composable
 private fun HeroLiveStage(e: HoyolandEvent, live: StageSlot) {
     val next = e.nextStageSlot()
+    val liveRaw = e.stageColor(live.slot.game)
+    // 점 · 진행 막대(글자가 아님)는 게임색 원색, 글자는 히어로 패널(강조색 10%) 대비 4.5 를 맞춘 짙은 게임색(11/30 QA).
+    val liveColor = if (liveRaw == 0L) LocalAccent.current else liveRaw.toColor()
+    val panelArgb = com.gatcha.log.ui.theme.mixArgb(LocalAccent.current.toArgb().toLong() and 0xFFFFFFFFL, 0xFFFFFFFFL, 0.90)
+    val liveText = if (liveRaw == 0L) LocalAccentDeep.current else readableTextArgb(liveRaw, panelArgb).toColor()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(LiveRed))
-        Spacer(Modifier.width(5.dp))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(liveColor))
+        Spacer(Modifier.width(6.dp))
         Text(
-            if (live.slot.desc.isNotBlank()) "LIVE · ${live.slot.desc.lineSequence().first().trim()}" else "LIVE",
-            fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = LiveRed, letterSpacing = 0.7.sp,
+            if (live.slot.desc.isNotBlank()) "진행 중 · ${live.slot.desc.lineSequence().first().trim()}" else "진행 중",
+            fontSize = 12.sp, fontWeight = FontWeight.Bold, color = liveText,
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
@@ -295,24 +282,24 @@ private fun HeroLiveStage(e: HoyolandEvent, live: StageSlot) {
         fontSize = 13.sp, color = TextSecondary,
         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
     )
-    Spacer(Modifier.height(13.dp))
+    Spacer(Modifier.height(14.dp))
     Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(DividerColor)) {
         Box(
             Modifier
                 .fillMaxWidth(live.progress.coerceIn(0f, 1f))
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(LiveRed),
+                .background(liveColor),
         )
     }
     if (live.remainMin > 0) {
-        Spacer(Modifier.height(7.dp))
-        Text("${live.remainMin}분 남음", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LiveRed)
+        Spacer(Modifier.height(8.dp))
+        Text("${live.remainMin}분 남음", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = liveText)
     }
     if (next != null) {
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(HeroDivider))
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("다음 ", fontSize = 12.sp, color = TextSecondary)
             Text(
@@ -339,7 +326,8 @@ private fun HeroCountdown(e: HoyolandEvent, phase: HoyolandPhase, ended: Boolean
     val notice = e.topNotice()
     if (ended) {
         // 일정 미정(TBA)도 이 자리 — 셀 날짜가 없으니 숫자 대신 한 마디.
-        Text(if (phase == HoyolandPhase.TBA) e.statusLabel() else "EVENT ENDED", fontSize = 24.sp, fontWeight = FontWeight.Black, color = TextSecondary, letterSpacing = 1.sp)
+        // 「종료」 · 「일정 미정」 — 영문 EVENT ENDED · 자간 1 을 걷었다(11/30).
+        Text(e.statusLabel(), fontSize = 24.sp, fontWeight = FontWeight.Black, color = TextSecondary)
         if (notice.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             HoyolandListText(notice, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
@@ -363,7 +351,7 @@ private fun HeroCountdown(e: HoyolandEvent, phase: HoyolandPhase, ended: Boolean
             // (고정폭 숫자라 자릿수가 바뀌어도 이 값이 흔들리지 않는다).
             modifier = Modifier.alignByBaseline().offset(x = (-5).dp),
         )
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             unit,
             fontSize = 13.sp, color = TextSecondary,
@@ -388,42 +376,41 @@ private fun HeroGauge(e: HoyolandEvent) {
     val deep = LocalAccentDeep.current
     val cells = 14
     val filled = (e.progress().coerceIn(0f, 1f) * cells).toInt().coerceAtLeast(1)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(cells) { i ->
             Box(
                 Modifier
                     .weight(1f)
                     .height(6.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
+                    .clip(RoundedCornerShape(2.dp))
                     .background(if (i < filled) accent else DividerColor),
             )
         }
     }
-    Spacer(Modifier.height(7.dp))
+    Spacer(Modifier.height(8.dp))
     fun tick(ymd: String): String {
         val p = ymd.split("-")
         return if (p.size < 3) ymd else "${p[1].trimStart('0')}.${p[2].trimStart('0')}"
     }
     Row(Modifier.fillMaxWidth()) {
-        Text("발표 ${tick(e.announceYmd)}", fontSize = 10.sp, color = TextSecondary)
+        Text("발표 ${tick(e.announceYmd)}", fontSize = 11.sp, color = TextSecondary)
         Spacer(Modifier.weight(1f))
         Text(
             e.ticket.openLabel.ifBlank { "예매 ${e.ticket.statusLabel}" },
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             color = if (e.ticket.isUndecided) TextSecondary else deep,
         )
         Spacer(Modifier.weight(1f))
-        Text("개막 ${tick(e.startYmd)}", fontSize = 10.sp, color = TextSecondary)
+        Text("개막 ${tick(e.startYmd)}", fontSize = 11.sp, color = TextSecondary)
     }
 }
 
-/** 라벨 한 줄 — 영문 소캡스 라벨 + 한국어 값. 라벨은 작고 흐리게 둬 값이 먼저 읽힌다. */
+/** 라벨 한 줄 — 보조 라벨 + 값. 라벨은 작고 흐리게 둬 값이 먼저 읽힌다. */
 @Composable
 private fun HudField(label: String, value: String, valueColor: Color = TextPrimary) {
-    // 영문 소캡스 라벨. PERIOD · VENUE 에서 **한 낱말 더 흔한 말**로 바꿨다 — 값이 한국어라
-    // 라벨은 눈이 스치듯 지나가는 자리고, 거기서 굳이 사전에서 찾을 단어를 쓸 이유가 없다.
-    Text(label, fontSize = 9.sp, fontWeight = FontWeight.Black, color = TextSecondary, letterSpacing = 1.1.sp)
-    Spacer(Modifier.height(3.dp))
+    // 한국어 라벨 12 #6C727A · 자간 0(일시 · 장소 · 내 입장권, 11/30) — 영문 대문자 9 · 자간 1.1 을 걷었다.
+    Text(label, fontSize = 12.sp, color = TextSecondary)
+    Spacer(Modifier.height(4.dp))
     Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = valueColor, lineHeight = 18.sp)
 }
 
@@ -549,14 +536,13 @@ fun HoyolandLineupSection(e: HoyolandEvent, onOpenGame: (String) -> Unit) {
     // 제목이 두 종류로 갈리고 설명도 딴 자리에서 떠 있었다.
     // 카드를 걷었다(10/1) — 섹션이 화면 폭이라 좌우 20 은 여기서 직접 둔다. 줄은 화면 끝까지 닿아야
     // 지금 무대 줄의 옅은 게임색 면이 가장자리까지 깔린다(호출부는 위아래 여백만 준다).
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.Bottom) {
-        Text("라인업", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Spacer(Modifier.weight(1f))
-        if (e.lineup.any { it.url.isNotBlank() }) {
-            Text("누르면 게임 공지로 가요", fontSize = 12.5.sp, color = TextSecondary)
-        }
-    }
-    Spacer(Modifier.height(6.dp))
+    // 섹션 머리는 GLDS 부품(11/30). 목록 섹션이라 제목 → 첫 줄은 줄 위 여백 12 가 맡는다(titleGap 0).
+    com.gatcha.log.ui.components.GldsSection(
+        title = "라인업", top = 0.dp, bottom = 0.dp, titleGap = 0.dp,
+        trailing = if (e.lineup.any { it.url.isNotBlank() }) {
+            { Text("누르면 게임 공지로 가요", fontSize = 12.sp, color = TextSecondary) }
+        } else null,
+    ) {}
     Column(Modifier.fillMaxWidth()) {
         e.lineup.forEachIndexed { i, item ->
             if (i > 0) Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(1.dp).background(HoyolandHairline))
@@ -598,11 +584,11 @@ private fun HoyolandLineupRow(
                 .clip(RoundedCornerShape(2.dp))
                 .background(c.copy(alpha = if (dim) 0.45f else 1f)),
         )
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 item.game,
-                fontSize = 13.5.sp,
+                fontSize = 14.sp,
                 fontWeight = if (live) FontWeight.ExtraBold else FontWeight.Bold,
                 color = if (dim) TextSecondary else TextPrimary,
                 maxLines = 1,
@@ -614,10 +600,11 @@ private fun HoyolandLineupRow(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     caption,
-                    fontSize = 12.5.sp,   // 11.5 → 12.5 가독성(10/1)
+                    fontSize = 12.sp,   // 보조 12(11/30)
                     fontWeight = if (live || status.endsWith("다음 무대")) FontWeight.Bold else FontWeight.Normal,
                     color = when {
-                        live -> c
+                        // 6% 게임색 면 위 — 대비 4.5 를 맞춘 짙은 게임색(11/30 QA).
+                        live -> com.gatcha.log.ui.game.hoyoReadable(c, face = 0.06)
                         status.endsWith("다음 무대") -> LocalAccentDeep.current
                         dim -> TextSecondary.copy(alpha = 0.7f)
                         else -> TextSecondary
@@ -629,15 +616,9 @@ private fun HoyolandLineupRow(
         }
         if (live) {
             Spacer(Modifier.width(8.dp))
-            Text(
-                "LIVE",
-                fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = Color.White,
-                letterSpacing = 0.5.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(LiveRed)
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-            )
+            // 그 게임색 채움 · 12(11/30 — LIVE 빨강 9.5 · 자간을 걷었다).
+            // 채움 바탕은 흰 글자 대비 4.5 를 맞춘 짙은 게임색(11/30 QA).
+            HoyolandGameBadge("진행 중", readableTextArgb(lineupArgbOf(item)).toColor(), filled = true)
         } else if (linked) {
             Spacer(Modifier.width(8.dp))
             Text("\u203A", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextSecondary.copy(alpha = 0.55f))
@@ -646,9 +627,7 @@ private fun HoyolandLineupRow(
 }
 
 /** 게임 색 — config 가 주면 그 값, 없으면 `GameData` 기본값. */
-private fun lineupColorOf(item: com.gatcha.log.data.HoyolandLineup): Color =
-    if (item.colorArgb != 0L) {
-        item.colorArgb.toColor()
-    } else {
-        com.gatcha.log.data.GameData.colorFor(item.game).toColor()
-    }
+private fun lineupColorOf(item: com.gatcha.log.data.HoyolandLineup): Color = lineupArgbOf(item).toColor()
+
+private fun lineupArgbOf(item: com.gatcha.log.data.HoyolandLineup): Long =
+    if (item.colorArgb != 0L) item.colorArgb else com.gatcha.log.data.GameData.colorFor(item.game)

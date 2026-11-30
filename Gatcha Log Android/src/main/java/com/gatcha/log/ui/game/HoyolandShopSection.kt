@@ -2,9 +2,9 @@
 // HoyolandSection.kt 에서 옮겼다(27.52.0).
 package com.gatcha.log.ui.game
 
+import com.gatcha.log.ui.components.GldsBottomSheet
 import com.gatcha.log.ui.components.gldsToastObstacle
-import com.gatcha.log.ui.components.GldsToastLayer
-import com.gatcha.log.ui.components.LightSystemBarsInWindow
+import com.gatcha.log.ui.components.glgHeaderSurface
 import com.gatcha.log.ui.game.hoyoland.HoyolandListText
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +25,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +133,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.hoyolandGoodsItems(
             // 빈 상태도 카드 없이 글만(10/1).
                 Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = top, bottom = 20.dp)) {
                     Text("판매 목록은 아직 공개 전이에요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         "품목과 가격이 나오면 이 자리에 채워져요.\n지난 행사는 개막 1~2주 전에 나왔어요.",
                         fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp,
@@ -152,17 +151,17 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.hoyolandGoodsItems(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("가격대", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)   // 11.5 → 12.5(10/1)
+                    Text("가격대", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextSecondary)   // 지표 줄 라벨 12 · 값 15 Bold(11/30)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         e.goodsPriceRange().substringBefore(" · "),
-                        fontSize = 16.sp, fontWeight = FontWeight.Black, color = TextPrimary,
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     )
                 }
                 Text(
                     e.goodsPriceRange().substringAfter(" · ", ""),
-                    fontSize = 12.sp, color = TextThird,   // 11 → 12(10/1)
+                    fontSize = 12.sp, color = TextSecondary,   // 11 → 12(10/1)
                 )
             }
     }
@@ -191,10 +190,10 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.hoyolandGoodsItems(
     // (SectionPage 가 Box.align(BottomCenter) 로 얹는다) 여기서 비운 만큼만 안전해진다.
     //
     // **제스처 바 높이는 여기서 더하지 않는다** — 게으른 목록(flat)의 아래 여백이 이미 [제스처 바] 다.
-    // 여기엔 목록 섹션의 아래 20 + 바 몸통(위 12 + 알약 ≈ 46 + 아래 8 = 66)만 둔다(GLDS 2.0, 10/1).
+    // 여기엔 목록 섹션의 아래 20 + 바 몸통(위 12 + 바 56 + 아래 8 = 76)만 둔다(GLDS 2.0, 10/1 · 바 56 은 11/30 시안 S2).
     // **담은 게 없으면 바도 없다** — 그땐 섹션 아래 20 만.
     item(key = "bottomSpace") {
-        Spacer(Modifier.height(if (e.cartKindCount(cart) == 0) 20.dp else 86.dp))
+        Spacer(Modifier.height(if (e.cartKindCount(cart) == 0) 20.dp else 96.dp))
     }
 }
 
@@ -222,7 +221,6 @@ private fun HoyolandGoodsCard(
     /** 지난 회차 — 오른쪽 담기 열을 세우지 않는다. */
     readOnly: Boolean = false,
 ) {
-    val accent = LocalAccent.current
     val raw = e.stageColor(item.game)
     val c = if (raw == 0L) TextSecondary else raw.toColor()
     val label = if (item.game.isBlank()) "공용" else e.stageLabel(item.game)
@@ -255,7 +253,7 @@ private fun HoyolandGoodsCard(
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                     // 기본값(Low)은 늘리거나 줄여 그릴 때 계단이 진다 — 원본이 192~300px 이라 iOS 보다 거칠게 보였다.
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                    modifier = Modifier.fillMaxSize().padding(3.dp),
+                    modifier = Modifier.fillMaxSize().padding(4.dp),
                 )
                 // 확대 표시 — 누르면 크게 볼 수 있다는 것만 알린다.
                 // 글자(⤢)로 그렸더니 기기 글꼴에 그 기호가 없어 **세모로 깨져** 보였다(갤럭시). 아이콘으로 그린다.
@@ -273,17 +271,17 @@ private fun HoyolandGoodsCard(
             } else {
                 Text(
                     label,
-                    fontSize = 9.5.sp, fontWeight = FontWeight.Black,
-                    color = c,
-                    textAlign = TextAlign.Center, lineHeight = 11.sp, maxLines = 2,
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold,   // 보조 12(11/30, 9.5 Black → 12 Bold)
+                    color = hoyoReadable(c, face = 0.12),   // 12% 면 대비 4.5(11/30 QA)
+                    textAlign = TextAlign.Center, lineHeight = 14.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 3.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 20.sp)   // 13 → 15(10/1)
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(6.dp))
             // 가격은 **이름 바로 아래 왼쪽**이다. 예전엔 오른쪽 담기 버튼 위에 얹혀 있었는데,
             // 그 열은 버튼 폭(≈26dp 높이의 알약)에 갇혀 있어 값을 키울 자리가 없었고 버튼과
             // 시선을 나눠 가졌다. 이름 밑으로 내리면 폭 제약이 사라져 한 단계 더 키울 수 있고,
@@ -293,27 +291,19 @@ private fun HoyolandGoodsCard(
             // 따라간다. 첫 합성에서는 애니메이션이 없다(animateIntAsState 가 목표값에서 시작한다)
             // — 스크롤로 카드가 들어올 때마다 0 부터 세면 목록 전체가 요동친다.
             //
-            // 색도 같이 흐른다: 담는 순간 먹색 → 강조색. tnum 고정폭이라 굴러가는 동안에도
-            // 자릿수가 흔들리지 않는다.
+            // tnum 고정폭이라 굴러가는 동안에도 자릿수가 흔들리지 않는다.
             val shownPrice by animateIntAsState(
                 targetValue = if (quantity > 0) item.price * quantity else item.price,
                 animationSpec = glgStandardSpec(),
                 label = "goodsPrice",
             )
-            val priceColor by animateColorAsState(
-                targetValue = when {
-                    item.price <= 0 -> TextThird
-                    quantity > 0 -> accent
-                    else -> TextPrimary
-                },
-                animationSpec = glgStandardSpec(),
-                label = "goodsPriceColor",
-            )
+            // 담아도 가격은 먹색 그대로(11/30 시안 S2) — 담은 줄은 뒤의 「단가 × 수량」 보조 줄이 알린다.
+            val priceColor = if (item.price <= 0) TextSecondary else TextPrimary
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     if (item.price <= 0) "미정" else e.wonLabel(shownPrice),
-                    fontSize = if (item.price > 0) 16.sp else 13.sp,   // 「미정」은 값이 아니라 보조 글자 13
-                    fontWeight = FontWeight.Black,
+                    fontSize = if (item.price > 0) 15.sp else 13.sp,   // 값 15 Bold(11/30). 「미정」은 값이 아니라 보조 글자 13
+                    fontWeight = FontWeight.Bold,
                     color = priceColor,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 )
@@ -322,7 +312,7 @@ private fun HoyolandGoodsCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "${e.wonLabel(item.price)} × $quantity",
-                        fontSize = 12.sp, color = TextThird,   // 11 → 12(10/1)
+                        fontSize = 12.sp, color = TextSecondary,   // 11 → 12(10/1)
                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                     )
                 }
@@ -331,9 +321,9 @@ private fun HoyolandGoodsCard(
             // 글자가 두 번 나온다. 갈래(분류)도 싣지 않는다 — '아크릴 스탠드' 처럼 이름과 거의
             // 같은 말이 한 줄 아래 또 나오고, 고를 때 실제로 쓰이는 값은 가격과 한정 여부다.
             if (item.noteRest.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 // 구성품이 긴 품목(테마 패키지)은 note 안에 줄바꿈이 들어 있어 두 줄이 된다.
-                Text(item.noteRest, fontSize = 12.sp, color = c, lineHeight = 17.sp)   // 11 → 12(10/1)
+                Text(item.noteRest, fontSize = 12.sp, color = hoyoReadable(c), lineHeight = 17.sp)   // 글자는 흰 바탕 대비 4.5 짙은 게임색(11/30 QA)
             }
             // 행사 한정 조건 — 사기 전에 걸리는 값이라 '가격 미정' 안내와 같은 경고색. 둘 다 없는 품목은 줄을 세우지 않는다.
             // '호요랜드2026 시리즈' 는 **이 행사에서만 파는 물건**이라 배지로 뺀다 — 놓치면 끝이다.
@@ -342,18 +332,13 @@ private fun HoyolandGoodsCard(
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (item.seriesLabel.isNotBlank()) {
-                        Text(
-                            item.seriesLabel,
-                            fontSize = 11.sp, fontWeight = FontWeight.Black, color = WarnText,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(WarnText.copy(alpha = 0.14f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                        if (item.limitLabel.isNotBlank()) Spacer(Modifier.width(7.dp))
+                        // GLDS 정보 뱃지 Neutral(11/30) — 11 Black 캡슐을 걷었다.
+                        com.gatcha.log.ui.components.GldsBadge(item.seriesLabel)
+                        if (item.limitLabel.isNotBlank()) Spacer(Modifier.width(6.dp))
                     }
                     if (item.limitLabel.isNotBlank()) {
-                        Text(item.limitLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WarnText)
+                        // 구매 제한도 시트와 같은 GLDS 정보 뱃지 Neutral(11/30 Mia).
+                        com.gatcha.log.ui.components.GldsBadge(item.limitLabel)
                     }
                 }
             }
@@ -419,16 +404,13 @@ internal fun HoyolandGoodsImageSheet(
     val raw = e.stageColor(item.game)
     val c = if (raw == 0L) TextSecondary else raw.toColor()
     val quantity = cart.quantityOf(item.name)
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    GldsBottomSheet(
+        onDismiss = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
     ) {
         // 시트는 별도 창 — 토스트도 이 창 위에 그린다(GLDS 2.1 토스트, 10/15).
-        GldsToastLayer {
-        LightSystemBarsInWindow()
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp).navigationBarsPadding().padding(bottom = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp),
         ) {
             Box(
                 Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(18.dp)).background(CartRowBg),
@@ -436,9 +418,9 @@ internal fun HoyolandGoodsImageSheet(
                 HoyolandZoomableImage(item.imageUrl, item.name)
             }
             Spacer(Modifier.height(12.dp))
-            HoyolandSheetBadge(if (item.game.isBlank()) "공용" else e.stageLabel(item.game), c)
-            Spacer(Modifier.height(7.dp))
-            Text(item.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 24.sp)
+            HoyolandGameBadge(if (item.game.isBlank()) "공용" else e.stageLabel(item.game), c)
+            Spacer(Modifier.height(8.dp))
+            Text(item.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 24.sp)   // 시트 제목 17 Bold(11/30)
             Spacer(Modifier.height(4.dp))
             Text(
                 if (item.price > 0) e.wonLabel(item.price) else "가격 미정",
@@ -447,19 +429,13 @@ internal fun HoyolandGoodsImageSheet(
             )
             if (item.noteRest.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(item.noteRest, fontSize = 12.sp, color = c, lineHeight = 17.sp)
+                Text(item.noteRest, fontSize = 12.sp, color = hoyoReadable(c), lineHeight = 17.sp)
             }
             val badges = listOf(item.seriesLabel, item.limitLabel).filter { it.isNotBlank() }
             if (badges.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    badges.forEach {
-                        Text(
-                            it, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = WarnText,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(WarnBg)
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
-                        )
-                    }
+                    badges.forEach { com.gatcha.log.ui.components.GldsBadge(it) }   // 시리즈 · 구매 제한 — Neutral(11/30)
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -494,7 +470,6 @@ internal fun HoyolandGoodsImageSheet(
                 }
             }
         }
-        }
     }
 }
 
@@ -511,7 +486,6 @@ internal fun HoyolandGoodsImageSheet(
 @Composable
 private fun HoyolandGuideContent(text: String) {
     val groups = remember(text) { HoyolandText.guideGroups(text) }
-    val accent = LocalAccent.current
     // 묶음마다 깔던 회색 면을 걷고 헤어라인으로 가른다(10/1).
     Column {
         groups.forEachIndexed { i, g ->
@@ -520,11 +494,11 @@ private fun HoyolandGuideContent(text: String) {
                 Modifier.fillMaxWidth().padding(vertical = 14.dp),
             ) {
                 if (g.title.isNotBlank()) {
-                    Text(g.title, fontSize = 12.5.sp, fontWeight = FontWeight.Black, color = accent)
+                    Text(g.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextSecondary)   // 묶음 머리 13 Bold #6C727A(11/30)
                     Spacer(Modifier.height(8.dp))
                 }
                 g.rows.forEachIndexed { i, r ->
-                    if (i > 0) Spacer(Modifier.height(9.dp))
+                    if (i > 0) Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth()) {
                         // 이름은 **한 줄**(10/6) — 78 을 넘는 이름(「가을축제 스페셜 굿즈」)은 접지 않고 칸이 늘어 값을 민다.
                         // 짧은 이름은 예전처럼 78 칸이고, 긴 이름만 값과 10 을 띄운다. iOS · 어드민 미리보기와 같다.
@@ -536,7 +510,7 @@ private fun HoyolandGuideContent(text: String) {
                         }
                         Column(Modifier.weight(1f)) {
                             if (r.value.isNotBlank()) {
-                                Text(r.value, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = TextPrimary, lineHeight = 19.sp)
+                                Text(r.value, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary, lineHeight = 20.sp)
                             }
                             r.subs.forEach {
                                 Spacer(Modifier.height(2.dp))
@@ -559,22 +533,22 @@ internal fun HoyolandGuideSheet(
     title: String = "굿즈존 이용 안내",
     subtitle: String = "모든 게임 굿즈존 공통 · 공식 공지 기준",
 ) {
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    GldsBottomSheet(
+        onDismiss = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
     ) {
         // 시트는 별도 창 — 토스트도 이 창 위에 그린다(GLDS 2.1 토스트, 10/15).
-        GldsToastLayer {
-        LightSystemBarsInWindow()
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             // 본문만 스크롤한다 — 닫기는 **늘 아래에 보인다**(2026-09-15 요청). 안내가 길어 시트를 꽉 채우면
             // 닫기가 스크롤 끝에 숨어 끌어내리는 것 말고는 닫을 방법이 안 보였다.
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             ) {
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Spacer(Modifier.height(3.dp))
+                // 제목 줄 32 — 위 12 는 시트 틀(GldsBottomSheet)이 둔다(11/30, 필터 시트와 같은 값).
+                Box(Modifier.height(32.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)   // 시트 제목 17 Bold · 좌우 20(11/30)
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(subtitle, fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(14.dp))
                 HoyolandGuideContent(text)
@@ -582,22 +556,13 @@ internal fun HoyolandGuideSheet(
             }
             com.gatcha.log.ui.components.GldsButton(
                 "닫기", onClick = onDismiss,
-                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp).fillMaxWidth().gldsToastObstacle(),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp).fillMaxWidth().gldsToastObstacle(),
                 variant = com.gatcha.log.ui.components.GldsVariant.Secondary,
             )
-        }
         }
     }
 }
 
-@Composable
-internal fun HoyolandSheetBadge(text: String, color: Color) {
-    Text(
-        text, fontSize = 10.sp, fontWeight = FontWeight.Black, color = color,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    )
-}
 
 /**
  * 두 손가락 확대 — 떼면 제자리로 돌아온다.
@@ -651,17 +616,18 @@ private fun GoodsStepButton(label: String, onClick: () -> Unit) {
 }
 
 /**
- * 굿즈 목록 하단 고정 바 — 담은 종수·개수와 **합계**, 탭하면 장바구니.
+ * 굿즈 목록 하단 고정 바 — 담은 종수·개수와 **합계**, 장바구니로 가는 버튼(시안 S2, 11/30).
  * 스크롤과 무관하게 늘 보여야 한다. 지금까지 고른 결과가 곧 이 화면의 답이다.
+ * 면은 헤더 면([glgHeaderSurface] — 흰 캡슐 · 테두리 1 · 들뜸 그림자) · 높이 56. 검정 알약을 걷었다.
+ * 구성은 iOS `goodsBar` 와 같다(면만 iOS 는 시스템 글래스).
  */
 @Composable
 fun HoyolandGoodsBar(e: HoyolandEvent, cart: HoyolandCart, onOpenCart: () -> Unit) {
     // 지금 목록 기준으로 센다 — 목록에서 빠진 이름만 남은 장바구니로 「담은 0종 · 0원」 바가 서지 않게.
     val kinds = e.cartKindCount(cart)
     if (kinds == 0) return
-    // 알약 뒤에 흰 판을 깔지 않는다. 판이 있으면 화면 아래 한 뼘이 통째로 막힌 것처럼 보여
-    // 목록이 거기서 끝난 줄 알게 된다 — 실제로는 계속 스크롤된다. 알약 자체가 불투명해
-    // 합계는 그대로 읽히고, iOS 도 알약만 띄운다(SystemGlassBar).
+    // 바 뒤에 흰 판을 깔지 않는다. 판이 있으면 화면 아래 한 뼘이 통째로 막힌 것처럼 보여
+    // 목록이 거기서 끝난 줄 알게 된다 — 실제로는 계속 스크롤된다.
     Column(
         Modifier
             .fillMaxWidth()
@@ -672,45 +638,46 @@ fun HoyolandGoodsBar(e: HoyolandEvent, cart: HoyolandCart, onOpenCart: () -> Uni
         Row(
             Modifier
                 .fillMaxWidth()
-                // 토스트의 가리는 것 — 알약 면 자체(위 12 · 아래 여백은 빼고). 토스트는 이 알약 위 12 에 선다(10/15).
+                // 토스트의 가리는 것 — 바 면 자체(위 12 · 아래 여백은 빼고). 토스트는 이 바 위 12 에 선다(10/15).
                 .gldsToastObstacle()
-                .clip(RoundedCornerShape(16.dp))
-                .background(TextPrimary)
+                .height(56.dp)
+                .glgHeaderSurface()
                 .clickable { onOpenCart() }
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "담은 ${kinds}종 · ${e.cartItemCount(cart)}개",
-                fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.72f),
-            )
-            Spacer(Modifier.weight(1f))
             // 합계도 카드 가격과 **같이 굴러간다**. 카드만 흘러가고 여기만 툭 바뀌면 두 값이
             // 서로 다른 시점을 말하는 것처럼 보인다.
+            val total = e.cartTotal(cart)
             val shownTotal by animateIntAsState(
-                targetValue = e.cartTotal(cart),
+                targetValue = total,
                 animationSpec = glgStandardSpec(),
                 label = "cartTotal",
             )
-            Text(
-                e.wonLabel(shownTotal),
-                fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text("장바구니 ›", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color.White.copy(alpha = 0.85f))
+            Column(Modifier.weight(1f)) {
+                Text("${kinds}종 · ${e.cartItemCount(cart)}개 담음", fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+                Text(
+                    // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(시안 보완 필요).
+                    if (total == 0) "가격 미정" else e.wonLabel(shownTotal),
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+            com.gatcha.log.ui.components.GldsButton("장바구니", onClick = onOpenCart, size = com.gatcha.log.ui.components.GldsSize.S)
         }
     }
 }
 
 /**
- * 장바구니 — **게임별 묶음**.
+ * 장바구니 — 큰 숫자 합계 + **게임별 묶음**(시안 S2, 11/30 — 검정 합계 상자를 걷었다).
  *
- * 현장에서는 게임 부스를 하나씩 돈다. 게임별로 묶고 소계를 붙이면 "원신 부스에서 얼마" 가
- * 보인다. 줄이 촘촘해 수량 스테퍼를 늘 띄우지 않고, **줄을 누르면 그 줄에서 펼친다.**
+ * 현장에서는 게임 부스를 하나씩 돈다. 게임별로 묶어 "어느 부스에서 무엇을" 이 보이게 한다.
+ * 줄이 촘촘해 수량 스테퍼를 늘 띄우지 않고, **줄을 누르면 그 줄에서 펼친다.**
  *
  * 결제 버튼은 두지 않는다 — 현장 판매라 앱이 낄 자리가 없다. 여기서 하는 일은 예산 가늠이다.
- * 목업: `Gatcha Log MD/design_hoyoland_goods_mockup.html` D 안.
+ * 섹션(합계) · 띠 · 섹션(담은 굿즈)을 여기서 직접 세운다 — 띠가 화면 폭이라 호출부 섹션 안에 둘 수 없다.
+ * iOS `HoyolandCartView` 와 같은 구성.
  */
 @Composable
 fun HoyolandCartContent(
@@ -720,108 +687,88 @@ fun HoyolandCartContent(
 ) {
     val groups = e.cartGroups(cart)
     if (groups.isEmpty()) {
-        Column(
-            // 섹션 여백(위 22 · 아래 20)이 바깥에 생겨 그만큼 뺀다(10/1).
-            Modifier.fillMaxWidth().padding(top = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("담은 굿즈가 없어요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(Modifier.height(5.dp))
-            Text(
-                "굿즈 목록에서 사고 싶은 것을 담으면\n여기서 예상 지출을 볼 수 있어요.",
-                fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp, textAlign = TextAlign.Center,
-            )
+        HoyolandSectionBox {
+            Column(
+                // 섹션 여백(위 22 · 아래 20)이 바깥에 생겨 그만큼 뺀다(10/1).
+                Modifier.fillMaxWidth().padding(top = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("담은 굿즈가 없어요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "굿즈 목록에서 사고 싶은 것을 담으면\n여기서 예상 지출을 볼 수 있어요.",
+                    fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp, textAlign = TextAlign.Center,
+                )
+            }
         }
         return
     }
 
-    // ── 합계 — 이 페이지의 답이라 맨 위에 둔다.
+    // ── 합계 — 이 페이지의 답이라 맨 위에 둔다. 「예상 지출」 → 큰 숫자 → 지표 3칸.
     val total = e.cartTotal(cart)
     val unpriced = e.cartUnpricedCount(cart)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(TextPrimary)
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("담은 굿즈", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.72f))
-            Spacer(Modifier.weight(1f))
-            Text(
-                "${e.cartKindCount(cart)}종 · ${e.cartItemCount(cart)}개",
-                fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White,
-            )
-        }
-        if (unpriced > 0) {
-            Spacer(Modifier.height(9.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("가격 미정", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.72f))
-                Spacer(Modifier.weight(1f))
-                Text("${unpriced}종", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    HoyolandSectionBox {
+        Text("예상 지출", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(굿즈 바와 같은 규칙).
+            if (total == 0) "가격 미정" else e.wonLabel(total),
+            fontSize = 32.sp, fontWeight = FontWeight.Black, color = TextPrimary, letterSpacing = (-0.3).sp,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "${e.cartKindCount(cart)}종" to "담은 종류",
+                "${e.cartItemCount(cart)}개" to "개수",
+                "${unpriced}종" to "가격 미정",
+            ).forEach { (v, l) ->
+                Column(Modifier.weight(1f)) {
+                    Text(v, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(l, fontSize = 12.sp, color = TextSecondary)
+                }
             }
         }
-        Spacer(Modifier.height(11.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.18f)))
-        Spacer(Modifier.height(11.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("예상 지출", fontSize = 13.sp, color = Color.White.copy(alpha = 0.80f))
-            Spacer(Modifier.weight(1f))
-            Text(
-                e.wonLabel(total),
-                fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            )
+        if (unpriced > 0) {
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(WarnBg)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                // 경고 이모지를 걷고 라인 아이콘 Info 16 · 글자색(11/30).
+                Icon(com.gatcha.log.ui.components.GlgLineIcons.Info, null, tint = WarnText, modifier = Modifier.size(16.dp).padding(top = 1.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "가격 미정 ${unpriced}종은 합계에 없어요. 값이 공개되면 자동으로 더해져요.",
+                    fontSize = 12.sp, color = WarnText, lineHeight = 18.sp,
+                )
+            }
         }
     }
-
-    groups.forEach { g ->
-        val c = e.stageColor(g.game).let { if (it == 0L) TextSecondary else it.toColor() }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (g.game.isBlank()) "공용" else e.stageLabel(g.game),
-                fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = c,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(c.copy(alpha = 0.14f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-            Spacer(Modifier.width(7.dp))
-            Box(Modifier.weight(1f).height(1.dp).background(HoyolandHairline))
-            Spacer(Modifier.width(7.dp))
-            // 게임별 소계가 **부스에서 꺼낼 금액**이다.
-            Text(
-                if (g.allUnpriced) "미정" else e.wonLabel(g.subtotal),
-                fontSize = 12.5.sp, fontWeight = FontWeight.Black,   // 11.5 → 12.5(10/1)
-                color = if (g.allUnpriced) TextThird else TextSecondary,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            )
-        }
-        // 줄마다 회색 면이던 것을 헤어라인 목록으로(10/1).
-        g.lines.forEachIndexed { i, line ->
-            if (i > 0) HoyolandHairlineDivider()
-            HoyolandCartRow(e, line, onQuantity)
-        }
-    }
-
-    if (unpriced > 0) {
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(WarnBg)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Text("⚠️", fontSize = 12.sp)
-            Spacer(Modifier.width(7.dp))
-            Text(
-                "가격 미정 ${unpriced}종은 합계에 없어요. 값이 공개되면 자동으로 더해져요.",
-                fontSize = 12.sp, color = WarnText, lineHeight = 18.sp,   // 11 → 12(10/1)
-            )
+    GiBand()
+    // ── 담은 굿즈 — 게임 머리(점 8 + 12 Bold #6C727A) 아래 줄. 줄 사이 · 묶음 사이는 헤어라인.
+    // 마지막 줄이 아래 12 를 스스로 가져 섹션 아래는 8(눈에 20).
+    HoyolandSectionBox(bottom = 8.dp) {
+        com.gatcha.log.ui.components.GldsSection(title = "담은 굿즈", top = 0.dp, bottom = 0.dp, horizontal = 0.dp) {}
+        groups.forEachIndexed { gi, g ->
+            if (gi > 0) HoyolandHairlineDivider()
+            val c = e.stageColor(g.game).let { if (it == 0L) TextSecondary else it.toColor() }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c))
+                Spacer(Modifier.width(6.dp))
+                Text(if (g.game.isBlank()) "공용" else e.stageLabel(g.game), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+            }
+            g.lines.forEachIndexed { i, line ->
+                if (i > 0) HoyolandHairlineDivider()
+                HoyolandCartRow(e, line, onQuantity)
+            }
         }
     }
 }
@@ -840,21 +787,21 @@ private fun HoyolandCartRow(e: HoyolandEvent, line: HoyolandCartLine, onQuantity
             .clickable { expanded = !expanded }
             .padding(vertical = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 line.goods.name,
-                fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                modifier = Modifier.weight(1f), lineHeight = 17.sp,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,   // 줄 제목 14(11/30)
+                modifier = Modifier.weight(1f), lineHeight = 20.sp,
             )
             Text(
-                "×${line.quantity}",
-                fontSize = 12.sp, fontWeight = FontWeight.Black, color = TextSecondary,   // 11 → 12(10/1)
-                modifier = Modifier.padding(end = 9.dp),
+                "× ${line.quantity}",
+                fontSize = 12.sp, color = TextSecondary,
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
             )
             Text(
                 if (line.goods.price > 0) e.wonLabel(line.subtotal) else "—",
-                fontSize = 12.5.sp, fontWeight = FontWeight.Black,
-                color = if (line.goods.price > 0) TextPrimary else TextThird,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold,   // 값 15 Bold(11/30)
+                color = if (line.goods.price > 0) TextPrimary else TextSecondary,
                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             )
         }
@@ -866,18 +813,18 @@ private fun HoyolandCartRow(e: HoyolandEvent, line: HoyolandCartLine, onQuantity
                 CartStepButton("−") { onQuantity(line.goods.name, line.quantity - 1) }
                 Text(
                     "${line.quantity}",
-                    fontSize = 12.5.sp, fontWeight = FontWeight.Black, color = TextPrimary,
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
                     textAlign = TextAlign.Center, modifier = Modifier.width(40.dp),
                 )
                 CartStepButton("+") { onQuantity(line.goods.name, line.quantity + 1) }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "빼기",
-                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = DangerText,   // 11.5 → 12.5(10/1)
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DangerText,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onQuantity(line.goods.name, 0) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
         }
@@ -901,9 +848,9 @@ private fun CartStepButton(label: String, onClick: () -> Unit) {
 
 /** 목업 색 — 장바구니 줄 바탕과 '가격 미정' 안내. */
 internal val CartRowBg = Color(0xFFF7F8FA)
-private val WarnBg = Color(0xFFFFF6E0)
-private val WarnText = Color(0xFF8A6A1E)
-internal val TextThird = Color(0xFF98A0AB)
+// 경고 — GLDS warningBackground · warningText(11/30, #FFF6E0 · #8A6A1E 에서 옮김).
+private val WarnBg = Color(0xFFFFF4E5)
+private val WarnText = com.gatcha.log.ui.theme.WarningText
 
 /**
  * 보상 면 — **게임색이 아니라 한 가지 색으로 통일한다.** 부스 목록을 훑을 때 "받는 게 있는 곳" 이
@@ -933,7 +880,7 @@ fun HoyolandBoothContent(
         // 빈 상태도 카드 없이 글만(10/1).
             Column(Modifier.fillMaxWidth()) {
                 Text("부스 정보는 아직 공개 전이에요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "게임별 체험존과 위치가 나오면 이 자리에 채워져요.\n부스 배치도는 보통 개막 직전에 나와요.",
                     fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp,
@@ -1007,7 +954,7 @@ private fun HoyolandPartnerPage(e: HoyolandEvent) {
         e.partnerBooths.forEachIndexed { i, b ->
             if (i > 0) {
                 Spacer(Modifier.height(20.dp))
-                androidx.compose.material3.HorizontalDivider(color = DividerColor)
+                HoyolandHairlineDivider()
                 Spacer(Modifier.height(20.dp))
             }
             // 로고가 있으면 이름 대신 로고 — 브랜드는 글자보다 로고로 먼저 알아본다(2026-09-28 지시).
@@ -1030,22 +977,15 @@ private fun HoyolandPartnerPage(e: HoyolandEvent) {
                 // 공식 안내의 「부스 위치」 표기를 따른다.
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).background(LocalAccent.current.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Place, null, tint = LocalAccent.current, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("부스 위치", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LocalAccent.current)
-                    }
+                    // GLDS 정보 뱃지 Accent(11/30) — 아이콘 든 강조색 알약을 걷었다.
+                    com.gatcha.log.ui.components.GldsBadge("부스 위치", tone = com.gatcha.log.ui.components.GldsBadgeTone.Accent)
                     Spacer(Modifier.width(8.dp))
                     Text(b.partnerHall, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 }
             }
             if (b.desc.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                HoyolandListText(b.desc, fontSize = 13.5.sp, color = TextSecondary, lineHeight = 21.sp)
+                HoyolandListText(b.desc, fontSize = 14.sp, color = TextSecondary, lineHeight = 21.sp)
             }
             // 받는 것은 **섹션 맨 아래**(2026-09-28 지시).
             if (b.reward.isNotBlank()) {
@@ -1056,7 +996,7 @@ private fun HoyolandPartnerPage(e: HoyolandEvent) {
         Spacer(Modifier.height(20.dp))
         Text(
             "파트너사 부스 관련 자세한 사항은 호요랜드 2026 통합 주의사항에서 확인해 주세요.",
-            fontSize = 12.5.sp, color = TextThird, lineHeight = 18.sp,   // 11.5 → 12.5(10/1)
+            fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp,   // 보조 12(11/30)
         )
     }
 }
@@ -1072,13 +1012,12 @@ const val HOYOLAND_BOOTH_DIY = "__diy__"
  */
 @Composable
 private fun HoyolandDiyPage(e: HoyolandEvent) {
-    val accent = LocalAccent.current
     val guide = e.diyGuide
     // 맨 위 제목(「DIY존」)은 두지 않는다 — 바로 위 탭이 이미 말한다(2026-09-28 지시).
     Column(Modifier.fillMaxWidth()) {
         if (guide != null) {
             if (guide.desc.isNotBlank()) {
-                HoyolandListText(guide.desc, fontSize = 13.5.sp, color = TextSecondary, lineHeight = 21.sp)
+                HoyolandListText(guide.desc, fontSize = 14.sp, color = TextSecondary, lineHeight = 21.sp)
             }
             if (guide.reward.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -1087,18 +1026,18 @@ private fun HoyolandDiyPage(e: HoyolandEvent) {
         }
         e.diyItems.forEach { b ->
             Spacer(Modifier.height(20.dp))
-            androidx.compose.material3.HorizontalDivider(color = DividerColor)
+            HoyolandHairlineDivider()
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     b.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                Text(e.wonLabel(b.price), fontSize = 16.sp, fontWeight = FontWeight.Black, color = accent)
+                Text(e.wonLabel(b.price), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)   // 값 15 Bold #1A1C1E(11/30)
             }
             if (b.desc.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                HoyolandListText(b.desc, fontSize = 13.5.sp, color = TextSecondary, lineHeight = 21.sp)
+                HoyolandListText(b.desc, fontSize = 14.sp, color = TextSecondary, lineHeight = 21.sp)
             }
             // 받는 것은 **섹션 맨 아래**(2026-09-28 지시) — 설명을 다 읽은 끝에 "그래서 뭘 받나" 로 맺는다.
             if (b.reward.isNotBlank()) {
@@ -1121,7 +1060,7 @@ private fun DiyRewardLine(text: String) {
         verticalAlignment = Alignment.Top,
     ) {
         Icon(Icons.Outlined.Redeem, null, tint = GiftText, modifier = Modifier.size(16.dp).padding(top = 1.dp))
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(8.dp))
         HoyolandListText(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = GiftText, lineHeight = 18.sp)
     }
 }
@@ -1132,14 +1071,7 @@ private fun HoyolandBoothCard(e: HoyolandEvent, b: HoyolandBooth) {
     // 카드를 걷었다(10/1) — 목록 한 줄. 좌우 여백은 섹션(20)이, 줄 사이 구분은 호출부 헤어라인이 맡는다.
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    e.stageLabel(b.game),
-                    fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = c,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(c.copy(alpha = 0.14f))
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                )
+                HoyolandGameBadge(e.stageLabel(b.game), c)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     b.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary,   // 14.5 → 15(10/1)
@@ -1173,7 +1105,7 @@ private fun HoyolandBoothCard(e: HoyolandEvent, b: HoyolandBooth) {
                         fontSize = 12.sp, fontWeight = FontWeight.Black, color = TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(TextThird.copy(alpha = 0.16f))
+                            .background(TextSecondary.copy(alpha = 0.16f))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -1186,7 +1118,7 @@ private fun HoyolandBoothCard(e: HoyolandEvent, b: HoyolandBooth) {
             } else {
                 // 빈칸으로 두면 **값이 빠진 것처럼** 읽힌다 — 없다고 적는다.
                 Spacer(Modifier.height(6.dp))
-                Text("받는 것 없음", fontSize = 12.sp, color = TextThird)
+                Text("받는 것 없음", fontSize = 12.sp, color = TextSecondary)
             }
             // 무엇을 하는 체험인지 — 무료·유료는 제목 줄 알약이 이미 말한다.
             if (b.desc.isNotBlank()) {

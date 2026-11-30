@@ -1369,18 +1369,6 @@ fun GlgDropdownItem(
     }
 }
 
-/**
- * 드롭다운 안의 **묶음 머리** — 한 메뉴에서 축 여럿을 고를 때(보유 캐릭터 필터의 등급 · 속성 · 운명의 길).
- * 12 SemiBold #6C727A · 좌우 16 · 위 12 · 아래 4. 누르지 않는 글자(10/15 사용자 결정 「메뉴 하나 + 묶음 머리」).
- */
-@Composable
-fun GlgDropdownSectionHeader(text: String) {
-    Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
-}
-
 /** 라디오 원 · 체크 상자 20 — 고르면 강조색 면 + 흰 점 8 · 흰 체크 14, 아니면 1.5 #C8CBD3 테두리. */
 @Composable
 private fun GlgDropdownMarkBox(mark: GlgDropdownMark, selected: Boolean, accent: Color) {

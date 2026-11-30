@@ -199,6 +199,8 @@ enum GldsBadgeTone { case neutral, accent }
 struct GldsBadge: View {
     let label: String
     var tone: GldsBadgeTone = .neutral
+    /// 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30). nil 이면 톤의 면(Android `surface` 와 같다).
+    var surface: Color? = nil
     @Environment(\.glgAccent) private var accent
 
     var body: some View {
@@ -210,7 +212,7 @@ struct GldsBadge: View {
             .fixedSize()
             .padding(.horizontal, 7)
             .frame(height: 20)
-            .background(isAccent ? accent.primary.opacity(0.12) : Color(hex: 0xFFF2F4F6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(surface ?? (isAccent ? accent.primary.opacity(0.12) : Color(hex: 0xFFF2F4F6)), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 

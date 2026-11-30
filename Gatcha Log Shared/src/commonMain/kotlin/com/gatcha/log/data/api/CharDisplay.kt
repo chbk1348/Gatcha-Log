@@ -207,3 +207,61 @@ fun relicTerm(gameKey: String): String = when (gameKey) {
     "zzz" -> "드라이브 디스크"
     else -> "유물"
 }
+
+// ═══ 캐릭터 상세 B안(히어로 + 탭, 11/30) ═══
+
+/** 캐릭터 상세 탭 — 칸 순서도 이 순서. 기본은 장비이고, 고른 탭은 앱 실행 중에만 기억한다(저장 안 함). */
+enum class CharTab { STATS, EQUIP, RANK }
+
+/** 탭 이름 — 셋째 칸은 게임이 부르는 돌파 이름(운명의 자리 · 성혼 · 형상 시네마). */
+fun charTabLabel(gameKey: String, tab: CharTab): String = when (tab) {
+    CharTab.STATS -> "스탯"
+    CharTab.EQUIP -> "장비"
+    CharTab.RANK -> rankTitle(gameKey)
+}
+
+/**
+ * 히어로 메타 줄 — 「물 · 5성 · Lv.90」, 스타레일 「화염 · 5성 · 파멸 · Lv.80」, 젠레스 「서리 · S급 · 이상 · Lv.60」.
+ * 운명의 길 · 직업은 등급 뒤. 빈 칸은 뺀다.
+ */
+fun heroMeta(gameKey: String, char: EnkaChar): String =
+    listOf(char.element, rarityShort(gameKey, char.rarity), char.path.ifBlank { char.specialty }, "Lv.${char.level}")
+        .filter { it.isNotBlank() }.joinToString(" · ")
+
+/** 히어로 뱃지 하나 — [specialBadge] 우선, 없으면 소속(젠레스는 응답의 camp, 원신 · 스타레일은 도감에서 온 [camp]). 없으면 null. */
+fun heroBadge(gameKey: String, char: EnkaChar, camp: String?): String? =
+    specialBadge(gameKey, char) ?: char.camp.ifBlank { camp.orEmpty() }.ifBlank { null }
+
+/** 히어로 돌파 줄 「운명의 자리 2 / 6」 — 비공개(rank -1)는 0. */
+fun rankLine(gameKey: String, rank: Int): String = "${rankTitle(gameKey)} ${rankTicks(rank)} / $RANK_STEPS"
+
+/** 돌파 탭 머리 오른쪽 「2 / 6 개방」. */
+fun rankOpenLabel(rank: Int): String = "${rankTicks(rank)} / $RANK_STEPS 개방"
+
+/** 정련 표기 — 원신 「재련 5」 · 스타레일 「중첩 5」 · 젠레스 「R5」. */
+fun refineLabel(gameKey: String, refinement: Int): String = when (gameKey) {
+    "genshin" -> "재련 $refinement"
+    "zzz" -> "R$refinement"
+    else -> "중첩 $refinement"
+}
+
+/** 무기 메타 「Lv.90 · 재련 5」 — 정련 단계가 없으면(0) 레벨만. */
+fun weaponMeta(gameKey: String, weapon: EnkaWeapon): String =
+    if (weapon.refinement > 0) "Lv.${weapon.level} · ${refineLabel(gameKey, weapon.refinement)}" else "Lv.${weapon.level}"
+
+/** 세트 요약 — 「황금 극단 4세트」, 둘이면 「A 2세트 · B 2세트」. 없으면 빈 문자열(화면은 비운다). */
+fun setSummary(sets: List<EnkaSet>): String = sets.joinToString(" · ") { "${it.name} ${it.count}세트" }
+
+/** 무기 없음 안내. */
+fun noWeaponText(gameKey: String): String = when (gameKey) {
+    "genshin" -> "무기를 장착하지 않았어요"
+    "zzz" -> "W-엔진을 장착하지 않았어요"
+    else -> "광추를 장착하지 않았어요"
+}
+
+/** 유물 0장 안내 — 히어로 점수 라벨과 장비 탭이 같은 말을 쓴다. */
+fun noRelicText(gameKey: String): String = when (gameKey) {
+    "genshin" -> "장착한 성유물이 없어요"
+    "zzz" -> "장착한 드라이브 디스크가 없어요"
+    else -> "장착한 유물이 없어요"
+}

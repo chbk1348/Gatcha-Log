@@ -5,16 +5,12 @@ package com.gatcha.log.ui.game
 import com.gatcha.log.ui.game.hoyoland.HoyolandListText
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import com.gatcha.log.ui.theme.toColor
+import com.gatcha.log.ui.theme.mixArgb
+import com.gatcha.log.ui.theme.readableTextArgb
 import com.gatcha.log.data.StageSlot
 import com.gatcha.log.data.StageState
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +19,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ConfirmationNumber
@@ -126,7 +122,7 @@ fun HoyolandTimetableSection(
                 tint = LocalAccentDeep.current, modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(entryNote, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = LocalAccentDeep.current)   // 11.5 → 12.5(10/1)
+            Text(entryNote, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LocalAccentDeep.current)   // 보조 12(11/30)
         }
         // 아래 10 은 이 줄이 설 때만 둔다(10/6) — 늘 두면 날짜 탭과 게임 탭 사이에 빈 10 이 한 겹 더 쌓인다.
         Spacer(Modifier.height(10.dp))
@@ -144,7 +140,11 @@ fun HoyolandTimetableSection(
     val live = stage.firstOrNull { it.state == StageState.LIVE }
     val next = stage.firstOrNull { it.state == StageState.UPCOMING }
     if (live != null) {
-        StageLiveCard(e, live, next)
+        // 섹션 머리 「지금 무대」 + 오른쪽 날짜(시안 S1 A, 11/30).
+        com.gatcha.log.ui.components.GldsSection(
+            title = "지금 무대", top = 0.dp, bottom = 0.dp, horizontal = 0.dp,
+            trailing = { Text(e.dayTabLabel(ymd), fontSize = 12.sp, color = TextSecondary) },
+        ) { StageLiveCard(e, live, next) }
         Spacer(Modifier.height(12.dp))
     }
 
@@ -208,7 +208,7 @@ private fun StageEmptyCard(e: HoyolandEvent) {
                 if (e.hasTimetable) "이 날 무대 편성은 아직이에요" else "무대 편성은 아직 공개 전이에요",
                 fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
             )
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 "공개되면 게임별 무대 순서와 시각이 이 자리에 채워져요.\n지난 행사는 개막 2~3주 전에 나왔어요.",
                 fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp,
@@ -217,131 +217,86 @@ private fun StageEmptyCard(e: HoyolandEvent) {
 }
 
 /**
- * 지금 무대에서 — 배경색이 **그 무대의 게임색**을 입는다(공통 무대면 먹색).
- * 현장 화면의 본론이라 화면 위쪽 한 장을 통째로 준다.
+ * 지금 무대 카드 — 시안 S1 A안(11/30): 그 무대의 게임색을 흰색에 86% 섞은 **단색 면**(공통 무대면 강조색).
+ * 그라데이션 · 흰 광채 원 · 빨간 NOW LIVE 배지 · 깜빡임을 걷었다 — 진행 중은 멈춘 점 + 글자 한 줄이 말한다.
+ * 현장 화면의 본론이라 화면 위쪽 한 장을 통째로 준다. iOS `StageLiveCard` 와 같은 값.
  */
 @Composable
 private fun StageLiveCard(e: HoyolandEvent, live: StageSlot, next: StageSlot?) {
     val raw = e.stageColor(live.slot.game)
-    val base = if (raw == 0L) Color(0xFF39204E) else raw.toColor()
-    val top = lerp(base, Color.Black, 0.22f)
-    val bottom = lerp(base, Color.White, 0.06f)
-    Box(
+    val base = if (raw == 0L) LocalAccent.current else raw.toColor()
+    // 면 · 라벨 — 게임색이면 공용 계산(`mixArgb` · `readableTextArgb`)으로 면 대비 4.5 를 맞춘다(11/30 QA).
+    // 공통 무대(게임색 없음)는 강조색 면 + 글자용 강조색(deep).
+    val face = if (raw == 0L) lerp(base, Color.White, 0.86f) else mixArgb(raw, 0xFFFFFFFFL, 0.86).toColor()
+    val label = if (raw == 0L) LocalAccentDeep.current else readableTextArgb(raw, mixArgb(raw, 0xFFFFFFFFL, 0.86)).toColor()
+    Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(top, bottom))),
+            .clip(RoundedCornerShape(16.dp))
+            .background(face)
+            .padding(16.dp),
     ) {
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .size(150.dp)
-                .offset(x = 40.dp, y = (-52).dp)
-                .background(
-                    Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)),
-                    CircleShape,
-                ),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(base))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                // 카드는 한 장뿐이고 폭도 넉넉하다 — 여기서는 온이름을 쓴다.
+                if (live.slot.game.isNotBlank()) "진행 중 · ${e.stageFullName(live.slot.game)}" else "진행 중",
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = label,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        // 무대명은 자르지 않는다 — 이 카드의 본론이고, 공연명은 길어야 두 줄이다.
+        Text(live.slot.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 22.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            listOfNotNull(
+                live.rangeLabel.ifBlank { null },
+                if (live.remainMin > 0) "${live.remainMin}분 남음" else null,
+            ).joinToString(" · "),
+            fontSize = 12.sp, color = com.gatcha.log.ui.components.ChipIdleText,
         )
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // NOW LIVE — 카드에서 가장 먼저 읽혀야 하는 한 마디다. 배경이 게임색이라
-                // 흰 반투명 배지로는 묻힌다. **붉은 면**으로 채우고 점을 깜빡여 시선을 잡는다.
-                val pulse = rememberInfiniteTransition(label = "livePulse")
-                val dotAlpha by pulse.animateFloat(
-                    initialValue = 1f,
-                    targetValue = 0.25f,
-                    animationSpec = infiniteRepeatable(tween(760), RepeatMode.Reverse),
-                    label = "liveDot",
-                )
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(LiveRed)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = dotAlpha)))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "NOW LIVE",
-                        fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color.White,
-                        letterSpacing = 0.7.sp,
-                    )
-                }
-                // 게임 배지는 **칸 반대쪽 끝**으로 — 두 배지가 붙어 있으면 어느 쪽이 무엇인지
-                // 한 덩이로 뭉쳐 읽힌다. NOW LIVE 와 같은 크기로 양쪽 어깨를 맞춘다.
-                Spacer(Modifier.weight(1f))
-                if (live.slot.game.isNotBlank()) {
-                    Text(
-                        // 카드는 한 장뿐이고 폭도 넉넉하다 — 여기서는 온이름을 쓴다.
-                        e.stageFullName(live.slot.game),
-                        fontSize = 12.sp, fontWeight = FontWeight.Black, color = base,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color.White.copy(alpha = 0.92f))
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-            // 무대명은 자르지 않는다 — 이 카드의 본론이고, 공연명은 길어야 두 줄이다.
-            Text(
-                live.slot.title,
-                fontSize = 17.5.sp, fontWeight = FontWeight.Black, color = Color.White,
-                lineHeight = 22.sp,
-            )
+        // 출연 — 시안이 정하지 않은 줄이라 부제와 같은 모양으로 남긴다.
+        if (live.slot.cast.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(
-                listOfNotNull(
-                    live.rangeLabel.ifBlank { null },
-                    if (live.remainMin > 0) "${live.remainMin}분 남음" else null,
-                ).joinToString(" · "),
-                fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.85f),
+            Text("출연 · ${live.slot.cast}", fontSize = 12.sp, color = com.gatcha.log.ui.components.ChipIdleText)
+        }
+        // 진행 막대 — 공연은 길이가 있다. 시작 시각만으로는 놓친 건지 아직인지 모른다.
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.7f))) {
+            Box(
+                Modifier
+                    .fillMaxWidth(live.progress.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(base),
             )
-            if (live.slot.cast.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
+        }
+        // 다음 편이 없으면 줄째 그리지 않는다.
+        if (next != null) {
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(TextPrimary.copy(alpha = 0.08f)))
+            Spacer(Modifier.height(12.dp))
+            Row {
+                Text("다음", fontSize = 14.sp, color = TextPrimary, modifier = Modifier.alignByBaseline())
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    "출연 · ${live.slot.cast}",
-                    fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.92f),
+                    "${next.slot.time} ${next.slot.title}",
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).alignByBaseline(),
                 )
-            }
-            // 진행 막대 — 공연은 길이가 있다. 시작 시각만으로는 놓친 건지 아직인지 모른다.
-            Spacer(Modifier.height(11.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.24f))) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(live.progress.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color.White),
-                )
-            }
-            if (next != null) {
-                Spacer(Modifier.height(12.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.20f)))
-                Spacer(Modifier.height(11.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("다음", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.72f))
-                    if (next.slot.game.isNotBlank()) {
-                        Spacer(Modifier.width(7.dp))
-                        val nc = e.stageColor(next.slot.game).let { if (it == 0L) Color(0xFF98A0AB) else it.toColor() }
-                        Text(
-                            e.stageLabel(next.slot.game),
-                            fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = Color.White,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(nc)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        next.slot.title,
-                        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                        modifier = Modifier.weight(1f),
-                    )
+                val nextDesc = next.slot.desc.lineSequence().firstOrNull()?.trim().orEmpty()
+                if (nextDesc.isNotBlank()) {
                     Spacer(Modifier.width(8.dp))
-                    Text(next.slot.time, fontSize = 11.5.sp, fontWeight = FontWeight.Black, color = Color.White.copy(alpha = 0.85f))
+                    // 설명은 화면 폭 40% 까지만 · 말줄임 — 제목이 남는 폭을 다 갖는다(11/30 QA 2차, iOS 와 같은 결과).
+                    Text(
+                        nextDesc, fontSize = 12.sp, color = TextSecondary,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * 0.4f)
+                            .alignByBaseline(),
+                    )
                 }
             }
         }
@@ -374,7 +329,8 @@ private fun StageRow(
         // 좌측 열은 **자기 칸 정중앙**에 놓는다 — 시각·배지 폭이 게임마다 달라 왼쪽 정렬로 두면
         // 줄마다 들쭉날쭉해 보인다. 세로도 가운데라 오른쪽 본문과 무게가 맞는다.
         Column(
-            Modifier.width(58.dp).align(Alignment.CenterVertically),
+            // 58 → 64(11/30) — 게임 뱃지를 GLDS 틀(12 · 좌우 7)로 올리자 「스타레일」이 58 에 안 들어갔다.
+            Modifier.width(64.dp).align(Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 진행 중인 줄의 시각은 **먹색**으로 진하게 — 게임색으로 칠하면 바로 아래 배지와
@@ -399,14 +355,7 @@ private fun StageRow(
             Spacer(Modifier.height(4.dp))
             // 게임은 **배지**로 — 시각과 같은 무게의 맨글자로 두면 둘이 한 덩이로 뭉쳐
             // "14:00 스타레일"이 한 줄처럼 읽힌다. 면을 깔아 둘을 갈라 둔다.
-            Text(
-                e.stageLabel(item.slot.game),
-                fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = c, maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(c.copy(alpha = 0.14f))
-                    .padding(horizontal = 5.dp, vertical = 2.5.dp),
-            )
+            HoyolandGameBadge(e.stageLabel(item.slot.game), c)
         }
         Spacer(Modifier.width(12.dp))
         // 세로 구분선 — 시각·게임(언제·누구)과 공연 내용(무엇)을 가른다. 라이브 카드의
@@ -416,28 +365,29 @@ private fun StageRow(
                 .padding(top = 2.dp)
                 .width(1.dp)
                 .height(if (item.slot.cast.isBlank()) 30.dp else 42.dp)
-                .background(DividerColor),
+                .background(com.gatcha.log.ui.components.GldsHairColor),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.padding(top = 1.dp)) {
             Text(
                 item.slot.title,
-                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                lineHeight = 18.sp,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                lineHeight = 20.sp,
             )
             // 길이(「60분」)는 왼쪽 열 시각 아래로 갔다(10/6) — 여기는 설명만 선다.
             val sub = item.slot.desc
             if (sub.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 // 설명에 줄바꿈이 들어 있다(조별 입장 시각 · ※ 주의) — 줄간을 준다.
-                HoyolandListText(sub, fontSize = 12.5.sp, color = TextSecondary, lineHeight = 18.sp)   // 11.5 → 12.5(10/1)
+                HoyolandListText(sub, fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp)   // 보조 12(11/30)
             }
             // 출연자 — 무대를 고르는 기준이 공연명보다 출연자일 때가 많다(성우 무대가 특히).
             if (item.slot.cast.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "출연 · ${item.slot.cast}",
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c,   // 11 → 12(10/1)
+                    // 글자는 흰 바탕 대비 4.5 를 맞춘 짙은 게임색(11/30 Mia) — 뱃지 면 · 점은 원색.
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = readableTextArgb(if (raw == 0L) 0xFF98A0ABL else raw).toColor(),
                 )
             }
         }

@@ -1,17 +1,14 @@
 package com.gatcha.log.ui.game
 
 import com.gatcha.log.ui.components.GldsSection
+import com.gatcha.log.ui.components.GldsBadge
+import com.gatcha.log.ui.components.GldsBadgeTone
 import com.gatcha.log.ui.components.GldsHairline
 import com.gatcha.log.ui.game.hoyoland.HoyolandListText
 import com.gatcha.log.ui.game.hoyoland.HoyolandTicketKicker
 import com.gatcha.log.ui.game.hoyoland.HoyolandTicketRule
 import com.gatcha.log.ui.game.hoyoland.HoyolandTicketShape
 import com.gatcha.log.ui.game.hoyoland.HoyolandTicketStub
-import com.gatcha.log.ui.game.hoyoland.TicketChevron
-import com.gatcha.log.ui.game.hoyoland.TicketLabelText
-import com.gatcha.log.ui.game.hoyoland.TicketRowDivider
-import com.gatcha.log.ui.game.hoyoland.TicketSubText
-import com.gatcha.log.ui.game.hoyoland.TicketTileBg
 import com.gatcha.log.ui.game.hoyoland.hoyolandTicketDeep
 import com.gatcha.log.ui.game.hoyoland.ticketCountdown
 import androidx.compose.foundation.rememberScrollState
@@ -91,7 +88,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.rotate
@@ -223,10 +222,10 @@ fun HoyolandSection(onOpen: (HoyolandSub) -> Unit) {
     val ctx = LocalContext.current
     val e = rememberHoyolandEvent()
     val phase = e.phase()
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("호요랜드", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Text(
-            "전체 보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TicketSubText,
+            "전체 보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalAccent.current,   // 섹션 머리 오른쪽 액션 — 13 SemiBold 강조색
             // 누르는 자리(좌우 6 · 위아래 4)가 글자를 안쪽으로 밀지 않게 6 을 민다 — 글자 끝이 섹션 콘텐츠 끝(좌우 20)에 닿는다.
             // iPhone 과 같은 자리이고, 「공지·뉴스」 머리의 「더보기」도 여기에 맞춘다(10/7).
             modifier = Modifier.offset(x = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpen(HoyolandSub.None) }
@@ -277,13 +276,13 @@ fun HoyolandSection(onOpen: (HoyolandSub) -> Unit) {
                 )
                 if (e.lineup.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         e.lineup.take(3).forEach { l ->
                             val raw = e.stageColor(l.game)
-                            val c = if (raw == 0L) TicketSubText else raw.toColor()
+                            val c = if (raw == 0L) TextSecondary else raw.toColor()
                             HoyolandMiniChip(e.stageLabel(l.game), c)
                         }
-                        if (e.lineup.size > 3) HoyolandMiniChip("+${e.lineup.size - 3}", TicketSubText)
+                        if (e.lineup.size > 3) HoyolandMiniChip("+${e.lineup.size - 3}", TextSecondary)
                     }
                 }
             }
@@ -316,7 +315,7 @@ fun HoyolandSection(onOpen: (HoyolandSub) -> Unit) {
             }
             // ── 바로가기 4칸 — 상세를 한 번 거치지 않고 곧장.
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val slots = e.days.sumOf { it.slots.size }
                 HoyolandQuickTile(Icons.Outlined.CalendarMonth, "시간표", if (slots > 0) "${slots}편" else "공개 전", deep, Modifier.weight(1f)) {
                     onOpen(HoyolandSub.Stage)
@@ -349,19 +348,11 @@ private fun hoyolandTicketSummary(e: HoyolandEvent): String {
 }
 
 @Composable
-private fun HoyolandMiniChip(text: String, color: Color) {
-    Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
-}
+private fun HoyolandMiniChip(text: String, color: Color) = HoyolandGameBadge(text, color)
 
-/** 정보 줄 사이 구분선 — 카드 흰 면 위에서 보이는 한 단 짙은 회색. */
+/** 정보 줄 사이 구분선 — GLDS 헤어라인. */
 @Composable
-private fun HoyolandRowDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(TicketRowDivider))
-}
+private fun HoyolandRowDivider() = GldsHairline()
 
 /** 정보 줄 — 라벨 · 값 · 셰브론. 줄 전체가 누르는 자리다(44dp). */
 @Composable
@@ -370,13 +361,13 @@ private fun HoyolandActionRow(label: String, value: String, onClick: () -> Unit)
         Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onClick() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 14.sp, color = TicketLabelText, modifier = Modifier.width(40.dp))
+        Text(label, fontSize = 14.sp, color = TextSecondary, modifier = Modifier.width(40.dp))
         Spacer(Modifier.width(10.dp))
         Text(
             value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TicketChevron, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -391,14 +382,14 @@ private fun HoyolandQuickTile(
     onClick: () -> Unit,
 ) {
     Column(
-        modifier.heightIn(min = 68.dp).clip(RoundedCornerShape(14.dp)).background(TicketTileBg)
-            .clickable { onClick() }.padding(top = 10.dp, bottom = 9.dp),
+        modifier.heightIn(min = 68.dp).clip(RoundedCornerShape(14.dp)).background(com.gatcha.log.ui.components.GldsBandColor)
+            .clickable { onClick() }.padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Text(sub, fontSize = 12.sp, color = TicketLabelText, maxLines = 1)
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(sub, fontSize = 12.sp, color = TextSecondary, maxLines = 1)
     }
 }
 
@@ -439,7 +430,6 @@ fun HoyolandDetailPage(
     // 「지난 행사 ▸ 상세 보기」로 열 회차 키("2026").
     var archiveKey by remember { mutableStateOf("") }
     val accent = LocalAccent.current
-    val accentDeep = LocalAccentDeep.current
     // 내 입장권 시트 — 헤더 버튼으로만 열린다. 하위 페이지와 달리 화면을 갈아 끼우지 않으므로
     // `page` 상태에 섞지 않는다(시트를 닫으면 보고 있던 자리에 그대로 남아야 한다).
     var entrySheetOpen by remember { mutableStateOf(false) }
@@ -585,7 +575,8 @@ fun HoyolandDetailPage(
                         }
                     },
                 ) {
-                    HoyolandSectionBox { HoyolandCartContent(e, cart) { name, n -> viewModel.setGoodsQuantity(name, n) } }
+                    // 섹션 · 띠를 장바구니가 직접 세운다(11/30 시안 S2 — 합계 섹션 · 띠 · 담은 굿즈 섹션).
+                    HoyolandCartContent(e, cart) { name, n -> viewModel.setGoodsQuantity(name, n) }
                 }
             HoyolandSub.Booth ->
                 SectionPage("부스 체험", onBack = backFromSub, flat = true) {
@@ -661,40 +652,42 @@ fun HoyolandDetailPage(
                     actions = {
                         // ── 내 입장권 — 고르는 일은 **표를 살 때 한 번**이고 그 뒤로는 읽기만 한다.
                         // 나흘 × 여섯 조를 본문에 늘 펼쳐 두면 다 고른 사람에게는 스크롤을 먹는
-                        // 격자일 뿐이라, 정해 둔 값은 히어로 `MY ENTRY` 줄이 답하고 고치는 자리만
+                        // 격자일 뿐이라, 정해 둔 값은 히어로 「내 입장권」 줄이 답하고 고치는 자리만
                         // 여기 둔다. 조 편성이 공개되기 전에는 버튼부터 서지 않는다.
                         //
                         // 글자를 쓰는 이유는 아이콘 하나로 "내 입장권"이 안 읽히기 때문이다. 면·테두리·
                         // 높이는 헤더 원형 버튼([GlgCircleIconButton])과 같은 값이라 같은 줄에서 따로
                         // 놀지 않는다(헤더 면 [glgHeaderSurface] — 흰 바탕 · 테두리 1 · 들뜸 그림자 · [GlgHeaderElementHeight], 10/15).
-                        // 날짜를 고른 뒤에는 테두리만 강조색 55% 1.5 로 바꾼다 — 골랐다는 사실을 색이 싣는다.
+                        // 날짜를 고른 뒤에는 GLDS 헤더 「드롭다운 알약 고른 상태」처럼 강조색으로 채우고 글자를 희게 —
+                        // 테두리 없음 · 그림자 그대로(10/15 결정, 11/30 코드를 가이드에 맞춤).
                         // 종료 · 일정 미정이면 고를 날이 없다 — 버튼째 걷는다.
                         val entryDays = e.entryDayCount(entry)   // 기간 안 날짜만
                         if (e.hasEntryGroups && !e.phase().isOffSeason) {
                             val goingLabel = if (entryDays == 0) "내 입장권" else "${entryDays}일"
+                            val pillShape = RoundedCornerShape(50)
+                            val pillFg = if (entryDays == 0) TextPrimary else Color.White
                             Row(
                                 Modifier
                                     .height(GlgHeaderElementHeight)
-                                    .glgHeaderSurface()
                                     .then(
-                                        if (entryDays == 0) Modifier
-                                        else Modifier.border(1.5.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                        if (entryDays == 0) Modifier.glgHeaderSurface()
+                                        else Modifier.dropShadow(pillShape, com.gatcha.log.ui.components.LiftShadow).background(accent, pillShape)
                                     )
                                     .clickable { entrySheetOpen = true }
-                                    .padding(horizontal = 13.dp),
+                                    .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
                                     com.gatcha.log.ui.components.GlgLineIcons.Ticket,
                                     contentDescription = null,
-                                    tint = if (entryDays == 0) TextPrimary else accentDeep,
+                                    tint = pillFg,
                                     modifier = Modifier.size(17.dp),
                                 )
-                                Spacer(Modifier.width(5.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
                                     goingLabel,
-                                    fontSize = 12.sp, fontWeight = FontWeight.Black,
-                                    color = if (entryDays == 0) TextPrimary else accentDeep,
+                                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                    color = pillFg,
                                 )
                             }
                         }
@@ -767,7 +760,7 @@ enum class HoyolandSub { None, Stage, Goods, Cart, Booth, Food, Map, Archive }
 @Composable
 fun HoyolandDetailContent(
     onOpenSub: (HoyolandSub) -> Unit = {},
-    /** 내 입장권 — 히어로의 `MY PASS` 줄이 이 값을 읽는다. 고르는 자리는 헤더 시트다. */
+    /** 내 입장권 — 히어로의 「내 입장권」 줄이 이 값을 읽는다. 고르는 자리는 헤더 시트다. */
     entry: HoyolandEntry = HoyolandEntry(),
     /** 굿즈 장바구니 — 「현장에서」 굿즈 칸이 담은 종수·금액을 답한다. */
     cart: HoyolandCart = HoyolandCart(),
@@ -815,8 +808,8 @@ fun HoyolandDetailContent(
     // ── 예매 — **이 페이지에서 유일하게 안 정해진 항목**이라 단독 카드로 세운다.
     // 다른 정보와 같은 목록에 섞어 두면 "미정" 한 줄이 확정 정보들 사이에 묻힌다.
     val ticketSection: @Composable () -> Unit = {
-    Text("예매", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-    // 감싸던 카드를 걷었다(10/1) — 섹션 자체가 화면 폭 흰 면이다.
+    // 감싸던 카드를 걷었다(10/1) — 섹션 자체가 화면 폭 흰 면이다. 머리는 GLDS 섹션 부품(제목 → 내용 14, 11/30).
+    GldsSection(title = "예매", top = 0.dp, bottom = 0.dp, horizontal = 0.dp) {
         Column(Modifier.fillMaxWidth()) {
             // 미정일 때 강조색을 쓰면 정해진 것처럼 보인다 — 회색으로 낮춘다.
             val tc = if (e.ticket.isUndecided) TextSecondary else accent
@@ -838,11 +831,11 @@ fun HoyolandDetailContent(
             }
             val ticketTone = if (phase.isEventLive || phase == HoyolandPhase.ENDED) TextSecondary else tc
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HoyolandInfoBadge(ticketLabel, ticketTone)
+                GldsBadge(ticketLabel, tone = if (ticketTone == TextSecondary) GldsBadgeTone.Neutral else GldsBadgeTone.Accent)
                 if (e.ticket.vendor.isNotBlank()) {
                     Spacer(Modifier.width(6.dp))
                     // 예매처는 배지 옆 부제 — 라벨 줄 하나를 쓰기엔 값이 한 낱말이다.
-                    HoyolandInfoBadge(e.ticket.vendor, TextSecondary)
+                    GldsBadge(e.ticket.vendor)
                 }
                 if (e.ticket.priceLabel.isNotBlank()) {
                     Spacer(Modifier.weight(1f))
@@ -870,16 +863,16 @@ fun HoyolandDetailContent(
             if (firstNoteLine.isNotBlank() || e.ticket.openLabel.isNotBlank()) {
                 Spacer(Modifier.height(14.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(HoyolandHairline))
-                Spacer(Modifier.height(13.dp))
+                Spacer(Modifier.height(14.dp))
                 Text(
                     firstNoteLine.ifBlank { "${e.ticket.openLabel} 오픈" },
-                    fontSize = 12.5.sp, color = TextSecondary, lineHeight = 19.sp,
+                    fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp,
                 )
             }
             // ── 전체 보기 — 고르는 순서·조별 시각은 열 줄이 넘어 카드에 펼치면 이 카드가
             // 페이지에서 제일 큰 덩이가 된다. 읽을 사람만 시트로 연다([HoyolandGuideSheet] 규칙).
             if (e.ticket.note.isNotBlank()) {
-                Spacer(Modifier.height(11.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -900,6 +893,7 @@ fun HoyolandDetailContent(
             // 두 번 서면 화면 한 장 안에서 같은 걸 두 번 권하는 셈이라 중복으로 읽힌다.
         }
     }
+    }
 
     // ── 현장에서 — 시간표 · 굿즈 목록 · 부스 체험 · 푸드존.
     //
@@ -910,20 +904,21 @@ fun HoyolandDetailContent(
     // 제목을 붙이는 이유: 다른 섹션은 전부 [여백 20 + 제목 + 10] 인데 여기만 제목이 없어
     // **예매 카드에 딸린 것처럼** 보였다. 넷의 공통점이 "현장에서 쓰는 것" 이라 그렇게 부른다.
     val onsiteSection: @Composable () -> Unit = {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        // 「현장에서」 였던 자리 — 개막 전에도 보이는 섹션이라 행사 중에만 맞는 말이었다.
-        // 넷의 공통점은 "이 행사에서 볼 수 있는 것" 이고, 미리 보든 실제로 돌든 같은 말이다.
-        Text("둘러보기", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
-        // 종료 · 일정 미정이면 올라올 개막이 없다 — 부제를 뺀다.
-        if (!phase.isOffSeason) {
-            Text(
-                if (phase.isEventLive) "행사 중에는 여기가 먼저예요" else "개막하면 맨 위로 올라와요",
-                fontSize = 12.5.sp, color = TextSecondary,   // 11.5 → 12.5(10/1)
-            )
-        }
-    }
-    Spacer(Modifier.height(10.dp))
+    // 「현장에서」 였던 자리 — 개막 전에도 보이는 섹션이라 행사 중에만 맞는 말이었다.
+    // 넷의 공통점은 "이 행사에서 볼 수 있는 것" 이고, 미리 보든 실제로 돌든 같은 말이다.
+    // 머리는 GLDS 섹션 부품 — 오른쪽 보조 12 #6C727A · 제목 → 내용 14(11/30).
+    // 종료 · 일정 미정이면 올라올 개막이 없다 — 부제를 뺀다.
+    GldsSection(
+        title = "둘러보기", top = 0.dp, bottom = 0.dp, horizontal = 0.dp,
+        trailing = if (!phase.isOffSeason) {
+            {
+                Text(
+                    if (phase.isEventLive) "행사 중에는 여기가 먼저예요" else "개막하면 맨 위로 올라와요",
+                    fontSize = 12.sp, color = TextSecondary,
+                )
+            }
+        } else null,
+    ) {}
     // **넷이 같은 크기의 네 칸.** 예전엔 시간표·푸드존만 전체 폭이고 굿즈·부스가 반 폭이라
     // 크기가 곧 중요도로 읽혔는데, 현장에서 넷 중 무엇을 먼저 여는지는 그날 그때마다 다르다.
     // 같은 칸으로 두면 한 화면에 넷이 다 들어와 고르는 눈이 위아래로 움직이지 않는다.
@@ -950,8 +945,8 @@ fun HoyolandDetailContent(
                 when (sub) {
                     HoyolandSub.Stage -> HoyolandOnsiteTile(
                         Icons.Default.Schedule, "시간표", e.onsiteStageLine(), m,
-                        // 지금 무대가 돌고 있으면 이 칸만 빨갛다 — 넷 중 **지금 열어야 하는 칸**이다.
-                        subColor = if (e.isStageLiveNow()) LiveRed else null,
+                        // 지금 무대가 돌고 있으면 이 칸만 강조색 — 넷 중 **지금 열어야 하는 칸**이다(11/30 빨강을 걷었다).
+                        subColor = if (e.isStageLiveNow()) LocalAccentDeep.current else null,
                     ) { onOpenSub(sub) }
                     HoyolandSub.Goods -> HoyolandOnsiteTile(Icons.Default.ShoppingBag, "굿즈", e.onsiteGoodsLine(cart), m) { onOpenSub(sub) }
                     HoyolandSub.Booth -> HoyolandOnsiteTile(Icons.Default.Storefront, "부스", e.onsiteBoothLine(), m) { onOpenSub(sub) }
@@ -1009,7 +1004,8 @@ fun HoyolandDetailContent(
     // (줄 위아래 14 로 덩이를 띄운다).
     @Composable
     fun programList(title: String, list: List<com.gatcha.log.data.HoyolandProgram>) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
+        // GLDS 섹션 머리 — 목록 섹션이라 제목 → 첫 줄은 줄 위 여백(14)이 맡는다(11/30, 2 → 0).
+        GldsSection(title = title, top = 0.dp, bottom = 0.dp, horizontal = 0.dp, titleGap = 0.dp) {}
         list.forEachIndexed { i, p ->
             if (i > 0) HoyolandHairlineDivider()
             // 지난 회차 화면은 줄 제목에 게임 이름이 이미 있어 배지를 세우지 않는다([HoyolandEvent.programGameTags]).
@@ -1018,27 +1014,20 @@ fun HoyolandDetailContent(
                 Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (pg.isNotBlank()) {
-                            Text(
-                                e.stageLabel(pg),
-                                fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = pc,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(pc.copy(alpha = 0.14f))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                            )
+                            HoyolandGameBadge(e.stageLabel(pg), pc)
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(p.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     }
                     if (p.desc.isNotBlank()) {
-                        Spacer(Modifier.height(9.dp))
+                        Spacer(Modifier.height(10.dp))
                         // 웰컴 키트처럼 구성품을 줄바꿈으로 늘어놓는 값이 있어 줄간을 넉넉히 준다.
                         HoyolandListText(p.desc, fontSize = 13.sp, color = TextSecondary, lineHeight = 21.sp)
                     }
                     if (p.deadline.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
                         // 이미 지난 마감은 회색 — 강조색이면 아직 응모할 수 있는 것처럼 읽힌다.
-                        HoyolandInfoBadge(p.deadline, if (e.isDeadlinePast(p.deadline)) TextSecondary else accent)
+                        GldsBadge(p.deadline, tone = if (e.isDeadlinePast(p.deadline)) GldsBadgeTone.Neutral else GldsBadgeTone.Accent)
                     }
                 }
         }
@@ -1068,7 +1057,7 @@ fun HoyolandDetailContent(
             Spacer(Modifier.weight(1f))
             Text(
                 if (pastExpanded) "접기" else "펼치기",
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent,
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent,   // 섹션 머리 오른쪽 액션(11/30)
             )
             Spacer(Modifier.width(4.dp))
             Icon(
@@ -1121,13 +1110,6 @@ fun HoyolandDetailContent(
     }
 }
 
-/**
- * NOW LIVE 배지 색 — 게임색 위에서도 읽히는 단 하나의 고정색(앱의 '임박' 주황과 같은 계열).
- *
- * 라인업 목록(`hoyoland/HoyolandHero.kt`)도 같은 배지를 쓴다 — 한 화면에 LIVE 가 두 군데
- * 뜨는데 색이 다르면 다른 뜻으로 읽힌다.
- */
-internal val LiveRed = Color(0xFFE8634A)
 
 /**
  * 전체 폭 진입 카드 — 아이콘 + 제목 + 요약 + 셰브론.
@@ -1165,12 +1147,12 @@ private fun HoyolandOnsiteTile(
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(icon, contentDescription = null, tint = deep, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(10.dp))
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
             Text(
                 sub,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = if (subColor != null) FontWeight.Bold else FontWeight.Normal,
                 color = subColor ?: TextSecondary,
                 maxLines = 2, lineHeight = 15.sp,
@@ -1212,7 +1194,7 @@ private fun HoyolandOnsiteWideTile(
             Spacer(Modifier.width(8.dp))
             Text(
                 sub,
-                fontSize = 11.5.sp, color = TextSecondary,
+                fontSize = 12.sp, color = TextSecondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -1227,21 +1209,30 @@ private fun HoyolandOnsiteWideTile(
 }
 
 /**
- * 호요랜드 정보 넛지 배지 — 앱 공용 [com.gatcha.log.ui.components.GlgBadge] 보다 **한 단계 세게** 쓴다.
- *
- * 이 페이지의 배지(D-day · 예매 상태 · 마감 · 메뉴 수)는 장식이 아니라 "지금 챙길 것" 이라 본문에 묻히면 안 된다
- * (2026-09-15 요청). 공용 배지를 고치면 앱 전체가 같이 굵어지므로 여기서만 따로 둔다. iOS `hoyoBadge` 와 같은 값.
+ * 게임 라벨 · 상태 뱃지 — GLDS 「같은 틀의 다른 뱃지」(등급 뱃지와 같은 틀, 11/30): 높이 20 · 반경 6 · 좌우 7 · 12 Bold.
+ * 기본은 [color] 14% 면 + 같은 색 글자, [filled] 면 [color] 로 채우고 흰 글자(색 면 위 상태 뱃지 · 진행 중).
+ * 정보 뱃지(예매 상태 · 마감 · 메뉴 수)는 [com.gatcha.log.ui.components.GldsBadge] 를 쓴다. iOS `hoyoGameBadge` 와 같은 값.
  */
 @Composable
-internal fun HoyolandInfoBadge(label: String, color: Color, modifier: Modifier = Modifier) {
-    Text(
-        label,
-        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color, lineHeight = 14.sp,
-        modifier = modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(color.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+internal fun HoyolandGameBadge(label: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
+    // 14% 면 위 글자는 면 대비 4.5 를 맞춘 짙은 게임색(11/30 Mia). 면은 원색 14%.
+    val text = if (filled) Color.White else hoyoReadable(color, face = 0.14)
+    Box(
+        modifier.height(20.dp).clip(RoundedCornerShape(6.dp))
+            .background(if (filled) color else color.copy(alpha = 0.14f)).padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = text, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * 글자용 짙은 색 — [color] 를 검정 쪽으로 섞어 글자가 얹히는 면 대비 4.5 를 맞춘다(11/30 QA, 공용 계산 `readableTextArgb`).
+ * [face] 는 그 색을 흰 바탕에 깐 비율(0 = 흰 바탕, 0.14 = 뱃지 면). 점 · 막대 · 면은 원색을 그대로 쓴다. iOS `hoyoReadable` 과 같다.
+ */
+internal fun hoyoReadable(color: Color, face: Double = 0.0): Color {
+    val argb = color.toArgb().toLong() and 0xFFFFFFFFL
+    return com.gatcha.log.ui.theme.readableTextArgb(argb, com.gatcha.log.ui.theme.mixArgb(argb, 0xFFFFFFFFL, 1.0 - face)).toColor()
 }
 
 /**
@@ -1279,7 +1270,7 @@ private fun HoyolandPastEventCard(title: String, facts: List<HoyolandFact>, onOp
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(Modifier.width(8.dp))
-                HoyolandInfoBadge("종료", TextSecondary)
+                GldsBadge("종료")
                 if (onOpen != null) {
                     Spacer(Modifier.weight(1f))
                     val accent = LocalAccent.current
@@ -1304,8 +1295,8 @@ private fun HoyolandPastEventCard(title: String, facts: List<HoyolandFact>, onOp
 @Composable
 private fun HoyolandFactRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
-        Text(label, fontSize = 13.sp, color = TextSecondary, modifier = Modifier.width(64.dp))
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 14.sp, color = TextSecondary, modifier = Modifier.width(64.dp))
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary, modifier = Modifier.weight(1f))
     }
 }
 

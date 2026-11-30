@@ -1,10 +1,9 @@
 package com.gatcha.log.ui.spending
 
+import com.gatcha.log.ui.components.GldsBottomSheet
 import com.gatcha.log.ui.components.GlgHeaderGroupItem
 import com.gatcha.log.ui.components.GlgHeaderButtonGroup
 import com.gatcha.log.ui.components.GldsHairline
-import com.gatcha.log.ui.components.LightSystemBarsInWindow
-import com.gatcha.log.ui.components.GldsToastLayer
 import com.gatcha.log.ui.components.gldsToastObstacle
 import com.gatcha.log.ui.components.glgHeaderSurface
 import com.gatcha.log.data.PickupTag
@@ -856,19 +855,19 @@ private fun BulkEditSheet(count: Int, onApply: (String?, Long?, List<String>) ->
     var tags by remember { mutableStateOf<Set<String>>(emptySet()) }
     val showDate = remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    GldsBottomSheet(
+        onDismiss = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         // 시트는 별도 창 — 토스트도 이 창 위에, 아래 취소 · 적용 줄 위에 선다(GLDS 2.1 토스트, 10/15).
-        GldsToastLayer {
-        LightSystemBarsInWindow()
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp).navigationBarsPadding(),
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp).navigationBarsPadding(),
         ) {
-            Text("일괄 편집 · ${count}건", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            // 제목 줄 32 — 위 12 는 시트 틀(GldsBottomSheet)이 둔다(11/30, 필터 시트와 같은 값).
+            Box(Modifier.height(32.dp), contentAlignment = Alignment.CenterStart) {
+                Text("일괄 편집 · ${count}건", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(4.dp))
             Text("선택한 항목만 바뀌고, ‘변경 안 함’으로 둔 항목은 그대로예요.", fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(18.dp))
@@ -892,7 +891,6 @@ private fun BulkEditSheet(count: Int, onApply: (String?, Long?, List<String>) ->
                     enabled = game != null || dateMillis != null || tags.isNotEmpty(),
                 )
             }
-        }
         }
     }
     if (showDate.value) {

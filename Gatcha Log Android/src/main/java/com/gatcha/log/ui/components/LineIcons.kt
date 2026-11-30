@@ -210,7 +210,7 @@ internal object GlgLineIcons {
         "M15 14V15",
     )
 
-    /** 필터 — 보유 캐릭터 헤더(등급 · 속성 · 운명의 길 메뉴). iOS IconFilter 와 같은 경로(10/14 지웠다가 10/15 다시 씀). */
+    /** 필터 — 보유 캐릭터 헤더(등급 · 속성 · 운명의 길 시트). iOS IconFilter 와 같은 경로(10/14 지웠다가 10/15 다시 씀). */
     val Filter: ImageVector = line(
         "IconFilter",
         "M3 5.25H21",

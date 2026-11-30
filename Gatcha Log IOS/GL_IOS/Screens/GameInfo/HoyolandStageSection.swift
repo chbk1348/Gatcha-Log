@@ -13,8 +13,8 @@
 import SwiftUI
 import Shared
 
-/// NOW LIVE 배지 색 — 게임색 위에서도 읽히는 단 하나의 고정색(앱의 '임박' 주황과 같은 계열).
-private let GLGStageLiveRed = Color(hex: 0xFFE8634A)
+/// 지금 무대 카드 부제 — 시안 S1 A 의 #4A5159(게임색 면 위 보조 글자). Android `StageSubText` 와 같다.
+private let stageSubText = Color(hex: 0xFF4A5159)
 
 struct HoyolandStageView: View {
     /// 넘겨받은 값으로 시작하되 **자체 상태로 들고 있는다** — 당겨서 새로고침으로 여기서
@@ -40,8 +40,6 @@ struct HoyolandStageView: View {
     @State private var selectedDay: Int
     /// 무대 게임 필터 — 라이브 카드는 걸지 않는다(목록만 거른다). 날짜를 바꾸면 푼다.
     @State private var stageFilter: String? = nil
-    /// NOW LIVE 점 깜빡임 — onAppear 에서 켠다(그래야 repeatForever 가 붙는다).
-    @State private var livePulse = false
     /// 「지금」 — 화면이 떠 있는 동안 1분마다 갱신한다(27.52.0, body 의 `.task`).
     ///
     /// 예전엔 그릴 때마다 `nowMs()` 를 읽었는데, 다시 그리게 만드는 것이 없었다. 현장에서 시간표를 열어 둔 채
@@ -131,7 +129,7 @@ struct HoyolandStageView: View {
             if !entryNote.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "ticket").font(.system(size: 12, weight: .semibold))
-                    Text(entryNote).font(.pretendard(size: 12.5, weight: .bold))   // 11.5 → 12.5(10/1)
+                    Text(entryNote).font(.pretendard(size: 12, weight: .bold))   // 보조 12(11/30)
                 }
                 .foregroundStyle(accent.deep)
                 .padding(.bottom, 10)
@@ -146,7 +144,13 @@ struct HoyolandStageView: View {
                 // 알아야 한다(그래서 필터 칩도 이 카드 **아래**에 둔다 — 거는 대상이 목록뿐임이
                 // 눈에 보이게).
                 if let live {
-                    stageLiveCard(e, live, next).padding(.bottom, 12)
+                    // 섹션 머리 「지금 무대」 + 오른쪽 날짜(시안 S1 A, 11/30).
+                    GldsSection("지금 무대", top: 0, bottom: 0, horizontal: 0) {
+                        stageLiveCard(e, live, next)
+                    } trailing: {
+                        Text(e.dayTabLabel(ymd: ymd)).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+                    }
+                    .padding(.bottom, 12)
                 }
                 // ── 게임 필터 — 그날 무대에 오르는 게임만. 하나뿐이면 고를 것이 없어 줄을 안 그린다.
                 //
@@ -180,7 +184,7 @@ struct HoyolandStageView: View {
     /// 시간표가 아직 없는 날 — 빈 카드가 아니라 **언제 채워지는지**를 말한다.
     @ViewBuilder private func stageEmptyCard(_ e: HoyolandEvent) -> some View {
         // 빈 상태도 카드 없이 글만(10/1).
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(e.hasTimetable ? "이 날 무대 편성은 아직이에요" : "무대 편성은 아직 공개 전이에요")
                     .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                 Text("공개되면 게임별 무대 순서와 시각이 이 자리에 채워져요.\n지난 행사는 개막 2~3주 전에 나왔어요.")
@@ -197,99 +201,67 @@ struct HoyolandStageView: View {
     }
 
     /**
-     지금 무대에서 — 배경색이 **그 무대의 게임색**을 입는다(공통 무대면 먹색).
-     현장 화면의 본론이라 화면 위쪽 한 장을 통째로 준다.
+     지금 무대 카드 — 시안 S1 A안(11/30): 그 무대의 게임색을 흰색에 86% 섞은 **단색 면**(공통 무대면 강조색).
+     그라데이션 · 흰 광채 원 · 빨간 NOW LIVE 배지 · 깜빡임을 걷었다 — 진행 중은 멈춘 점 + 글자 한 줄이 말한다.
+     현장 화면의 본론이라 화면 위쪽 한 장을 통째로 준다. Android `StageLiveCard` 와 같은 값.
      */
     @ViewBuilder private func stageLiveCard(_ e: HoyolandEvent, _ live: StageSlot, _ next: StageSlot?) -> some View {
         let raw = e.stageColor(game: live.slot.game)
-        let base = raw == 0 ? Color(hex: 0xFF39204E) : Color(argb64: raw)
-        ZStack {
-            LinearGradient(colors: [glgMix(base, .black, 0.22), glgMix(base, .white, 0.06)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            GeometryReader { _ in
-                Color.clear.overlay(alignment: .topTrailing) {
-                    Circle()
-                        .fill(RadialGradient(colors: [.white.opacity(0.22), .clear],
-                                             center: .center, startRadius: 0, endRadius: 75))
-                        .frame(width: 150, height: 150).offset(x: 40, y: -52)
+        let base = raw == 0 ? accent.primary : Color(argb64: raw)
+        // 면 · 라벨 — 게임색이면 공용 계산(`mixArgb` · `readableTextArgb`)으로 면 대비 4.5 를 맞춘다(11/30 QA, Android 와 같은 값).
+        // 공통 무대(게임색 없음)는 강조색 면 + 글자용 강조색(deep).
+        let faceArgb = GameTextColorKt.mixArgb(a: raw, b: 0xFFFFFFFF, t: 0.86)
+        let face = raw == 0 ? glgMix(base, .white, 0.86) : Color(argb64: faceArgb)
+        let label = raw == 0 ? accent.deep : Color(argb64: GameTextColorKt.readableTextArgb(argb: raw, background: faceArgb))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Circle().fill(base).frame(width: 8, height: 8)
+                // 카드는 한 장뿐이고 폭도 넉넉하다 — 여기서는 온이름을 쓴다.
+                Text(live.slot.game.isEmpty ? "진행 중" : "진행 중 · \(e.stageFullName(game: live.slot.game))")
+                    .font(.pretendard(size: 12, weight: .bold)).foregroundStyle(label)
+            }
+            // 무대명은 자르지 않는다 — 이 카드의 본론이고, 공연명은 길어야 두 줄이다.
+            Text(live.slot.title)
+                .font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
+            Text([live.rangeLabel.isEmpty ? nil : live.rangeLabel,
+                  live.remainMin > 0 ? "\(live.remainMin)분 남음" : nil]
+                    .compactMap { $0 }.joined(separator: " · "))
+                .font(.pretendard(size: 12)).foregroundStyle(stageSubText).padding(.top, 4)
+            // 출연 — 시안이 정하지 않은 줄이라 부제와 같은 모양으로 남긴다.
+            if !live.slot.cast.isEmpty {
+                Text("출연 · \(live.slot.cast)")
+                    .font(.pretendard(size: 12)).foregroundStyle(stageSubText).padding(.top, 4)
+            }
+            // 진행 막대 — 공연은 길이가 있다. 시작 시각만으로는 놓친 건지 아직인지 모른다.
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.7))
+                    Capsule().fill(base)
+                        .frame(width: g.size.width * CGFloat(max(0, min(1, live.progress))))
                 }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    // NOW LIVE — 카드에서 가장 먼저 읽혀야 하는 한 마디다. 배경이 게임색이라
-                    // 흰 반투명 배지로는 묻힌다. **붉은 면**으로 채우고 점을 깜빡여 시선을 잡는다.
-                    HStack(spacing: 6) {
-                        Circle().fill(.white).frame(width: 7, height: 7)
-                            .opacity(livePulse ? 0.25 : 1)
-                            .animation(.easeInOut(duration: 0.76).repeatForever(autoreverses: true), value: livePulse)
-                        Text("NOW LIVE").font(.pretendard(size: 12, weight: .black))
-                            .foregroundStyle(.white).kerning(0.7)
-                    }
-                    .padding(.horizontal, 11).padding(.vertical, 6)
-                    .background(GLGStageLiveRed, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .onAppear { livePulse = true }
-                    // 게임 배지는 **칸 반대쪽 끝**으로 — 두 배지가 붙어 있으면 어느 쪽이 무엇인지
-                    // 한 덩이로 뭉쳐 읽힌다. NOW LIVE 와 같은 크기로 양쪽 어깨를 맞춘다.
-                    Spacer(minLength: 8)
-                    if !live.slot.game.isEmpty {
-                        // 카드는 한 장뿐이고 폭도 넉넉하다 — 여기서는 온이름을 쓴다.
-                        Text(e.stageFullName(game: live.slot.game))
-                            .font(.pretendard(size: 12, weight: .black)).foregroundStyle(base)
-                            .padding(.horizontal, 11).padding(.vertical, 6)
-                            .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .frame(height: 6).padding(.top, 14)
+            // 다음 편이 없으면 줄째 그리지 않는다.
+            if let next {
+                Rectangle().fill(GLGColor.textPrimary.opacity(0.08)).frame(height: 1).padding(.top, 14)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("다음").font(.pretendard(size: 14)).foregroundStyle(GLGColor.textPrimary)
+                    Text("\(next.slot.time) \(next.slot.title)").font(.pretendard(size: 14, weight: .bold))
+                        .foregroundStyle(GLGColor.textPrimary).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    let nextDesc = next.slot.desc.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+                    if !nextDesc.isEmpty {
+                        Text(nextDesc).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
                     }
                 }
-                // 무대명은 자르지 않는다 — 이 카드의 본론이고, 공연명은 길어야 두 줄이다.
-                Text(live.slot.title)
-                    .font(.pretendard(size: 17.5, weight: .black)).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 9)
-                Text([live.rangeLabel.isEmpty ? nil : live.rangeLabel,
-                      live.remainMin > 0 ? "\(live.remainMin)분 남음" : nil]
-                        .compactMap { $0 }.joined(separator: " · "))
-                    .font(.pretendard(size: 11.5)).foregroundStyle(.white.opacity(0.85)).padding(.top, 4)
-                if !live.slot.cast.isEmpty {
-                    Text("출연 · \(live.slot.cast)")
-                        .font(.pretendard(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.92)).padding(.top, 3)
-                }
-                // 진행 막대 — 공연은 길이가 있다. 시작 시각만으로는 놓친 건지 아직인지 모른다.
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.24))
-                        Capsule().fill(.white)
-                            .frame(width: g.size.width * CGFloat(max(0, min(1, live.progress))))
-                    }
-                }
-                .frame(height: 4).padding(.top, 11)
-                if let next {
-                    Rectangle().fill(.white.opacity(0.20)).frame(height: 1).padding(.top, 12)
-                    HStack(spacing: 7) {
-                        Text("다음").font(.pretendard(size: 10.5, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.72))
-                        if !next.slot.game.isEmpty {
-                            Text(e.stageLabel(game: next.slot.game))
-                                .font(.pretendard(size: 9.5, weight: .black)).foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(stageColor(e, next.slot.game),
-                                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
-                        Text(next.slot.title).font(.pretendard(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Spacer(minLength: 8)
-                        Text(next.slot.time).font(.pretendard(size: 11.5, weight: .black))
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
-                    .padding(.top, 11)
-                }
+                .padding(.top, 12)
             }
-            .padding(.horizontal, 16).padding(.vertical, 15)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(16)
+        .background(face, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// 무대 한 줄 — [시각 · 게임 배지] | 제목 · 설명 · 출연. 지난 편은 흐리게.
@@ -318,24 +290,22 @@ struct HoyolandStageView: View {
                             .foregroundStyle(GLGColor.textSecondary)
                     }
                 }
-                Text(e.stageLabel(game: item.slot.game))
-                    .font(.pretendard(size: 9.5, weight: .black)).foregroundStyle(c).lineLimit(1)
-                    .padding(.horizontal, 5).padding(.vertical, 2.5)
-                    .background(c.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                hoyoGameBadge(e.stageLabel(game: item.slot.game), c)
             }
-            .frame(width: 58)
+            // 58 → 64(11/30) — 게임 뱃지를 GLDS 틀(12 · 좌우 7)로 올리자 「스타레일」이 58 에 안 들어갔다.
+            .frame(width: 64)
             // 세로 구분선 — 시각·게임(언제·누구)과 공연 내용(무엇)을 가른다. 라이브 카드의
             // 큰 숫자 옆 구분선과 같은 규칙이다.
-            Rectangle().fill(.black.opacity(0.06))
+            Rectangle().fill(gldsHairColor)
                 .frame(width: 1, height: item.slot.cast.isEmpty ? 30 : 42)
                 .padding(.horizontal, 12)
             VStack(alignment: .leading, spacing: 0) {
-                Text(item.slot.title).font(.pretendard(size: 13, weight: .bold))
+                Text(item.slot.title).font(.pretendard(size: 14, weight: .bold))
                     .foregroundStyle(GLGColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !sub.isEmpty {
                     // 설명에 줄바꿈이 들어 있다(조별 입장 시각 · ※ 주의) — 줄간을 준다.
-                    HoyolandListText(text: sub, size: 12.5, lineSpacing: 4)   // 11.5 → 12.5(10/1)
+                    HoyolandListText(text: sub, size: 12, lineSpacing: 4)   // 보조 12(11/30)
                         .foregroundStyle(GLGColor.textSecondary)
                         .padding(.top, 2)
                 }
@@ -343,7 +313,11 @@ struct HoyolandStageView: View {
                 if !item.slot.cast.isEmpty {
                     Text("출연 · \(item.slot.cast)")
                         .font(.pretendard(size: 12, weight: .medium))   // 11 → 12(10/1)
-                        .foregroundStyle(c).padding(.top, 3)
+                        // 글자는 흰 바탕 대비 4.5 를 맞춘 짙은 게임색(11/30 Mia) — 뱃지 면 · 점은 원색.
+                        .foregroundStyle(Color(argb64: GameTextColorKt.readableTextArgb(
+                            argb: e.stageColor(game: item.slot.game) == 0 ? 0xFF98A0AB : e.stageColor(game: item.slot.game),
+                            background: 0xFFFFFFFF)))
+                        .padding(.top, 4)
                 }
             }
             Spacer(minLength: 0)

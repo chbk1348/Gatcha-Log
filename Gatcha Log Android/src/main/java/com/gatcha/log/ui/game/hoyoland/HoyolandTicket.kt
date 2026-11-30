@@ -48,14 +48,10 @@ import com.gatcha.log.ui.theme.LocalAccent
 val HoyolandTicketStubWidth = 100.dp
 private val NotchRadius = 8.dp
 
-// 시안의 회색 단계 — 앱 공용 토큰보다 한 단 짙다(흰 면 위 작은 글자의 대비를 맞춘 값).
+// 시안의 회색 — 게임정보 카드는 GLDS 회색(#6C727A · 띠 · 헤어라인)으로 옮겼다(11/30). 남은 하나는 홈 배너가 쓴다.
 internal val TicketSubText = Color(0xFF4B5259)
-internal val TicketLabelText = Color(0xFF5E666E)
-internal val TicketChevron = Color(0xFF8A9099)
-internal val TicketTileBg = Color(0xFFF2F4F7)
+/** 절취선 — 시그니처라 남긴다. */
 internal val TicketRule = Color(0xFFDDE1E6)
-/** 게임정보 카드의 정보 줄(예매 · 장소) 사이 실선. */
-internal val TicketRowDivider = Color(0xFFE8EBEF)
 
 /** 조각 · 머리글 색 — 강조색을 짙은 남색으로 55% 가라앉힌다(흰 글자가 얹힌다). */
 @Composable
@@ -102,7 +98,8 @@ fun HoyolandEvent.ticketCountdown(): Pair<String, String> = when (phase()) {
 fun HoyolandTicketKicker(text: String, deep: Color) {
     Text(
         text,
-        fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp, color = deep,
+        // 12 Bold · 자간 0(11/30 — 11 ExtraBold · 자간 1.1 대문자 결을 걷었다). 홈 배너도 같은 부품이다.
+        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = deep,
         maxLines = 1,
     )
 }
@@ -126,15 +123,15 @@ fun HoyolandTicketStub(cap: String, big: String, deep: Color, sub: String? = nul
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(cap, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.95f), maxLines = 1)
-        Spacer(Modifier.height(3.dp))
+        Text(cap, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.95f), maxLines = 1)
+        Spacer(Modifier.height(4.dp))
         Text(
             big,
             fontSize = if (big.length > 4) 22.sp else 30.sp, lineHeight = 30.sp,
             fontWeight = FontWeight.Black, color = Color.White, maxLines = 1,
         )
         if (!sub.isNullOrBlank()) {
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(4.dp))
             Text(sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.92f), maxLines = 1)
         }
     }

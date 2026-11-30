@@ -309,6 +309,8 @@ class SpendingViewModel : ViewModel() {
         get() = appSettings.rosterSort
         set(v) { appSettings.rosterSort = v }
 
+    /** 캐릭터 상세에서 마지막으로 고른 탭(상세 B안, 11/30) — 앱 실행 중 메모리에만 둔다(저장 안 함, 재실행 시 장비). */
+    var charDetailTab: com.gatcha.log.data.api.CharTab = com.gatcha.log.data.api.CharTab.EQUIP
 
     /**
      * N6 과소비 넛지 판정 — 지출 저장 직전 호출. 경고가 필요하면 메시지, 아니면 null.
@@ -1353,7 +1355,7 @@ class SpendingViewModel : ViewModel() {
     /**
      * 보유 로스터의 **유물 점수 분포**를 로그로 덤프한다 — 등급 밴드를 감이 아니라 값으로 정하려고.
      *
-     * 지금 밴드(CV 40/30/20/10 · 유효 롤 6/4.5/3/1.5)와 링 분모는 근거 없이 정해진 상수다.
+     * 지금 밴드(유효 롤 6/4.5/3/1.5 — 원신도 11/30 부터 유효 롤)와 링 분모는 근거 없이 정해진 상수다.
      * 그 탓에 **1장 기준 밴드가 캐릭터 평균에도 그대로 걸려** 링이 구조적으로 절반에서 멈춘다.
      * 실제 분포를 봐야 문턱을 다시 정할 수 있다.
      *
