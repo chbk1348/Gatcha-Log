@@ -312,8 +312,8 @@ struct SpendingView: View {
     private static let barInset: CGFloat = 12 + 52 + 8
     /// 맨 위로 기본 자리(바 없음) — 탭 화면 바닥에서 12.
     private static let scrollTopBase: CGFloat = 12
-    /// 필터 바가 열렸을 때 맨 위로 자리 — 바 아래 12 + 52 + 12. 필터 바(48) 윗변과 16(Android 와 같다).
-    private static let scrollTopAboveBar: CGFloat = 12 + 52 + 12
+    /// 필터 바가 열렸을 때 맨 위로 자리 — 바 아래 12 + 필터 바 48 + 12. 필터 바 윗변과 12, 탭 바 ↔ 필터 바(12)와 같은 간격(Android 는 8).
+    private static let scrollTopAboveBar: CGFloat = 12 + 48 + 12
 
     /// 맨 위로 버튼이 되돌아갈 앵커 id.
     private static let topAnchor = "spendingTop"

@@ -409,13 +409,13 @@ fun SpendingScreen(
         // 끝까지 내려도 안 떴다**. 되돌아갈 거리가 생겼는지로 판단해야 한다.
         val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 2 } }
         // 선택 모드에선 이 버튼이 숨으니 비킬 바는 필터 바뿐 — 닫혀 있으면 기본 자리(11/30 필터 바 없이 떠 보이던 것).
-        val scrollTopBarClearance by animateDpAsState(if (filterBarOpen) 52.dp + 12.dp else 0.dp, glgStandardSpec(), label = "scrollTopBar")
+        val scrollTopBarClearance by animateDpAsState(if (filterBarOpen) 48.dp + 8.dp else 0.dp, glgStandardSpec(), label = "scrollTopBar")
         AnimatedVisibility(
             visible = showScrollTop && !selectionMode,
             enter = fadeIn(glgStandardSpec()) + scaleIn(glgStandardSpec(), initialScale = 0.8f),
             exit = fadeOut(glgShortSpec()) + scaleOut(glgShortSpec(), targetScale = 0.8f),
-            // + 원과 가운데를 맞추고, 필터 바가 열려 있으면 높은 쪽(선택 바 52) 기준 윗변에서 12 위에 선다(11/30).
-            // 필터 바(48)와는 16 이 벌어진다. iOS 와 통일.
+            // + 원과 가운데를 맞추고, 필터 바가 열려 있으면 필터 바(48) 윗변에서 8 위에 선다(11/30).
+            // 탭바 ↔ 필터 바(8)와 같은 간격이다. iOS 와 통일(iOS 는 탭바 모양이 달라 12).
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = glgAboveTabBarFabEnd, bottom = glgAboveTabBarFabBottom() + scrollTopBarClearance),
