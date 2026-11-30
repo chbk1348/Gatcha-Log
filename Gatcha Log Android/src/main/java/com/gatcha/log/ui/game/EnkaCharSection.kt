@@ -2,6 +2,7 @@ package com.gatcha.log.ui.game
 
 import com.gatcha.log.ui.components.GldsToastLayer
 import com.gatcha.log.ui.components.GldsHairline
+import com.gatcha.log.ui.components.GldsBand
 import com.gatcha.log.ui.components.LightSystemBarsInWindow
 import android.app.Activity
 import androidx.core.view.WindowCompat
@@ -9,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.gatcha.log.data.api.usesArtifactScore
 import com.gatcha.log.data.api.rarityShort
+import com.gatcha.log.data.api.rosterGroups
 import com.gatcha.log.data.api.RANK_STEPS
 import com.gatcha.log.data.api.enkaGameLabel
 import com.gatcha.log.data.api.rankTitle
@@ -22,6 +24,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
@@ -100,6 +103,7 @@ import com.gatcha.log.ui.components.GldsFieldSize
 import com.gatcha.log.ui.components.GldsTextField
 import com.gatcha.log.ui.components.GldsVariant
 import com.gatcha.log.ui.components.RosterSkeleton
+import com.gatcha.log.ui.components.RosterListSkeleton
 import com.gatcha.log.ui.theme.DividerColor
 import com.gatcha.log.ui.theme.LocalAccent
 import com.gatcha.log.ui.theme.TextPrimary
@@ -259,77 +263,73 @@ fun EnkaRosterPage(
     val elements = all.mapNotNull { it.element.ifBlank { null } }.distinct()
     val paths = all.mapNotNull { it.path.ifBlank { null } }.distinct()
     val q = query.trim()
-    val chars = all.filter {
-        (rarityFilter == 0 || it.rarity == rarityFilter) &&
-            (elementFilter.isBlank() || it.element == elementFilter) &&
-            (pathFilter.isBlank() || it.path == pathFilter) &&
-            (q.isBlank() || it.name.contains(q, ignoreCase = true))
+    // 거르기 · 묶기는 조건이 바뀔 때만 — 리컴포지션마다 다시 하지 않는다.
+    val chars = remember(all, rarityFilter, elementFilter, pathFilter, q) {
+        all.filter {
+            (rarityFilter == 0 || it.rarity == rarityFilter) &&
+                (elementFilter.isBlank() || it.element == elementFilter) &&
+                (pathFilter.isBlank() || it.path == pathFilter) &&
+                (q.isBlank() || it.name.contains(q, ignoreCase = true))
+        }
     }
+    // 등급 섹션(시안 F, 11/30) — 등급 내림차순, 같은 등급 안은 받은 순서. 걸러진 목록에 건다.
+    val groups = remember(chars) { rosterGroups(chars) }
     val title = "보유 캐릭터 · " + if (game == "genshin") "원신" else if (game == "zzz") "젠레스" else "스타레일"
     // 캐릭터 줄은 보유 수에 비례한다(원신은 100명을 넘기는 계정도 있다).
     // Column+verticalScroll 은 **화면 밖 카드까지 전부 즉시 구성**하므로 진입 비용이 보유 수만큼
     // 커진다. LazyColumn 으로 화면에 보이는 줄만 만든다.
     // (헤더·검색·필터는 개수가 고정이라 item 하나로 묶는다 — 스크롤 동작·여백은 그대로)
-    // 열 수 — 60명 넘는 계정은 3열이 훨씬 덜 스크롤한다(59명 기준 7.5 → 5.0화면).
-    // 기본은 2열: 신규 유저에겐 넓은 카드가 낫고, 3열은 이름이 잘린다.
-    var cols by rememberSaveable { mutableIntStateOf(2) }
-    val rows = remember(chars, cols) { chars.chunked(cols) }
+    // 시안 F(11/30) — 한 줄에 한 명, 등급 섹션(5성 · 4성 / 젠레스 S급 · A급)으로 묶는다. 격자(2열 · 3열)와 열 전환은 걷었다.
     // 탭 페이지와 같은 구조 — 콘텐츠는 상태바 뒤까지 스크롤되고, 헤더는 그 위에 고정된다.
     val listState = rememberLazyListState()
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
-    // 카드형 페이지 규격 정리(10/1) — 바탕 흰색 · 좌우 20. 캐릭터 타일은 객체라 그대로.
+    // 카드형 페이지 규격 정리(10/1) — 바탕 흰색. 줄은 화면 폭이고 좌우 20 은 줄이 안에 둔다(누름 면 · 헤어라인 끝까지).
     Box(Modifier.fillMaxSize().background(Color.White)) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        // 아래 — 마지막 줄 뒤 간격(8|10)과 합쳐 20, 그리고 제스처 바를 비키는 만큼(GLDS 2.0, 10/1).
+        // 아래 — 마지막 줄 아래 12 와 합쳐 20, 그리고 제스처 바를 비키는 만큼(GLDS 2.0, 10/1).
         contentPadding = PaddingValues(
-            // 위 12 — 헤더 바로 아래 첫 줄(GLDS 「첫 섹션 위 12~18」). 퀵필터 줄이 헤더로 올라가며(10/15) 카드가 헤더에 붙었다.
-            start = 20.dp, end = 20.dp, top = glgDetailContentTop() + (if (searchOpen) GlgHeaderExtensionHeight else 0.dp) + 12.dp,
-            bottom = (if (cols >= 3) 12.dp else 10.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            // 위 — 헤더 바로 아래. 첫 섹션 머리가 제 위 12 를 갖는다(GLDS 「첫 섹션 위 12~18」 · 시안 F).
+            top = glgDetailContentTop() + (if (searchOpen) GlgHeaderExtensionHeight else 0.dp),
+            bottom = 8.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
             Column {
-                // 열 전환 · 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — [열 | 필터 | 검색] · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
+                // 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — [필터 | 검색] · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
                 when {
                     // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
-                    all.isEmpty() && (loading || result == null) -> RosterSkeleton()
-                    all.isEmpty() -> Hint("표시할 캐릭터가 없어요")
-                    chars.isEmpty() -> Hint(if (q.isNotBlank()) "‘$q’ 검색 결과가 없어요" else "조건에 맞는 캐릭터가 없어요")
+                    all.isEmpty() && (loading || result == null) -> RosterListSkeleton()
+                    all.isEmpty() -> Box(Modifier.padding(horizontal = 20.dp)) { Hint("표시할 캐릭터가 없어요") }
+                    chars.isEmpty() -> Box(Modifier.padding(horizontal = 20.dp)) {
+                        Hint(if (q.isNotBlank()) "‘$q’ 검색 결과가 없어요" else "조건에 맞는 캐릭터가 없어요")
+                    }
                 }
             }
         }
-        // 키는 줄 첫 캐릭터 id — 검색·필터로 목록이 바뀌어도 같은 줄을 재사용한다.
-        items(rows, key = { it.first().id }) { row ->
-            // ⚠️ `IntrinsicSize.Max` 를 쓰지 않는다. 줄 높이를 맞추려고 넣었지만 그건 자식을
-            // **두 번 측정**하게 만들어 스크롤이 끊겼다. 카드 내용(링·이름·막대)이 모두 고정
-            // 높이라 그냥 두어도 줄 안에서 높이가 같다.
-            // ⚠️ 카드 높이는 **고정**이다. 이름이 두 줄인 카드가 하나라도 있으면 그 카드만 길어져
-            // 줄이 들쭉날쭉해진다(2026-09-09 제보).
-            //
-            // `IntrinsicSize` 로 맞추지 않는다 — 그건 자식을 **두 번 측정**하고, 예전에 그것 때문에
-            // 이 목록의 스크롤이 끊겼다. 카드 안은 링·이름·막대로 구성이 고정이라 높이를 미리
-            // 정해 둘 수 있다. 이름이 한 줄이면 아래가 조금 비지만, 줄이 어긋나는 것보다 낫다.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (cols >= 3) 8.dp else 10.dp)) {
-                row.forEach { c ->
-                    Box(Modifier.weight(1f)) {
-                        // 소속은 도감에서 오느라 늦다. **목록에서 미리** 받아 두면 상세에 들어설 때
-                        // 이미 손에 있다(캐시가 있으면 요청은 나가지 않는다).
-                        LaunchedEffect(c.id) { viewModel.loadCharCamp(game, c.id) }
-                        RosterCard(
-                            c, game,
-                            compact = cols >= 3,
-                            modifier = Modifier.height(rosterCardHeight(cols >= 3)),
-                        ) { onOpenStats(c, game) }
-                    }
+        groups.forEachIndexed { gi, g ->
+            // 섹션 사이 띠 10 — 위 8(줄 아래 12 와 합쳐 20).
+            if (gi > 0) item(key = "band-${g.rarity}") { GldsBand(Modifier.padding(top = 8.dp)) }
+            // 섹션 머리 — 위 22(첫 섹션 12) · 아래 2(줄 위 12 와 합쳐 첫 줄 글자까지 14). 인원은 오른쪽 끝, 글자 기준선 맞춤.
+            item(key = "head-${g.rarity}") {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (gi == 0) 12.dp else 22.dp, bottom = 2.dp)) {
+                    Text(rarityShort(game, g.rarity), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.alignByBaseline())
+                    Spacer(Modifier.weight(1f))
+                    Text("${g.chars.size}명", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.alignByBaseline())
                 }
-                // 마지막 줄이 덜 찼을 때 칸을 채워 카드 폭을 유지한다.
-                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(if (cols >= 3) 8.dp else 10.dp))
+            // 키는 캐릭터 id — 검색·필터로 목록이 바뀌어도 같은 줄을 재사용한다.
+            itemsIndexed(g.chars, key = { _, c -> c.id }) { i, c ->
+                // 줄 사이 헤어라인 — 글자 시작선(20 + 초상 48 + 12)부터 오른쪽 20 까지.
+                if (i > 0) GldsHairline(Modifier.padding(start = 80.dp, end = 20.dp))
+                // 소속은 도감에서 오느라 늦다. **목록에서 미리** 받아 두면 상세에 들어설 때
+                // 이미 손에 있다(캐시가 있으면 요청은 나가지 않는다).
+                LaunchedEffect(c.id) { viewModel.loadCharCamp(game, c.id) }
+                RosterListRow(c, game) { onOpenStats(c, game) }
+            }
         }
     }
     // 걸린 필터 수 — 칩이 헤더로 들어가 화면에서 조건이 안 보이므로 필터 칸에 숫자 배지로 알린다(10/15).
@@ -352,12 +352,8 @@ fun EnkaRosterPage(
         }
     }
     GlgDetailHeaderOverlay(title, onBack, scrolled, extension = searchField) {
-        // 붙어 있는 셋 [열 전환 | 필터 | 검색] — 캡슐 하나(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
+        // 붙어 있는 둘 [필터 | 검색] — 캡슐 하나(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). 열 전환은 격자와 함께 걷었다(11/30).
         GlgHeaderButtonGroup {
-            GlgHeaderGroupItem(
-                if (cols >= 3) GlgLineIcons.Grid3 else GlgLineIcons.Grid2,
-                if (cols >= 3) "2열로 보기" else "3열로 보기",
-            ) { cols = if (cols >= 3) 2 else 3 }
             Box {
                 GlgHeaderGroupItem(GlgLineIcons.Filter, "필터", badgeCount = activeFilters) { filterOpen = true }
                 // 메뉴 하나에 축마다 묶음 머리 — 골라도 닫지 않는다(등급과 속성을 이어서 바꾸는 게 보통이다).

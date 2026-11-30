@@ -147,6 +147,13 @@ internal fun giArtifacts(equipList: JSONArray): List<EnkaArtifact> = buildList {
     }
 }
 
+/**
+ * 응답 등급 → 앱 등급. 원신 에일로이는 HoYoLAB 이 105 로 준다(한정 5성 표시) — 5 를 넘으면 5 로 본다.
+ * 등급을 받는 파서(HoYoLAB 원신 · 스타레일, mihomo, Yatta 메타)가 모두 이걸 거친다.
+ * 그대로 두면 「105성」으로 찍히고 등급 필터 · 섹션(5성)에서 빠진다.
+ */
+internal fun charRarity(raw: Int): Int = if (raw > 5) 5 else raw
+
 // ---------------- HoYoLAB 원신 character/detail(보유 전체) 파싱 — property_map(type→KR명) 사용 ----------------
 internal fun giCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar {
     val base = o.optJSONObject("base") ?: o
@@ -156,7 +163,7 @@ internal fun giCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar 
         name = base.optString("name").ifBlank { "#$id" },
         level = base.optInt("level"),
         rank = base.optInt("actived_constellation_num"), // 명좌
-        rarity = base.optInt("rarity", 5),
+        rarity = charRarity(base.optInt("rarity", 5)),
         iconUrl = hoyoIcon(base.optString("icon").ifBlank { base.optString("image") }),
         element = giElementKo(base.optString("element")),
         detailed = true,

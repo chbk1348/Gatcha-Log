@@ -45,7 +45,7 @@ internal fun hsrCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar
         name = o.optString("name").ifBlank { "#$id" },
         level = o.optInt("level"),
         rank = o.optInt("rank"), // 성흔
-        rarity = o.optInt("rarity", 5),
+        rarity = charRarity(o.optInt("rarity", 5)),
         iconUrl = hoyoIcon(o.optString("icon").ifBlank { o.optString("image") }),
         element = hsrElementKo(o.optString("element")),
         path = hsrPathKo(o.optInt("base_type")),

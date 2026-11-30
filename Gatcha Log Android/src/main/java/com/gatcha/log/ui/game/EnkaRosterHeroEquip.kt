@@ -1,4 +1,4 @@
-// 로스터 카드 · 상세 히어로 · 장비/성유물 그리기 — 셋이 등급색(Gold · Purple)을 같이 써서 한 파일에 둔다.
+// 로스터(게임 정보 탭 한 줄 · 보유 캐릭터 목록 줄) · 상세 히어로 · 장비/성유물 그리기 — 등급색(Gold · Purple)을 같이 써서 한 파일에 둔다.
 // 같은 패키지 GachaDashboardScreen.kt 에 같은 이름의 private 색이 있어 internal 로 열 수 없다. EnkaCharSection.kt 에서 옮겼다(27.52.0).
 package com.gatcha.log.ui.game
 
@@ -11,6 +11,8 @@ import com.gatcha.log.data.api.usesArtifactScore
 import com.gatcha.log.data.api.rarityShort
 import com.gatcha.log.data.api.maxLevelOf
 import com.gatcha.log.data.api.specialBadge
+import com.gatcha.log.data.api.rankTicks
+import com.gatcha.log.data.api.rosterMeta
 import com.gatcha.log.data.api.RANK_STEPS
 import com.gatcha.log.data.api.REFINE_TICKS
 import com.gatcha.log.data.api.rankTitle
@@ -38,6 +40,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -53,12 +56,15 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.gatcha.log.ui.components.GlgBadgeText
+import com.gatcha.log.ui.components.GldsBadge
 import com.gatcha.log.data.api.ArtifactScoring
 import com.gatcha.log.data.api.CharArtifactScore
 import com.gatcha.log.data.api.RankedArtifact
@@ -71,27 +77,6 @@ import com.gatcha.log.data.api.StatTok
 import com.gatcha.log.ui.components.glgDetailContentTop
 import com.gatcha.log.ui.theme.TextPrimary
 import com.gatcha.log.ui.theme.TextSecondary
-
-/** 속성 배지 모양 — 카드마다 새로 만들지 않도록 한 번만 만든다. */
-private val BadgeShape = RoundedCornerShape(50)
-
-/**
- * 로스터 카드 높이 — 이름이 두 줄이어도 들어가는 값으로 **고정**한다.
- *
- * 줄 안에서 카드마다 높이가 다르면 격자가 어긋난다. 내용 구성이 고정(링·이름·레벨 막대)이라
- * 미리 정할 수 있고, 그래야 `IntrinsicSize` 의 이중 측정을 피할 수 있다.
- *
- * ⚠️ 화면 해상도·밀도는 dp 가 알아서 맞춘다. 맞춰지지 않는 건 **글꼴 크기 설정**이다 —
- * 시스템에서 글씨를 키우면 sp 로 잡은 글자만 커져 고정 높이를 넘는다. 그래서 글자가 차지하는
- * 몫만 `fontScale` 로 함께 늘린다(고정분 + 글자분 × 배율).
- */
-@Composable
-internal fun rosterCardHeight(compact: Boolean): Dp {
-    val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    // 고정분: 여백·링·막대 / 글자분: 이름 두 줄 + 레벨 한 줄
-    return if (compact) (103 + 39 * scale).dp else (40 + 61 * scale).dp.coerceAtLeast(80.dp)
-}
-
 private val Gold = Color(0xFFD8A12E)   // 5★
 private val Purple = Color(0xFF9B6BD6) // 4★
 
@@ -181,277 +166,84 @@ private fun MoreSlot(rest: Int, accent: Color, onClick: () -> Unit) {
     }
 }
 
+/** 돌파 눈금 켜진 칸 · 꺼진 칸 — iOS `EnkaRosterListRow` 와 같은 값. */
+private val RankTickOn = Color(0xFF1A1C1E)
+private val RankTickOff = Color(0xFFC8CBD3)
+
 /**
- * 로스터 카드 2.0 — **속성색 타일 + 명좌 링 + 레벨 막대.**
+ * 보유 캐릭터 한 줄(시안 F, 11/30) — 초상 48 · 이름(+특별 뱃지) · 「속성 · 등급」 · 오른쪽 「Lv.90」 + 돌파 눈금 6칸 · 숫자.
  *
- * 카드 배경은 상세 히어로와 같은 원소색 파스텔이라, 목록에서 상세로 넘어갈 때 색이 끊기지 않는다.
- *
- * ## 명좌를 링으로 올린 이유
- *
- * 점 6개를 한 줄 차지하게 두면 그만큼 카드가 길어진다. 초상 둘레로 올리면 **자리를 안 쓰고**,
- * 비는 줄에 레벨 막대를 넣을 수 있다. 다만 50dp 원에서 6등분은 각도 차가 15° 뿐이라
- * 3돌·4돌이 구분되지 않는다 — **숫자 배지**를 함께 단다(링은 훑기, 숫자는 정확도).
- *
- * ⚠️ **점수도 특별 배지도 넣지 않는다**(2026-09-08 지시). 목록은 찾기·훑기가 목적이고,
- * 평가와 서사는 상세에서 다룬다.
- *
- * @param compact 3열 모드. 폭이 106dp 뿐이라 **가로로는 안 들어가** 세로로 세운다.
+ * 높이는 고정하지 않는다 — 줄마다 따로 서니 이름이 두 줄인 줄만 길어져도 어긋날 격자가 없다.
+ * 이름은 자르지 않고 두 줄까지 어절에서 접는다. 뱃지는 이름 바로 옆, 자리가 없으면 뱃지째 다음 줄로 흘린다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RosterCard(
-    c: EnkaChar,
-    game: String,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
+internal fun RosterListRow(c: EnkaChar, game: String, onClick: () -> Unit) {
     val base = elementColor(c.element)
-    // 스크롤 중 매 카드에서 색을 다시 섞지 않는다.
+    // 스크롤 중 매 줄에서 색을 다시 섞지 않는다.
     val ink = remember(base) { lerp(base, Color.Black, 0.62f) }
-    val tileTop = remember(base) { lerp(base, Color.White, 0.74f) }
-    val tileBottom = remember(base) { lerp(base, Color.White, 0.91f) }
-    val rarityColor = if (c.rarity >= 5) Gold else Purple
-    val shape = remember(compact) { RoundedCornerShape(if (compact) 15.dp else 18.dp) }
-    val maxLv = maxLevelOf(game)
-    val atMax = c.level >= maxLv
-    // 타일 색만으로는 속성이 안 읽힌다 — 파스텔로 옅어진 데다 이름을 모르면 색과 속성이 안 이어진다.
-    // 흰 글씨가 얹히는 자리라 base 를 0.38 만큼 어둡게 깐다(대비 5:1 이상, 허수·전기까지).
-    val elBg = remember(base) { lerp(base, Color.Black, 0.38f) }
-
-    // Brush 는 카드마다 **매 컴포지션에서 새로 만들어지고 있었다.** 목록이 길수록 그대로 쌓인다.
-    val tile = remember(tileTop, tileBottom) { Brush.linearGradient(listOf(tileTop, tileBottom)) }
-    Box(
-        modifier
-            .clip(shape)
-            .background(tile, shape)
-            .border(1.dp, tileTop, shape)
-            .clickable { onClick() },
+    val badge = specialBadge(game, c)
+    val on = rankTicks(c.rank)
+    Row(
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (compact) {
-            Column(
-                // 위쪽은 모서리 배지 두 개가 차지한다 — 그만큼 내려야 링을 덮지 않는다.
-                Modifier.fillMaxWidth().padding(start = 7.dp, end = 7.dp, top = 24.dp, bottom = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ConstellationRing(c, base, ink, rarityColor, size = 50.dp)
-                Spacer(Modifier.height(7.dp))
-                // 이름은 자르지 않는다 — 세 글자만 남은 "산고노미야 코…" 로는 누군지 알 수 없다.
-                //
-                // 카드 높이가 고정이라 한 줄짜리 이름은 아래가 빈다. 그래서 이름에 **남는 공간을
-                // 통째로 주고 그 안에서 가운데 정렬**한다. 여백이 아래에만 몰리지 않고 위아래로
-                // 나뉘며, 레벨 막대는 카드마다 항상 같은 높이에 온다.
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        c.name,
-                        fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                        lineHeight = 13.5.sp, textAlign = TextAlign.Center,
-                        maxLines = 2, overflow = TextOverflow.Clip,
-                    )
-                }
-                LevelBar(c.level, maxLv, atMax, base, ink, compact = true)
-            }
-            // 3열 타일은 이름 줄이 좁아 배지가 들어갈 자리가 없다 — 양쪽 모서리에 하나씩 얹는다.
-            ElementBadge(c.element, elBg, compact = true, modifier = Modifier.align(Alignment.TopStart).padding(5.dp))
-            RarityBadge(game, c.rarity, rarityColor, compact = true, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp))
-        } else {
-            Row(Modifier.fillMaxSize().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                ConstellationRing(c, base, ink, rarityColor, size = 58.dp)
-                Spacer(Modifier.width(11.dp))
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    // 배지 줄 — 속성 + 등급. 레벨 글자 옆에 붙이면 "Lv.90 / 90 · 에테르 · S급" 이
-                    // 카드 폭(약 89dp)을 넘겨 잘린다. 이름 위에 제 줄을 준다.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ElementBadge(c.element, elBg, compact = false)
-                        Spacer(Modifier.width(4.dp))
-                        RarityBadge(game, c.rarity, rarityColor, compact = false)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    // 3열과 같은 이유로 남는 공간을 이름이 받는다 — 아래만 비는 일이 없고,
-                    // 레벨 막대가 카드마다 같은 높이에 온다.
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                        Text(
-                            c.name,
-                            fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                            lineHeight = 16.sp,
-                            maxLines = 2, overflow = TextOverflow.Clip,
-                        )
-                    }
-                    LevelBar(c.level, maxLv, atMax, base, ink, compact = false)
-                }
-            }
-        }
-    }
-}
-
-/**
- * 등급 배지 — 5성/4성, 젠레스는 S급/A급.
- *
- * 초상 테두리 색(금·보라)만으로도 등급을 표시하고는 있지만, 두 색을 나란히 놓고 봐야 갈린다.
- * 글자를 얹으면 카드 하나만 봐도 읽힌다. 말은 [rarityShort] 가 게임별로 정한다.
- */
-@Composable
-private fun RarityBadge(
-    game: String,
-    rarity: Int,
-    color: Color,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val label = rarityShort(game, rarity)
-    if (label.isBlank()) return
-    Text(
-        label,
-        fontSize = if (compact) 8.5.sp else 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-        maxLines = 1,
-        modifier = modifier
-            .background(color, BadgeShape)
-            .padding(horizontal = if (compact) 5.dp else 6.dp, vertical = if (compact) 1.dp else 1.5.dp),
-    )
-}
-
-/** 속성 배지 — 색은 속성, 글자는 속성명 그대로. 색맹·저채도 화면에서도 읽히도록 이름을 남긴다. */
-@Composable
-private fun ElementBadge(
-    element: String,
-    bg: Color,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (element.isBlank()) return
-    Text(
-        element,
-        fontSize = if (compact) 8.5.sp else 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-        maxLines = 1,
-        modifier = modifier
-            .background(bg, BadgeShape)
-            .padding(horizontal = if (compact) 5.dp else 6.dp, vertical = if (compact) 1.dp else 1.5.dp),
-    )
-}
-
-/** 초상 + 명좌 링 + 숫자 배지. 링 바깥 테두리가 등급이다. */
-@Composable
-private fun ConstellationRing(
-    c: EnkaChar,
-    base: Color,
-    ink: Color,
-    rarityColor: Color,
-    size: androidx.compose.ui.unit.Dp,
-) {
-    val on = c.rank.coerceIn(0, RANK_STEPS)
-    // 색은 카드마다 다시 섞지 않는다 — 스크롤 중 매 프레임 계산이 쌓인다.
-    val ringColor = remember(base) { lerp(base, Color.Black, 0.38f) }
-    val portraitBg = remember(base) { lerp(base, Color.White, 0.70f) }
-    val badgeBg = remember(base) { lerp(base, Color.Black, 0.42f) }
-    val trackColor = remember { Color.Black.copy(alpha = 0.09f) }
-    // 명좌 진행 — 12시에서 시계 방향. **Canvas 대신 drawBehind** 로 그린다.
-    // 카드마다 Canvas 컴포저블을 만들면 목록 길이만큼 노드가 늘어 스크롤이 끊겼다.
-    Box(
-        Modifier
-            .size(size)
-            .drawBehind {
-                val stroke = 3.dp.toPx()
-                val inset = stroke / 2
-                val arcSize = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke)
-                drawArc(
-                    color = trackColor,
-                    startAngle = -90f, sweepAngle = 360f, useCenter = false,
-                    topLeft = Offset(inset, inset), size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-                if (on > 0) {
-                    drawArc(
-                        color = ringColor,
-                        startAngle = -90f, sweepAngle = 360f * on / RANK_STEPS, useCenter = false,
-                        topLeft = Offset(inset, inset), size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
-                    )
-                }
-                // 등급 테두리 — `Modifier.border` 로 두면 카드마다 노드와 Outline 이 하나씩 는다.
-                // 여기 좌표(안쪽 6dp)는 아래 초상 Box 의 padding 과 같아야 한다.
-                val rStroke = 2.dp.toPx()
-                val rInset = 6.dp.toPx() + rStroke / 2
-                drawArc(
-                    color = rarityColor,
-                    startAngle = 0f, sweepAngle = 360f, useCenter = false,
-                    topLeft = Offset(rInset, rInset),
-                    size = androidx.compose.ui.geometry.Size(
-                        this.size.width - rInset * 2,
-                        this.size.height - rInset * 2,
-                    ),
-                    style = Stroke(width = rStroke),
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        // 초상 — 등급 테두리는 위 drawBehind 가 그렸다.
         Box(
-            Modifier
-                .padding(6.dp)
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(portraitBg),
+            // 초상은 읽지 않는다 — 옆 이름 글자가 읽는다(아이콘 설명 · 첫 글자 폴백이 겹쳐 들렸다).
+            Modifier.size(48.dp).clip(CircleShape).background(base.copy(alpha = 0.16f)).clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
             if (c.iconUrl != null) {
-                // 부모가 이미 원으로 자른다 — 여기서 또 자르면 카드마다 레이어가 하나씩 는다.
-                AsyncImage(
-                    model = c.iconUrl,
-                    contentDescription = c.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+                AsyncImage(model = c.iconUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                GlgBadgeText(c.name.take(1), fontSize = (size.value * 0.38f).sp, color = ink)
+                GlgBadgeText(c.name.take(1), fontSize = (48 * 0.38f).sp, color = ink)
             }
         }
-        // 숫자 배지 — 링 눈금만으로는 3돌·4돌이 안 갈린다.
-        Text(
-            "$on",
-            fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 3.dp, y = 3.dp)
-                .clip(CircleShape)
-                .background(badgeBg)
-                .border(2.dp, Color.White, CircleShape)
-                .padding(horizontal = 6.dp, vertical = 1.5.dp),
-        )
+        Column(Modifier.weight(1f)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Phrase 는 API 33+ 만 어절에서 접는다 — 미만은 기본 줄바꿈.
+                Text(
+                    c.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, lineHeight = 20.sp,
+                    maxLines = 2,
+                    style = LocalTextStyle.current.copy(lineBreak = LineBreak.Simple.copy(wordBreak = LineBreak.WordBreak.Phrase)),
+                )
+                if (badge != null) GldsBadge(badge)
+            }
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (c.element.isNotBlank()) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(base))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(rosterMeta(game, c), fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Column(
+            Modifier.widthIn(min = 76.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Lv.${c.level}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 칸 6개를 Box 로 세우지 않고 한 번에 그린다 — 줄마다 노드가 여섯씩 늘지 않게.
+                Box(
+                    Modifier.size(width = 48.dp, height = 4.dp).drawBehind {
+                        val gap = 2.dp.toPx()
+                        val w = (size.width - gap * (RANK_STEPS - 1)) / RANK_STEPS
+                        val r = CornerRadius(2.dp.toPx())
+                        for (i in 0 until RANK_STEPS) {
+                            drawRoundRect(
+                                if (i < on) RankTickOn else RankTickOff,
+                                topLeft = Offset(i * (w + gap), 0f), size = Size(w, size.height), cornerRadius = r,
+                            )
+                        }
+                    },
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("$on", fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+            }
+        }
     }
-}
-
-/** 레벨 진행 막대 — 명좌가 링으로 올라가며 빈 자리에 들어간다. */
-@Composable
-private fun LevelBar(level: Int, maxLv: Int, atMax: Boolean, base: Color, ink: Color, compact: Boolean) {
-    val fill = remember(base) { lerp(base, Color.Black, 0.45f) }
-    Spacer(Modifier.height(6.dp))
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(if (compact) 3.dp else 4.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.08f)),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth((level.toFloat() / maxLv).coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(fill),
-        )
-    }
-    Spacer(Modifier.height(4.dp))
-    Text(
-        // 만렙이어도 표기는 같다 — 분모가 곧 답이라 덧붙일 말이 없다(색으로만 구분).
-        "Lv.$level / $maxLv",
-        fontSize = if (compact) 9.sp else 9.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = if (atMax) Color(0xFF9C6F12) else ink.copy(alpha = 0.8f),
-        maxLines = 1,
-    )
 }
 
 /**

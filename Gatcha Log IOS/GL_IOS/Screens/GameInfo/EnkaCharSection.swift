@@ -37,22 +37,6 @@ func enkaElementInk(_ el: String, _ f: Double) -> Color {
     )
 }
 
-/// 속성 배지 — 색은 속성, 글자는 속성명 그대로.
-///
-/// 예전엔 7pt 색 점이었다. 색만으로는 "무슨 속성인지"가 안 읽힌다 — 얼음(#4EA8C4)과
-/// 물(#3A8DDE), 바위(#C79A3B)와 허수(#E0A93B)는 점 크기에서 사실상 같은 색이다.
-/// 흰 글씨가 얹히므로 바탕은 속성색을 0.38 만큼 어둡게 깐다(대비 5:1 이상).
-@ViewBuilder
-func enkaElementBadge(_ element: String, bg: Color? = nil, compact: Bool = false) -> some View {
-    Text(element)
-        .font(.pretendard(size: compact ? 8.5 : 9.5, weight: .bold))
-        .foregroundStyle(.white)
-        .lineLimit(1)
-        .padding(.horizontal, compact ? 5 : 6)
-        .padding(.vertical, compact ? 1 : 1.5)
-        .background(bg ?? enkaElementInk(element, 0.38), in: Capsule())
-}
-
 private let enkaCrit = Color(hex: 0xFFE0533D)
 private let enkaGold = Color(hex: 0xFFD8A12E)
 /// 낮은 치명 점수(교체 후보) 표시색 — Android WarningText 와 동일 값.
@@ -242,174 +226,121 @@ private struct MoreSlot: View {
 }
 
 /**
- 로스터 카드 — 안드로이드 `RosterCard` 와 같은 구성이다.
+ 보유 캐릭터 한 줄(시안 F, 11/30) — Android `RosterListRow` 와 같은 값.
 
- 카드 하나로 **속성 · 등급 · 돌파 · 레벨** 넷을 한꺼번에 읽게 한다.
- - 타일 바탕이 속성색(파스텔), 배지가 속성 이름
- - 초상 둘레의 링이 명좌/성혼 진행, 그 안쪽 테두리가 등급
- - 아래 막대가 레벨(분모는 게임별 만렙)
-
- [compact] 는 3열 배치다. 이름 줄이 좁아 배지가 들어갈 자리가 없어 모서리로 올린다.
+ 초상 48 · 이름(+특별 뱃지) · 「속성 · 등급」 · 오른쪽 「Lv.90」 + 돌파 눈금 6칸 · 숫자.
+ 높이는 고정하지 않는다 — 줄마다 따로 서니 이름이 두 줄인 줄만 길어져도 어긋날 격자가 없다.
+ 식이 길면 타입 검사가 시간을 넘기므로 조각을 프로퍼티로 나눈다.
  */
-@MainActor
-@ViewBuilder
-func enkaRosterCard(_ c: EnkaChar, _ game: String, compact: Bool = false) -> some View {
-    let ink = enkaElementInk(c.element, 0.62)
-    let tileTop = enkaElementLight(c.element, 0.74)
-    let tileBottom = enkaElementLight(c.element, 0.91)
-    // 흰 글씨가 얹히는 자리라 0.38 만큼 어둡게 깐다(대비 5:1 이상, 허수·전기까지).
-    let elBg = enkaElementInk(c.element, 0.38)
-    let rarityColor = c.rarity >= 5 ? enkaGold : Color(hex: 0xFF9B6BD6)
-    let maxLv = Int(CharDisplayKt.maxLevelOf(gameKey: game))
-    let atMax = Int(c.level) >= maxLv
-    let radius: CGFloat = compact ? 15 : 18
+private struct EnkaRosterListRow: View {
+    let c: EnkaChar
+    let game: String
 
-    ZStack(alignment: .top) {
-        if compact {
-            VStack(spacing: 0) {
-                enkaConstellationRing(c, ink: ink, rarityColor: rarityColor, side: 50)
-                    .padding(.top, 24)   // 위쪽은 모서리 배지 둘이 차지한다
-                // 이름은 자르지 않는다 — 세 글자만 남은 "산고노미야 코…" 로는 누군지 알 수 없다.
-                // 카드 높이가 고정이라 한 줄짜리 이름은 아래가 빈다. 이름에 **남는 공간을 통째로
-                // 주고 그 안에서 가운데 정렬**한다 — 여백이 아래에만 몰리지 않고, 레벨 막대가
-                // 카드마다 같은 높이에 온다.
-                Text(c.name)
-                    .font(.pretendard(size: 11.5, weight: .bold))
-                    .foregroundStyle(GLGColor.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2).minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.top, 7)
-                enkaLevelBar(Int(c.level), maxLv, atMax: atMax, fill: enkaElementInk(c.element, 0.45), ink: ink, compact: true)
+    private var base: Color { enkaElementColor(c.element) }
+    private var on: Int { Int(CharDisplayKt.rankTicks(rank: c.rank)) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            portrait
+            VStack(alignment: .leading, spacing: 4) {
+                nameLine
+                metaLine
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 7).padding(.bottom, 9)
-            // 3열 타일은 이름 줄이 좁다 — 배지를 양쪽 모서리에 하나씩 얹는다.
-            HStack {
-                enkaElementBadge(c.element, bg: elBg, compact: true)
-                Spacer(minLength: 0)
-                enkaRarityBadge(game, Int(c.rarity), color: rarityColor, compact: true)
-            }
-            .padding(5)
-        } else {
-            HStack(spacing: 11) {
-                enkaConstellationRing(c, ink: ink, rarityColor: rarityColor, side: 58)
-                VStack(alignment: .leading, spacing: 0) {
-                    // 배지 줄 — 속성 + 등급. 레벨 글자 옆에 붙이면 카드 폭을 넘겨 잘린다.
-                    HStack(spacing: 4) {
-                        enkaElementBadge(c.element, bg: elBg, compact: false)
-                        enkaRarityBadge(game, Int(c.rarity), color: rarityColor, compact: false)
-                    }
-                    // 3열과 같은 이유로 남는 공간을 이름이 받는다.
-                    Text(c.name)
-                        .font(.pretendard(size: 13.5, weight: .bold))
-                        .foregroundStyle(GLGColor.textPrimary)
-                        .lineLimit(2).minimumScaleFactor(0.82)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .padding(.top, 4)
-                    enkaLevelBar(Int(c.level), maxLv, atMax: atMax, fill: enkaElementInk(c.element, 0.45), ink: ink, compact: false)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .contentShape(Rectangle())
-    .background(
-        LinearGradient(colors: [tileTop, tileBottom], startPoint: .topLeading, endPoint: .bottomTrailing),
-        in: RoundedRectangle(cornerRadius: radius, style: .continuous)
-    )
-    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(tileTop, lineWidth: 1))
-}
 
-/// 초상 + 명좌 링 + 숫자 배지. 링 안쪽 테두리가 등급이다.
-@MainActor
-@ViewBuilder
-private func enkaConstellationRing(
-    _ c: EnkaChar, ink: Color, rarityColor: Color, side: CGFloat
-) -> some View {
-    // 비공개(rank<0)는 0 과 다르지만 링은 0 으로 둔다 — 숫자 배지가 대신 말한다.
-    let on = max(0, min(EnkaConstellationSteps, Int(c.rank)))
-    let ringColor = enkaElementInk(c.element, 0.38)
-    let badgeBg = enkaElementInk(c.element, 0.42)
-
-    ZStack {
-        Circle().stroke(Color.black.opacity(0.09), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-        if on > 0 {
-            Circle()
-                .trim(from: 0, to: CGFloat(on) / CGFloat(EnkaConstellationSteps))
-                .stroke(ringColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        // 등급 테두리 + 초상
+    private var portrait: some View {
         ZStack {
-            Circle().fill(enkaElementLight(c.element, 0.70))
+            Circle().fill(base.opacity(0.16))
             if let icon = c.iconUrl, let u = URL(string: icon) {
-                GLGRemoteImage(url: u, side: side - 12)
-                    .frame(width: side - 12, height: side - 12)
+                GLGRemoteImage(url: u, side: 48)
+                    .frame(width: 48, height: 48)
                     .clipShape(Circle())
             } else {
                 Text(String(c.name.prefix(1)))
-                    .font(.pretendard(size: side * 0.38, weight: .bold))
-                    .foregroundStyle(ink)
+                    .font(.pretendard(size: 48 * 0.38, weight: .bold))
+                    .foregroundStyle(enkaElementInk(c.element, 0.62))
             }
         }
-        .frame(width: side - 12, height: side - 12)
-        .overlay(Circle().stroke(rarityColor, lineWidth: 2))
-
-        // 숫자 배지 — 링 눈금만으로는 3돌·4돌이 안 갈린다.
-        Text("\(on)")
-            .font(.pretendard(size: 10.5, weight: .bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 1.5)
-            .background(badgeBg, in: Circle())
-            .overlay(Circle().stroke(Color.white, lineWidth: 2))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .offset(x: 3, y: 3)
+        .frame(width: 48, height: 48)
+        // 초상은 읽지 않는다 — 옆 이름 글자가 읽는다(첫 글자 폴백이 겹쳐 들린다 · Android 와 같다).
+        .accessibilityHidden(true)
     }
-    .frame(width: side, height: side)
-}
 
-/// 레벨 막대 + 숫자. 분모는 게임별 만렙이라 "얼마나 남았나"가 보인다.
-@ViewBuilder
-private func enkaLevelBar(
-    _ level: Int, _ maxLv: Int, atMax: Bool, fill: Color, ink: Color, compact: Bool
-) -> some View {
-    let ratio = maxLv <= 0 ? 0 : min(1, max(0, Double(level) / Double(maxLv)))
-    VStack(alignment: compact ? .center : .leading, spacing: 4) {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.black.opacity(0.08))
-                Capsule().fill(fill)
-                    .frame(width: geo.size.width * ratio)
+    /// 이름은 자르지 않고 두 줄까지 접는다. 뱃지는 이름 바로 옆 6, 자리가 없으면 뱃지째 다음 줄(4).
+    @ViewBuilder
+    private var nameLine: some View {
+        if let badge = CharDisplayKt.specialBadge(gameKey: game, char: c) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    nameText.fixedSize()
+                    GldsBadge(label: badge)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    nameText
+                    GldsBadge(label: badge)
+                }
+            }
+        } else {
+            nameText
+        }
+    }
+
+    private var nameText: some View {
+        // 행 20 — 15pt 기본 행(약 18) + 2.
+        Text(c.name)
+            .font(.pretendard(size: 15, weight: .semibold))
+            .foregroundStyle(GLGColor.textPrimary)
+            .lineSpacing(2)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var metaLine: some View {
+        HStack(spacing: 4) {
+            if !c.element.isEmpty {
+                Circle().fill(base).frame(width: 8, height: 8)
+            }
+            Text(CharDisplayKt.rosterMeta(gameKey: game, char: c))
+                .font(.pretendard(size: 12))
+                .foregroundStyle(GLGColor.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private var trailing: some View {
+        let level: String = "Lv.\(c.level)"
+        let rank: String = "\(on)"
+        return VStack(alignment: .trailing, spacing: 6) {
+            Text(level)
+                .font(.pretendard(size: 15, weight: .bold))
+                .foregroundStyle(GLGColor.textPrimary)
+                .lineLimit(1)
+            HStack(spacing: 6) {
+                ticks
+                Text(rank)
+                    .font(.pretendard(size: 12))
+                    .foregroundStyle(GLGColor.textSecondary)
+                    .lineLimit(1)
             }
         }
-        .frame(height: compact ? 3 : 4)
-        // 만렙이어도 표기는 같다 — 분모가 곧 답이라 덧붙일 말이 없다(색으로만 구분).
-        Text("Lv.\(level) / \(maxLv)")
-            .font(.pretendard(size: compact ? 9 : 9.5, weight: .bold))
-            .foregroundStyle(atMax ? Color(hex: 0xFF9C6F12) : ink.opacity(0.8))
-            .lineLimit(1)
+        .frame(minWidth: 76, alignment: .trailing)
     }
-    .padding(.top, 6)
-    .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-}
 
-/// 등급 배지 — 5성/4성, 젠레스는 S급/A급. 테두리 색만으로는 두 색을 나란히 놔야 갈린다.
-@ViewBuilder
-func enkaRarityBadge(_ game: String, _ rarity: Int, color: Color, compact: Bool) -> some View {
-    let label = CharDisplayKt.rarityShort(gameKey: game, rarity: Int32(rarity))
-    if !label.isEmpty {
-        Text(label)
-            .font(.pretendard(size: compact ? 8.5 : 9.5, weight: .bold))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .padding(.horizontal, compact ? 5 : 6)
-            .padding(.vertical, compact ? 1 : 1.5)
-            .background(color, in: Capsule())
+    /// 돌파 눈금 6칸 — 폭 48 · 높이 4 · 칸 사이 2 · 반경 2. 켜짐 #1A1C1E · 꺼짐 #C8CBD3.
+    private var ticks: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<EnkaConstellationSteps, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(i < on ? Color(hex: 0xFF1A1C1E) : Color(hex: 0xFFC8CBD3))
+            }
+        }
+        .frame(width: 48, height: 4)
     }
 }
 
@@ -431,35 +362,11 @@ struct EnkaRosterPage: View {
         (rarity != 0 ? 1 : 0) + (element.isEmpty ? 0 : 1) + (path.isEmpty ? 0 : 1)
     }
 
-    /// 열 수 — 60명 넘는 계정은 3열이 훨씬 덜 스크롤한다. 기본은 2열(넓은 카드가 읽기 쉽다).
-    @AppStorage("roster_cols") private var colCount = 2
-    /// 카드 높이 — 이름이 두 줄이어도 들어가는 값으로 **고정**한다.
-    ///
-    /// 줄 안에서 카드마다 높이가 다르면 격자가 어긋난다. 내용 구성이 고정(링·이름·레벨 막대)이라
-    /// 미리 정할 수 있다. 글꼴 크기 설정은 `@ScaledMetric` 이 함께 키워 준다.
-    @ScaledMetric(relativeTo: .body) private var rosterRowHeight: CGFloat = 104
-    @ScaledMetric(relativeTo: .body) private var rosterTileHeight: CGFloat = 146
-    private var cols: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: colCount >= 3 ? 8 : 10), count: colCount)
-    }
-
-    /// 로딩 스켈레톤 — 실제 카드와 **같은 2열 배치**. 레이아웃이 다르면 로딩이 끝나는 순간 화면이 튄다.
-    private var rosterPageSkeleton: some View {
-        LazyVGrid(columns: cols, spacing: 10) {
-            ForEach(0..<6, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.black.opacity(0.05))
-                    .frame(height: 132)
-            }
-        }
-        .padding(.horizontal, 20).padding(.vertical, 16)
-    }
-
     /// iPad = 좌 목록 / 우 스탯시트. iPhone = 기존 push.
     ///
     /// 캐릭터 스탯은 **여러 캐릭터를 번갈아 견주는** 화면이다 — 무기·성유물·유효 롤을 비교하려고
     /// 들어갔다 나오기를 반복하게 된다. 좌측에 목록을 남겨두면 그 왕복이 사라진다.
-    /// 목록이 2열 그리드라 좌측 폭을 기본값(392)보다 넓게 준다.
+    /// 좌측 폭 440 은 2열 격자 시절 값 그대로다 — 한 줄 목록(시안 F, 11/30)에서 기본값(392)으로 줄일지는 정하지 않았다.
     var body: some View {
         GLGSplitDetail(listWidth: 440, isSplit: $isWide) { listContent } detail: { detailPane }
             // 게임을 바꾸거나 새로고침으로 목록이 갈리면 우측이 사라진 캐릭터를 붙들고 있을 수 있다.
@@ -518,6 +425,34 @@ struct EnkaRosterPage: View {
         }
     }
 
+    /// 등급 섹션 하나 — Android EnkaRosterPage 의 섹션 item 들과 같은 값.
+    /// 섹션 사이 띠 10(위 8 — 줄 아래 12 와 합쳐 20) · 머리 위 22(첫 섹션 12) · 아래 2(줄 위 12 와 합쳐 첫 줄 글자까지 14).
+    /// 본문 식에서 떼어 타입 검사를 가볍게 둔다.
+    @ViewBuilder
+    private func rosterSection(_ g: RosterGroup, first: Bool) -> some View {
+        let label: String = CharDisplayKt.rarityShort(gameKey: game, rarity: g.rarity)
+        let count: String = "\(g.chars.count)명"
+        if !first { GldsBand().padding(.top, 8) }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+            Spacer(minLength: 0)
+            Text(count).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, first ? 12 : 22)
+        .padding(.bottom, 2)
+        // id 는 캐릭터 id — 위치(offset)로 두면 검색 · 필터로 목록이 바뀔 때 다른 캐릭터의 줄을 재사용한다.
+        ForEach(Array(g.chars.enumerated()), id: \.element.id) { i, c in
+            // 줄 사이 헤어라인 — 글자 시작선(20 + 초상 48 + 12)부터 오른쪽 20 까지.
+            if i > 0 { GldsHairline().padding(.leading, 80).padding(.trailing, 20) }
+            // 갈린 상태에선 push 하지 않는다 — 우측 패널만 바꾼다.
+            Button { statChar = c; if !isWide { showStat = true } } label: {
+                EnkaRosterListRow(c: c, game: game)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     // `@ViewBuilder` 가 필요하다 — `var body` 는 View 프로토콜이 암시로 붙여 주지만, 이렇게
     // 떼어낸 프로퍼티는 앞의 `let` 선언들 때문에 다중 문장이 되어 반환 타입을 못 뽑는다.
     @ViewBuilder
@@ -539,7 +474,7 @@ struct EnkaRosterPage: View {
         ScrollView {
             if all.isEmpty && (loading || result == nil) {
                 // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
-                rosterPageSkeleton
+                GLGRosterListSkeleton()
             } else if all.isEmpty, let err = result?.error {
                 // 조회 실패 — 사유 + 다시 시도(캐시 무시 재조회). '캐릭터 없음'과 구분한다.
                 VStack(spacing: 6) {
@@ -557,37 +492,28 @@ struct EnkaRosterPage: View {
                     .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
                     .frame(maxWidth: .infinity).padding(.top, 40)
             }
-            LazyVGrid(columns: cols, spacing: colCount >= 3 ? 8 : 10) {
-                ForEach(Array(chars.enumerated()), id: \.offset) { _, c in
-                    // 갈린 상태에선 push 하지 않는다 — 우측 패널만 바꾼다.
-                    Button { statChar = c; if !isWide { showStat = true } } label: {
-                        enkaRosterCard(c, game, compact: colCount >= 3)
-                            .frame(height: colCount >= 3 ? rosterTileHeight : rosterRowHeight)
-                    }
-                    .buttonStyle(.plain)
+            // 시안 F(11/30) — 한 줄에 한 명, 등급 섹션(5성 · 4성 / 젠레스 S급 · A급)으로 묶는다(Shared `rosterGroups`, 걸러진 목록에 건다).
+            // 격자(2열 · 3열)와 열 전환은 걷었다(저장된 roster_cols 는 더 읽지 않는다).
+            LazyVStack(spacing: 0) {
+                ForEach(Array(CharDisplayKt.rosterGroups(chars: chars).enumerated()), id: \.element.rarity) { gi, g in
+                    rosterSection(g, first: gi == 0)
                 }
             }
-            // 아래 20 — 섹션 아래 여백과 같다(GLDS 2.0, 10/1). 검색 입력칸이 열려 있으면 그 아래 10(Android 와 같다).
-            .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 20)
+            // 위는 첫 섹션 머리가 제 12 를 갖는다. 아래 8 — 마지막 줄 아래 12 와 합쳐 20(GLDS 2.0, 10/1 · Android 와 같다).
+            // 좌우 20 은 줄 · 머리가 안에 둔다.
+            .padding(.bottom, 8)
         }
         // 검색은 **부를 때만.** 늘 펼쳐 두면 목록보다 먼저 눈에 들어오는데, 정작 이름으로 찾는
         // 일은 드물다(대개 등급·속성으로 좁힌다). 안드로이드는 헤더 돋보기 버튼으로 열고,
         // iOS 는 시스템 검색 막대를 접어 둔다 — 당겨 내리면 나온다.
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "캐릭터 이름 검색")
-        // 카드형 페이지 규격 정리(10/1) — 바탕 흰색 · 좌우 20. 캐릭터 타일은 객체라 그대로.
+        // 카드형 페이지 규격 정리(10/1) — 바탕 흰색. 좌우 20 은 줄이 안에 둔다.
         .background(Color.white)
         // 전체 보기/탭 어떤 경로로 진입해도 해당 게임 결과 보장(캐시 적중 시 즉시 반영).
         .task { store.autoLoadEnka(game: game, force: false) }
         .glgPageTitle("보유 캐릭터 · " + (game == "genshin" ? "원신" : game == "zzz" ? "젠레스" : "스타레일"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 열 전환 — 선택은 남는다(매번 바꾸게 하면 안 쓴다).
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { colCount = colCount >= 3 ? 2 : 3 } label: {
-                    GLGLineIcon(colCount >= 3 ? "IconGrid3" : "IconGrid2")
-                }
-                .accessibilityLabel(colCount >= 3 ? "2열로 보기" : "3열로 보기")
-            }
             // 필터를 헤더(시스템 툴바)로 — iOS 26 시스템 글래스 메뉴 버튼
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

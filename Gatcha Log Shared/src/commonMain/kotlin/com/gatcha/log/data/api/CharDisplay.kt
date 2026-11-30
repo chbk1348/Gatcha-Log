@@ -115,6 +115,24 @@ fun maxLevelOf(gameKey: String): Int = when (gameKey) {
 /** 돌파 단계 수 — 원신 운명의 자리 · 스타레일 성혼 · 젠레스 형상 시네마가 모두 여섯이다. */
 const val RANK_STEPS = 6
 
+/** 보유 캐릭터 줄의 돌파 눈금 켜진 칸 수(숫자도 이 값) — 비공개(rank -1)는 0, 넘치면 [RANK_STEPS]. */
+fun rankTicks(rank: Int): Int = rank.coerceIn(0, RANK_STEPS)
+
+/** 보유 캐릭터 줄 둘째 줄 「물 · 5성」(젠레스 「얼음 · S급」) — 속성이 비었거나 모르는 등급이면 그 칸만 뺀다. */
+fun rosterMeta(gameKey: String, char: EnkaChar): String =
+    listOf(char.element, rarityShort(gameKey, char.rarity)).filter { it.isNotBlank() }.joinToString(" · ")
+
+/** 보유 캐릭터 목록의 등급 섹션 하나 — 머리는 `rarityShort(game, rarity)` · 「N명」. */
+data class RosterGroup(val rarity: Int, val chars: List<EnkaChar>)
+
+/**
+ * 보유 캐릭터 목록을 등급 섹션으로 묶는다(시안 F, 11/30) — 등급 내림차순(5 → 4 → 3), 같은 등급 안은 받은 순서 그대로.
+ * 빈 등급은 섹션이 없다. 필터 · 검색을 거친 목록에 건다(한 등급만 남으면 섹션 하나).
+ * 같은 id 가 두 번 오면 첫 번째만 남긴다 — 목록 키(id)가 겹치면 Android LazyColumn 이 멈춘다.
+ */
+fun rosterGroups(chars: List<EnkaChar>): List<RosterGroup> =
+    chars.distinctBy { it.id }.groupBy { it.rarity }.entries.sortedByDescending { it.key }.map { RosterGroup(it.key, it.value) }
+
 /** 정련 눈금 칸 수 — 원신 R1~R5 · 스타레일 중첩 1~5 · 젠레스 1~5 로 모두 다섯이다. */
 const val REFINE_TICKS = 5
 

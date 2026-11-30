@@ -190,7 +190,7 @@ object EnkaApi {
                     name = a.optString("name").ifBlank { "#$id" },
                     level = a.optInt("level"),
                     rank = a.optInt("rank"), // 성혼
-                    rarity = a.optInt("rarity", 5),
+                    rarity = charRarity(a.optInt("rarity", 5)),
                     iconUrl = mihomoIcon(a.optString("icon")),
                     element = a.optJSONObject("element")?.optString("name").orEmpty(),
                     path = a.optJSONObject("path")?.optString("name").orEmpty(),
@@ -320,7 +320,7 @@ object EnkaApi {
                     else giElementKo(o.optString("element", ""))
                     // Yatta 일부 이름에 <unbreak>…</unbreak> 등 마크업이 섞여 들어옴(예: 은랑) → 제거
                     val name = cleanName(o.optString("name", "")).ifBlank { "#$id" }
-                    put(id, AvatarMeta(name, o.optInt("rank", 5), iconUrl, element))
+                    put(id, AvatarMeta(name, charRarity(o.optInt("rank", 5)), iconUrl, element))
                 }
             }
         }.getOrDefault(emptyMap())

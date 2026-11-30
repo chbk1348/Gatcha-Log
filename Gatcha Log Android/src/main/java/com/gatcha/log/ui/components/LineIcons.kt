@@ -210,24 +210,6 @@ internal object GlgLineIcons {
         "M15 14V15",
     )
 
-    /** 열 전환(2열 보기) — 보유 캐릭터 헤더(10/15 퀵필터를 헤더로 옮기며 iOS IconGrid2 와 같은 경로로 추가). */
-    val Grid2: ImageVector = line(
-        "IconGrid2",
-        "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z",
-        "M12 3V21",
-        "M3 12H21",
-    )
-
-    /** 열 전환(3열 보기) — iOS IconGrid3 와 같은 경로. */
-    val Grid3: ImageVector = line(
-        "IconGrid3",
-        "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z",
-        "M9 3V21",
-        "M15 3V21",
-        "M3 9H21",
-        "M3 15H21",
-    )
-
     /** 필터 — 보유 캐릭터 헤더(등급 · 속성 · 운명의 길 메뉴). iOS IconFilter 와 같은 경로(10/14 지웠다가 10/15 다시 씀). */
     val Filter: ImageVector = line(
         "IconFilter",
