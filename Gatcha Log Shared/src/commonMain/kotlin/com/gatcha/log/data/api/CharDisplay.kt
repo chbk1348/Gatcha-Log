@@ -133,6 +133,49 @@ data class RosterGroup(val rarity: Int, val chars: List<EnkaChar>)
 fun rosterGroups(chars: List<EnkaChar>): List<RosterGroup> =
     chars.distinctBy { it.id }.groupBy { it.rarity }.entries.sortedByDescending { it.key }.map { RosterGroup(it.key, it.value) }
 
+/** 보유 캐릭터 정렬(필터 시트 B, 11/30) — 등급순(기본, 등급 섹션) · 돌파순 · 기본순(응답 순서). 시트의 칩 순서도 이 순서다. */
+enum class RosterSort { RARITY, RANK, ORIGINAL }
+
+/** 정렬 칩 이름 — 돌파순은 게임이 부르는 이름에 「순」(운명의 자리순 · 성혼순 · 형상 시네마순). */
+fun rosterSortLabel(gameKey: String, sort: RosterSort): String = when (sort) {
+    RosterSort.RARITY -> "등급순"
+    RosterSort.RANK -> rankTitle(gameKey) + "순"
+    RosterSort.ORIGINAL -> "기본순"
+}
+
+/** 저장된 정렬 이름 → 정렬. 없거나 모르는 값은 등급순(예전 동작). */
+fun rosterSortOf(name: String?): RosterSort = RosterSort.entries.firstOrNull { it.name == name } ?: RosterSort.RARITY
+
+/**
+ * 보유 캐릭터 필터 — 등급(0=전체) · 속성("" =전체) · 운명의 길("" =전체) · 이름(공백 무시, 대소문자 무시).
+ * 같은 id 는 첫 번째만 — 필터 시트 「N명 보기」의 N 이 목록에 보이는 줄 수와 같아야 한다.
+ */
+fun rosterFilter(chars: List<EnkaChar>, rarity: Int, element: String, path: String, query: String): List<EnkaChar> {
+    val q = query.trim()
+    return chars.filter {
+        (rarity == 0 || it.rarity == rarity) &&
+            (element.isBlank() || it.element == element) &&
+            (path.isBlank() || it.path == path) &&
+            (q.isBlank() || it.name.contains(q, ignoreCase = true))
+    }.distinctBy { it.id }
+}
+
+/**
+ * 정렬에 맞춘 목록 묶음. 등급순은 [rosterGroups](등급 섹션), 그 밖은 **머리 없는 묶음 하나**(rarity 0 — 화면은 머리 · 띠를 그리지 않는다).
+ * 돌파순: 돌파 내림차순(비공개 -1 은 0 뒤 맨 끝) → 등급 내림차순 → 레벨 내림차순 → 응답 순서. 기본순: 응답 순서 그대로.
+ * 같은 id 는 첫 번째만 남긴다(목록 키 겹침 방지). 빈 목록이면 묶음이 없다.
+ */
+fun rosterSections(chars: List<EnkaChar>, sort: RosterSort): List<RosterGroup> {
+    if (sort == RosterSort.RARITY) return rosterGroups(chars)
+    val unique = chars.distinctBy { it.id }
+    if (unique.isEmpty()) return emptyList()
+    // sortedWith 는 안정 정렬이라 마지막 동점은 응답 순서로 남는다.
+    val ordered = if (sort == RosterSort.RANK) {
+        unique.sortedWith(compareByDescending<EnkaChar> { it.rank }.thenByDescending { it.rarity }.thenByDescending { it.level })
+    } else unique
+    return listOf(RosterGroup(0, ordered))
+}
+
 /** 정련 눈금 칸 수 — 원신 R1~R5 · 스타레일 중첩 1~5 · 젠레스 1~5 로 모두 다섯이다. */
 const val REFINE_TICKS = 5
 

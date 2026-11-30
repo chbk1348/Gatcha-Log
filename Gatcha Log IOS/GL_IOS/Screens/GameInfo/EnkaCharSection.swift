@@ -367,8 +367,18 @@ struct EnkaRosterPage: View {
     @State private var rarity = 0 // 0=전체, 5, 4
     @State private var element = "" // ""=전체
     @State private var path = "" // ""=전체 (HSR)
+    /// 정렬 — 세 게임 공통으로 기기에 남는다(11/30, Shared `AppSettings.rosterSort`). 필터는 남기지 않는다.
+    @State private var sort: RosterSort
     @State private var query = ""
-    /// 걸린 축 수(등급 · 속성 · 운명의 길) — 헤더 필터 배지. 본문 식에서 빼 타입 추론을 가볍게 둔다.
+    @State private var showFilter = false
+
+    init(store: SpendingStore, game: String) {
+        self.store = store
+        self.game = game
+        _sort = State(initialValue: store.rosterSort)
+    }
+
+    /// 걸린 축 수(등급 · 속성 · 운명의 길, 정렬은 세지 않는다) — 헤더 필터 배지. 본문 식에서 빼 타입 추론을 가볍게 둔다.
     private var rosterFilterCount: Int {
         (rarity != 0 ? 1 : 0) + (element.isEmpty ? 0 : 1) + (path.isEmpty ? 0 : 1)
     }
@@ -415,24 +425,13 @@ struct EnkaRosterPage: View {
         }
     }
 
-    /// 필터 메뉴 항목 — 툴바가 쓴다.
-    @ViewBuilder
-    private func rosterFilterItems(elements: [String], paths: [String]) -> some View {
-        Picker("등급", selection: $rarity) {
-            // 등급 표기는 게임이 쓰는 말을 따른다 — 젠레스는 S급/A급이다.
-            Text("전체").tag(0)
-            Text(CharDisplayKt.rarityShort(gameKey: game, rarity: 5)).tag(5)
-            Text(CharDisplayKt.rarityShort(gameKey: game, rarity: 4)).tag(4)
-        }
-        Picker("속성", selection: $element) {
-            Text("전체").tag("")
-            ForEach(elements, id: \.self) { Text($0).tag($0) }
-        }
-        if game == "hsr" && !paths.isEmpty {
-            Picker("운명의 길", selection: $path) {
-                Text("전체").tag("")
-                ForEach(paths, id: \.self) { Text($0).tag($0) }
-            }
+    /// 필터 시트(시안 B, 11/30) — 「N명 보기」에서 정렬 · 필터를 적용하고 닫는다. 본문 식에서 떼어 타입 검사를 가볍게 둔다.
+    private func filterSheet(all: [EnkaChar], query: String, elements: [String], paths: [String]) -> some View {
+        RosterFilterSheet(game: game, all: all, query: query, elements: elements, paths: paths,
+                          sort: sort, rarity: rarity, element: element, path: path) { s, r, e, p in
+            sort = s; rarity = r; element = e; path = p
+            store.setRosterSort(s)
+            showFilter = false
         }
     }
 
@@ -452,14 +451,19 @@ struct EnkaRosterPage: View {
         let label: String = CharDisplayKt.rarityShort(gameKey: game, rarity: g.rarity)
         let count: String = "\(g.chars.count)명"
         if !first { GldsBand().padding(.top, 8) }
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
-            Spacer(minLength: 0)
-            Text(count).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+        // 섹션 없는 목록(돌파순 · 기본순)은 머리 · 띠 없이 첫 줄 위 12 만(첫 머리 위 12 와 같은 자리).
+        if sort != .rarity {
+            Color.clear.frame(height: 12)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(label).font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                Spacer(minLength: 0)
+                Text(count).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, first ? 12 : 22)
+            .padding(.bottom, 2)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, first ? 12 : 22)
-        .padding(.bottom, 2)
         // id 는 캐릭터 id — 위치(offset)로 두면 검색 · 필터로 목록이 바뀔 때 다른 캐릭터의 줄을 재사용한다.
         ForEach(Array(g.chars.enumerated()), id: \.element.id) { i, c in
             // 줄 사이 헤어라인 — 글자 시작선(20 + 초상 48 + 12)부터 오른쪽 20 까지.
@@ -484,16 +488,13 @@ struct EnkaRosterPage: View {
         let elements = distinct(all.map { $0.element })
         let paths = distinct(all.map { $0.path })
         let q = query.trimmingCharacters(in: .whitespaces)
-        let chars = all.filter {
-            (rarity == 0 || Int($0.rarity) == rarity)
-                && (element.isEmpty || $0.element == element)
-                && (path.isEmpty || $0.path == path)
-                && (q.isEmpty || $0.name.localizedCaseInsensitiveContains(q))
-        }
+        let chars = CharDisplayKt.rosterFilter(chars: all, rarity: Int32(rarity), element: element, path: path, query: q)
+        // 등급순이면 등급 섹션(시안 F), 돌파순 · 기본순은 머리 없는 묶음 하나(필터 시트 B, 11/30 — Shared `rosterSections`).
+        let sections = CharDisplayKt.rosterSections(chars: chars, sort: sort)
         ScrollView {
             if all.isEmpty && (loading || result == nil) {
                 // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
-                GLGRosterListSkeleton()
+                GLGRosterListSkeleton(showHead: sort == .rarity)
             } else if all.isEmpty, let err = result?.error {
                 // 조회 실패 — 사유 + 다시 시도(캐시 무시 재조회). '캐릭터 없음'과 구분한다.
                 VStack(spacing: 10) {
@@ -509,10 +510,10 @@ struct EnkaRosterPage: View {
                 rosterStateText(q.isEmpty ? "조건에 맞는 캐릭터가 없어요" : "‘\(q)’ 검색 결과가 없어요")
                     .modifier(RosterStateCell())
             }
-            // 시안 F(11/30) — 한 줄에 한 명, 등급 섹션(5성 · 4성 / 젠레스 S급 · A급)으로 묶는다(Shared `rosterGroups`, 걸러진 목록에 건다).
+            // 시안 F(11/30) — 한 줄에 한 명. 등급순은 등급 섹션(5성 · 4성 / 젠레스 S급 · A급)으로 묶는다(걸러진 목록에 건다).
             // 격자(2열 · 3열)와 열 전환은 걷었다(저장된 roster_cols 는 더 읽지 않는다).
             LazyVStack(spacing: 0) {
-                ForEach(Array(CharDisplayKt.rosterGroups(chars: chars).enumerated()), id: \.element.rarity) { gi, g in
+                ForEach(Array(sections.enumerated()), id: \.element.rarity) { gi, g in
                     rosterSection(g, first: gi == 0)
                 }
             }
@@ -531,18 +532,17 @@ struct EnkaRosterPage: View {
         .glgPageTitle("보유 캐릭터 · " + (game == "genshin" ? "원신" : game == "zzz" ? "젠레스" : "스타레일"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 필터를 헤더(시스템 툴바)로 — iOS 26 시스템 글래스 메뉴 버튼
+            // 필터를 헤더(시스템 툴바)로 — 누르면 필터 시트(시안 B, 11/30). 정렬 · 등급 · 속성 · 운명의 길.
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    rosterFilterItems(elements: elements, paths: paths)
-                } label: {
+                Button { showFilter = true } label: {
                     GLGLineIcon("IconFilter", label: "필터")
                 }
-                // 걸린 축 수 배지(0 이면 없음) — Android badgeCount 와 같은 계산, 지출 필터와 같은 시스템 배지.
-                // ToolbarItem 에는 badge 가 없어(iOS 27.1 SDK · Xcode 27.1) 안의 Menu 에 건다.
+                // 걸린 축 수 배지(0 이면 없음, 정렬은 세지 않는다) — Android badgeCount 와 같은 계산, 지출 필터와 같은 시스템 배지.
+                // ToolbarItem 에는 badge 가 없어(iOS 27.1 SDK · Xcode 27.1) 안의 버튼에 건다.
                 .badge(rosterFilterCount)
             }
         }
+        .sheet(isPresented: $showFilter) { filterSheet(all: all, query: q, elements: elements, paths: paths) }
         // overrides/onSetOverride 를 반드시 넘긴다 — 빠뜨리면 기본값(빈 맵 + 빈 클로저)이 들어가
         // 이 경로로 들어온 캐릭터만 유효옵션 사용자 설정이 무시되고 '저장'도 아무 일도 하지 않는다.
         .navigationDestination(isPresented: $showStat) {
@@ -580,6 +580,146 @@ struct EnkaRosterPage: View {
         let id: Int32 = c.weapon?.id ?? 0
         let lv: Int32 = c.weapon?.refinement ?? 0
         return "\(game):\(id):\(lv)"
+    }
+}
+
+/**
+ 보유 캐릭터 필터 시트(시안 B 「확인 후 적용」, 11/30) — Android `RosterFilterSheet` 와 같은 값.
+
+ 흰 시트 · 위 반경 24 · 손잡이는 시스템 드래그 인디케이터(자리를 차지하지 않아 위 16 으로 Android 손잡이 자리 8 + 4 + 4 를 맞춘다) ·
+ 제목 「필터」 17 Bold(좌우 20 · 위 12 · 줄 32) · 축 라벨 13 SemiBold #6C727A(위 20 · 아래 10) · GLDS 칩(사이 6 · 줄 사이 6, 속성은 앞 점 8) ·
+ 아래 [초기화 Neutral | N명 보기 Primary] 1 : 1.4 · L 50(위 24 · 좌우 20 · 사이 10 · 아래 안전영역 + 28).
+ 고른 값은 시트 안에서만 바뀐다 — 「N명 보기」에서 적용하고 닫는다. 끌어내리기 · 바깥 탭은 적용 없이 닫힌다.
+ N 은 지금 검색어까지 건 결과 수(목록에 보일 줄 수). 0명이면 버튼을 막는다.
+ */
+private struct RosterFilterSheet: View {
+    let game: String
+    let all: [EnkaChar]
+    let query: String
+    let elements: [String]
+    let paths: [String]
+    let onApply: (RosterSort, Int, String, String) -> Void
+    @State private var sort: RosterSort
+    @State private var rarity: Int
+    @State private var element: String
+    @State private var path: String
+    @State private var contentHeight: CGFloat = 0
+    @State private var chromeHeight: CGFloat = 0
+
+    init(game: String, all: [EnkaChar], query: String, elements: [String], paths: [String],
+         sort: RosterSort, rarity: Int, element: String, path: String,
+         onApply: @escaping (RosterSort, Int, String, String) -> Void) {
+        self.game = game
+        self.all = all
+        self.query = query
+        self.elements = elements
+        self.paths = paths
+        self.onApply = onApply
+        _sort = State(initialValue: sort)
+        _rarity = State(initialValue: rarity)
+        _element = State(initialValue: element)
+        _path = State(initialValue: path)
+    }
+
+    /// 칩 순서 — Shared `RosterSort` 선언 순서(등급순 · 돌파순 · 기본순)와 같다.
+    private let sorts: [RosterSort] = [.rarity, .rank, .original]
+
+    var body: some View {
+        // 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(버튼까지 함께).
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("필터")
+                    .font(.pretendard(size: 17, weight: .bold))
+                    .foregroundStyle(GLGColor.textPrimary)
+                    .frame(height: 32)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                sortAxis
+                rarityAxis
+                elementAxis
+                if game == "hsr" && !paths.isEmpty { pathAxis }
+                buttons
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 28)
+            // 스크롤 **안쪽** 고유 높이를 잰다 — 바깥(스크롤)에서 재면 시트가 준 높이가 되먹인다(HeaderButton 주석).
+            .glgSheetContentHeight($contentHeight)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .glgSheetChromeHeight($chromeHeight)
+        .presentationDetents([.height(contentHeight + chromeHeight)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(24)
+        .presentationBackground(.white)
+    }
+
+    private var sortAxis: some View {
+        axis("정렬") {
+            ForEach(sorts, id: \.self) { s in
+                GldsChip(label: CharDisplayKt.rosterSortLabel(gameKey: game, sort: s), selected: sort == s) { sort = s }
+            }
+        }
+    }
+
+    /// 등급 표기는 게임이 쓰는 말을 따른다 — 젠레스는 S급/A급이다.
+    private var rarityAxis: some View {
+        axis("등급") {
+            ForEach([0, 5, 4], id: \.self) { r in
+                GldsChip(label: rarityLabel(r), selected: rarity == r) { rarity = r }
+            }
+        }
+    }
+
+    private var elementAxis: some View {
+        axis("속성") {
+            ForEach([""] + elements, id: \.self) { e in
+                GldsChip(label: e.isEmpty ? "전체" : e, selected: element == e, dot: e.isEmpty ? nil : enkaElementColor(e)) { element = e }
+            }
+        }
+    }
+
+    private var pathAxis: some View {
+        axis("운명의 길") {
+            ForEach([""] + paths, id: \.self) { p in
+                GldsChip(label: p.isEmpty ? "전체" : p, selected: path == p) { path = p }
+            }
+        }
+    }
+
+    /// [초기화 Neutral | N명 보기 Primary] 1 : 1.4 — 초기화는 시트 안 고른 값만 되돌린다(닫지 않는다).
+    private var buttons: some View {
+        let n: Int = Int(CharDisplayKt.rosterFilter(chars: all, rarity: Int32(rarity), element: element, path: path, query: query).count)
+        let title: String = n == 0 ? "0명" : "\(n)명 보기"
+        return GeometryReader { g in
+            HStack(spacing: 10) {
+                GldsButton(title: "초기화", variant: .neutral, size: .l) {
+                    sort = .rarity; rarity = 0; element = ""; path = ""
+                }
+                .frame(width: (g.size.width - 10) / 2.4)
+                GldsButton(title: title, size: .l) { onApply(sort, rarity, element, path) }
+                    .disabled(n == 0)
+            }
+        }
+        .frame(height: GldsSize.l.height)
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+    }
+
+    private func rarityLabel(_ r: Int) -> String {
+        r == 0 ? "전체" : CharDisplayKt.rarityShort(gameKey: game, rarity: Int32(r))
+    }
+
+    /// 축 하나 — 라벨 13 SemiBold #6C727A(위 20 · 아래 10) + 칩 줄(좌우 20 · 사이 6 · 줄 사이 6).
+    private func axis<C: View>(_ title: String, @ViewBuilder chips: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.pretendard(size: 13, weight: .semibold))
+                .foregroundStyle(GLGColor.textSecondary)
+                .padding(.top, 20)
+                .padding(.bottom, 10)
+            FlowLayout(spacing: 6, lineSpacing: 6) { chips() }
+        }
+        .padding(.horizontal, 20)
     }
 }
 

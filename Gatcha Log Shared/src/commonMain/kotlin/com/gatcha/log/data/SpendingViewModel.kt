@@ -304,6 +304,11 @@ class SpendingViewModel : ViewModel() {
     val collabBannerExpanded: StateFlow<Boolean> = _collabBannerExpanded.asStateFlow()
     fun setCollabBannerExpanded(v: Boolean) { appSettings.collabBannerExpanded = v; _collabBannerExpanded.value = v }
 
+    /** 보유 캐릭터 정렬(세 게임 공통, 기기 저장). 페이지가 열 때 읽고 필터 시트에서 적용할 때 쓴다 — 화면 상태는 페이지가 갖는다. */
+    var rosterSort: com.gatcha.log.data.api.RosterSort
+        get() = appSettings.rosterSort
+        set(v) { appSettings.rosterSort = v }
+
 
     /**
      * N6 과소비 넛지 판정 — 지출 저장 직전 호출. 경고가 필요하면 메시지, 아니면 null.

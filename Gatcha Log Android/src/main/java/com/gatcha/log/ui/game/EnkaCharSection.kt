@@ -10,7 +10,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.gatcha.log.data.api.usesArtifactScore
 import com.gatcha.log.data.api.rarityShort
-import com.gatcha.log.data.api.rosterGroups
+import com.gatcha.log.data.api.RosterSort
+import com.gatcha.log.data.api.rosterFilter
+import com.gatcha.log.data.api.rosterSections
+import com.gatcha.log.data.api.rosterSortLabel
 import com.gatcha.log.data.api.RANK_STEPS
 import com.gatcha.log.data.api.enkaGameLabel
 import com.gatcha.log.data.api.rankTitle
@@ -63,11 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.gatcha.log.ui.components.GlgDropdownMenu
-import com.gatcha.log.ui.components.GlgDropdownItem
 import com.gatcha.log.ui.components.GlgHeaderExtensionHeight
-import com.gatcha.log.ui.components.GlgDropdownMark
-import com.gatcha.log.ui.components.GlgDropdownSectionHeader
 import com.gatcha.log.ui.components.GlgHeaderGroupItem
 import com.gatcha.log.ui.components.GlgHeaderButtonGroup
 import com.gatcha.log.data.SpendingViewModel
@@ -97,6 +96,10 @@ import com.gatcha.log.ui.components.GlgChip
 import com.gatcha.log.ui.components.GlgCircleIconButton
 import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GldsButton
+import com.gatcha.log.ui.components.GldsChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import com.gatcha.log.ui.components.GldsSize
 import com.gatcha.log.ui.components.GldsIcon
 import com.gatcha.log.ui.components.GldsFieldSize
@@ -254,6 +257,8 @@ fun EnkaRosterPage(
     var rarityFilter by rememberSaveable { mutableStateOf(0) } // 0=전체, 5, 4
     var elementFilter by rememberSaveable { mutableStateOf("") } // ""=전체
     var pathFilter by rememberSaveable { mutableStateOf("") } // ""=전체 (HSR)
+    // 정렬은 세 게임 공통으로 기기에 남는다(11/30, Shared AppSettings.rosterSort) — 필터는 남기지 않는다.
+    var sort by rememberSaveable { mutableStateOf(viewModel.rosterSort) }
     var query by rememberSaveable { mutableStateOf("") }
     // 검색은 **부를 때만 나온다.** 늘 펼쳐 두면 목록보다 먼저 눈에 들어오는데, 정작 이름으로
     // 찾는 일은 드물다(대개 등급·속성으로 좁힌다). 검색어가 남아 있으면 접지 않는다 —
@@ -264,16 +269,10 @@ fun EnkaRosterPage(
     val paths = all.mapNotNull { it.path.ifBlank { null } }.distinct()
     val q = query.trim()
     // 거르기 · 묶기는 조건이 바뀔 때만 — 리컴포지션마다 다시 하지 않는다.
-    val chars = remember(all, rarityFilter, elementFilter, pathFilter, q) {
-        all.filter {
-            (rarityFilter == 0 || it.rarity == rarityFilter) &&
-                (elementFilter.isBlank() || it.element == elementFilter) &&
-                (pathFilter.isBlank() || it.path == pathFilter) &&
-                (q.isBlank() || it.name.contains(q, ignoreCase = true))
-        }
-    }
-    // 등급 섹션(시안 F, 11/30) — 등급 내림차순, 같은 등급 안은 받은 순서. 걸러진 목록에 건다.
-    val groups = remember(chars) { rosterGroups(chars) }
+    val chars = remember(all, rarityFilter, elementFilter, pathFilter, q) { rosterFilter(all, rarityFilter, elementFilter, pathFilter, q) }
+    // 등급순이면 등급 섹션(시안 F), 돌파순 · 기본순은 머리 없는 묶음 하나(필터 시트 B, 11/30). 걸러진 목록에 건다.
+    val groups = remember(chars, sort) { rosterSections(chars, sort) }
+    val headed = sort == RosterSort.RARITY
     val title = "보유 캐릭터 · " + if (game == "genshin") "원신" else if (game == "zzz") "젠레스" else "스타레일"
     // 캐릭터 줄은 보유 수에 비례한다(원신은 100명을 넘기는 계정도 있다).
     // Column+verticalScroll 은 **화면 밖 카드까지 전부 즉시 구성**하므로 진입 비용이 보유 수만큼
@@ -302,7 +301,7 @@ fun EnkaRosterPage(
                 // 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — [필터 | 검색] · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
                 when {
                     // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
-                    all.isEmpty() && (loading || result == null) -> RosterListSkeleton()
+                    all.isEmpty() && (loading || result == null) -> RosterListSkeleton(showHead = headed)
                     // 조회 실패 — 사유와 함께 재시도를 준다(캐시 무시 재조회). 글만 두면 '캐릭터 없음'처럼 읽혔다.
                     all.isEmpty() && result?.error != null ->
                         RosterPageState(result.error.orEmpty()) { viewModel.autoLoadEnka(game, force = true) }
@@ -317,8 +316,9 @@ fun EnkaRosterPage(
             // 섹션 사이 띠 10 — 위 8(줄 아래 12 와 합쳐 20).
             if (gi > 0) item(key = "band-${g.rarity}") { GldsBand(Modifier.padding(top = 8.dp)) }
             // 섹션 머리 — 위 22(첫 섹션 12) · 아래 2(줄 위 12 와 합쳐 첫 줄 글자까지 14). 인원은 오른쪽 끝, 글자 기준선 맞춤.
+            // 섹션 없는 목록(돌파순 · 기본순)은 머리 · 띠 없이 첫 줄 위 12 만(첫 머리 위 12 와 같은 자리).
             item(key = "head-${g.rarity}") {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (gi == 0) 12.dp else 22.dp, bottom = 2.dp)) {
+                if (!headed) Spacer(Modifier.height(12.dp)) else Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (gi == 0) 12.dp else 22.dp, bottom = 2.dp)) {
                     Text(rarityShort(game, g.rarity), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.alignByBaseline())
                     Spacer(Modifier.weight(1f))
                     Text("${g.chars.size}명", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.alignByBaseline())
@@ -357,37 +357,8 @@ fun EnkaRosterPage(
     GlgDetailHeaderOverlay(title, onBack, scrolled, extension = searchField) {
         // 붙어 있는 둘 [필터 | 검색] — 캡슐 하나(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). 열 전환은 격자와 함께 걷었다(11/30).
         GlgHeaderButtonGroup {
-            Box {
-                GlgHeaderGroupItem(GlgLineIcons.Filter, "필터", badgeCount = activeFilters) { filterOpen = true }
-                // 메뉴 하나에 축마다 묶음 머리 — 골라도 닫지 않는다(등급과 속성을 이어서 바꾸는 게 보통이다).
-                GlgDropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }, alignEnd = true) {
-                    // 등급 표기는 게임이 쓰는 말을 따른다 — 젠레스는 성급이 아니라 S급/A급이다.
-                    GlgDropdownSectionHeader("등급")
-                    listOf(0, 5, 4).forEach { r ->
-                        GlgDropdownItem(
-                            text = if (r == 0) "전체" else rarityShort(game, r),
-                            selected = rarityFilter == r, mark = GlgDropdownMark.Radio,
-                            onClick = { rarityFilter = r },
-                        )
-                    }
-                    GlgDropdownSectionHeader("속성")
-                    (listOf("") + elements).forEach { e ->
-                        GlgDropdownItem(
-                            text = e.ifBlank { "전체" }, selected = elementFilter == e, mark = GlgDropdownMark.Radio,
-                            onClick = { elementFilter = e },
-                        )
-                    }
-                    if (game == "hsr" && paths.isNotEmpty()) {
-                        GlgDropdownSectionHeader("운명의 길")
-                        (listOf("") + paths).forEach { pth ->
-                            GlgDropdownItem(
-                                text = pth.ifBlank { "전체" }, selected = pathFilter == pth, mark = GlgDropdownMark.Radio,
-                                onClick = { pathFilter = pth },
-                            )
-                        }
-                    }
-                }
-            }
+            // 누르면 필터 시트(시안 B, 11/30) — 정렬 · 등급 · 속성 · 운명의 길. 배지는 걸린 필터 축 수(정렬은 세지 않는다).
+            GlgHeaderGroupItem(GlgLineIcons.Filter, "필터", badgeCount = activeFilters) { filterOpen = true }
             GlgHeaderGroupItem(
                 if (searchOpen) GlgLineIcons.Close else GlgLineIcons.Search,
                 if (searchOpen) "검색 닫기" else "이름으로 검색",
@@ -398,8 +369,116 @@ fun EnkaRosterPage(
             }
         }
     }
+    if (filterOpen) {
+        RosterFilterSheet(
+            game = game, all = all, query = q, elements = elements, paths = paths,
+            sort = sort, rarity = rarityFilter, element = elementFilter, path = pathFilter,
+            onApply = { s, r, e, pth ->
+                sort = s; rarityFilter = r; elementFilter = e; pathFilter = pth
+                viewModel.rosterSort = s
+                filterOpen = false
+            },
+            onDismiss = { filterOpen = false },
+        )
+    }
     }
 }
+
+/**
+ * 보유 캐릭터 필터 시트(시안 B 「확인 후 적용」, 11/30) — iOS `RosterFilterSheet` 와 같은 값.
+ * 흰 시트 · 위 반경 24 · 손잡이 36×4 #E3E5EA(위 8 · 아래 4) · 제목 「필터」 17 Bold(좌우 20 · 위 12 · 줄 32) ·
+ * 축 라벨 13 SemiBold #6C727A(위 20 · 아래 10) · GLDS 칩(사이 6 · 줄 사이 6, 속성은 앞 점 8) ·
+ * 아래 [초기화 Neutral | N명 보기 Primary] 1 : 1.4 · L 50(위 24 · 좌우 20 · 사이 10 · 아래 안전영역 + 28).
+ * 고른 값은 시트 안에서만 바뀐다 — 「N명 보기」에서 적용하고 닫는다. 끌어내리기 · 바깥 탭은 적용 없이 닫힌다.
+ * N 은 지금 검색어까지 건 결과 수(목록에 보일 줄 수). 0명이면 버튼을 막는다.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun RosterFilterSheet(
+    game: String,
+    all: List<EnkaChar>,
+    query: String,
+    elements: List<String>,
+    paths: List<String>,
+    sort: RosterSort,
+    rarity: Int,
+    element: String,
+    path: String,
+    onApply: (RosterSort, Int, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var dSort by remember { mutableStateOf(sort) }
+    var dRarity by remember { mutableStateOf(rarity) }
+    var dElement by remember { mutableStateOf(element) }
+    var dPath by remember { mutableStateOf(path) }
+    val count = remember(all, query, dRarity, dElement, dPath) { rosterFilter(all, dRarity, dElement, dPath, query).size }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 4.dp).size(36.dp, 4.dp).background(RosterSheetGrab, RoundedCornerShape(2.dp))) },
+    ) {
+        // 시트는 별도 창 — 토스트도 이 창 위에 그린다(GLDS 2.1 토스트, 10/15).
+        GldsToastLayer {
+        LightSystemBarsInWindow()
+        // 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(버튼까지 함께).
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+            Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).height(32.dp), contentAlignment = Alignment.CenterStart) {
+                Text("필터", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            }
+            RosterSheetAxis("정렬") {
+                RosterSort.entries.forEach { s -> GldsChip(rosterSortLabel(game, s), { dSort = s }, selected = dSort == s) }
+            }
+            // 등급 표기는 게임이 쓰는 말을 따른다 — 젠레스는 성급이 아니라 S급/A급이다.
+            RosterSheetAxis("등급") {
+                listOf(0, 5, 4).forEach { r -> GldsChip(if (r == 0) "전체" else rarityShort(game, r), { dRarity = r }, selected = dRarity == r) }
+            }
+            RosterSheetAxis("속성") {
+                (listOf("") + elements).forEach { e ->
+                    GldsChip(e.ifBlank { "전체" }, { dElement = e }, selected = dElement == e, dot = if (e.isBlank()) null else elementColor(e))
+                }
+            }
+            if (game == "hsr" && paths.isNotEmpty()) {
+                RosterSheetAxis("운명의 길") {
+                    (listOf("") + paths).forEach { pth -> GldsChip(pth.ifBlank { "전체" }, { dPath = pth }, selected = dPath == pth) }
+                }
+            }
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 초기화는 시트 안 고른 값만 되돌린다(닫지 않는다).
+                GldsButton(
+                    "초기화", { dSort = RosterSort.RARITY; dRarity = 0; dElement = ""; dPath = "" }, Modifier.weight(1f),
+                    variant = GldsVariant.Neutral, size = GldsSize.L,
+                )
+                GldsButton(
+                    if (count == 0) "0명" else "${count}명 보기", { onApply(dSort, dRarity, dElement, dPath) }, Modifier.weight(1.4f),
+                    size = GldsSize.L, enabled = count > 0,
+                )
+            }
+        }
+        }
+    }
+}
+
+/** 필터 시트의 축 하나 — 라벨 13 SemiBold #6C727A(위 20 · 아래 10) + 칩 줄(좌우 20 · 사이 6 · 줄 사이 6). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RosterSheetAxis(title: String, chips: @Composable FlowRowScope.() -> Unit) {
+    Text(
+        title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
+    )
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = chips,
+    )
+}
+
+/** 필터 시트 손잡이 — 시안 B 의 #E3E5EA(칩 테두리와 같은 회색). */
+private val RosterSheetGrab = Color(0xFFE3E5EA)
 
 @Composable
 private fun Hint(text: String) {

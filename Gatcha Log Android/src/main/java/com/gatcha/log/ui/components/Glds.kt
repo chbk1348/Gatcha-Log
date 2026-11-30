@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.AnnotatedString
@@ -421,6 +422,8 @@ fun GldsChip(
     color: Color? = null,
     /** 선택 글자색만 따로 — 엔드콘텐츠 모드 칩(27.60.0)은 면은 게임색 12%, 글자는 히어로 글자색. null 이면 [color] · deep. */
     selectedContentColor: Color? = null,
+    /** 글자 앞 점(지름 8 · 글자까지 6) — 보유 캐릭터 필터 시트의 속성 칩(11/30). null 이면 없음. iOS `dot` 과 같다. */
+    dot: Color? = null,
 ) {
     val accent = color ?: LocalAccent.current
     val deep = selectedContentColor ?: color ?: LocalAccentDeep.current
@@ -441,6 +444,8 @@ fun GldsChip(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val fg = if (selected) deep else TextPrimary
+        // 점 → 글자 6 = Row 간격 4 + 2.
+        if (dot != null) Box(Modifier.padding(end = 2.dp).size(8.dp).background(dot, CircleShape))
         Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, color = fg, maxLines = 1)
         if (dropdown) Icon(Icons.Default.KeyboardArrowDown, null, tint = if (selected) deep else TextSecondary, modifier = Modifier.size(18.dp))
         if (removable) Icon(Icons.Default.Close, null, tint = fg, modifier = Modifier.size(15.dp))

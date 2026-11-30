@@ -171,12 +171,13 @@ fun RosterSkeleton(count: Int = 6) {
 /**
  * 보유 캐릭터 페이지 로딩 스켈레톤 — 실제 줄(`RosterListRow`)과 **같은 패딩 · 높이**(좌우 20 · 위아래 12 · 초상 48)와
  * 같은 헤어라인(시작 80 · 끝 20). 첫머리에 첫 섹션 머리 자리(위 12 · 제목 막대 높이 20 — 17pt 글자 줄 높이 · 오른쪽 「N명」 자리 · 아래 2)를 둔다.
+ * [showHead] 가 false(돌파순 · 기본순 — 섹션 없는 목록)면 머리 대신 위 12 만 둔다.
  * iOS `GLGRosterListSkeleton` 과 같은 값.
  */
 @Composable
-fun RosterListSkeleton(rows: Int = 6) {
+fun RosterListSkeleton(rows: Int = 6, showHead: Boolean = true) {
     Column {
-        Row(
+        if (!showHead) Spacer(Modifier.height(12.dp)) else Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp),
             verticalAlignment = Alignment.Bottom,
         ) {

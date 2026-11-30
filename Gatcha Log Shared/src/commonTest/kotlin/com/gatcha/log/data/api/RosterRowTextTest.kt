@@ -38,6 +38,36 @@ class RosterRowTextTest {
     }
 
     @Test
+    fun rosterSectionsRankOrderAndOriginal() {
+        fun c(id: Int, rank: Int, rarity: Int, level: Int = 90) = EnkaChar(id = id, name = "#$id", level = level, rank = rank, rarity = rarity)
+        val list = listOf(c(1, 0, 5), c(2, -1, 5), c(3, 6, 4), c(4, 2, 4), c(5, 2, 5), c(6, 2, 5, 80), c(7, 2, 5, 80), c(1, 6, 5))
+        val rank = rosterSections(list, RosterSort.RANK)
+        assertEquals(1, rank.size)   // 섹션 없음 — 묶음 하나
+        // 6 → 2(등급 5 · 레벨 90 → 등급 5 · 레벨 80 둘은 응답 순서 → 등급 4) → 0 → 비공개 -1 맨 끝, 중복 id 1 은 첫 번째만
+        assertEquals(listOf(3, 5, 6, 7, 4, 1, 2), rank[0].chars.map { it.id })
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), rosterSections(list, RosterSort.ORIGINAL)[0].chars.map { it.id })   // 기본순 = 응답 순서
+        assertEquals(listOf(5, 4), rosterSections(list, RosterSort.RARITY).map { it.rarity })   // 등급순 = 등급 섹션
+        assertEquals(0, rosterSections(emptyList(), RosterSort.RANK).size)
+        assertEquals("성혼순", rosterSortLabel("hsr", RosterSort.RANK))
+        assertEquals("형상 시네마순", rosterSortLabel("zzz", RosterSort.RANK))
+        assertEquals(RosterSort.RARITY, rosterSortOf("SOMETHING"))   // 모르는 값 · 없음은 등급순
+        assertEquals(RosterSort.RARITY, rosterSortOf(null))
+        assertEquals(RosterSort.RANK, rosterSortOf("RANK"))
+    }
+
+    @Test
+    fun rosterFilterMatchesAllAxesAndDedupes() {
+        fun c(id: Int, rarity: Int, element: String, path: String = "", name: String = "#$id") =
+            EnkaChar(id = id, name = name, level = 90, rank = 0, rarity = rarity, element = element, path = path)
+        val list = listOf(c(1, 5, "화염", "파멸", "반디"), c(2, 4, "화염", "보존"), c(3, 5, "얼음", "파멸"), c(1, 5, "화염", "파멸", "반디"))
+        assertEquals(3, rosterFilter(list, 0, "", "", "").size)   // 같은 id 는 하나
+        assertEquals(listOf(1), rosterFilter(list, 5, "화염", "", "").map { it.id })
+        assertEquals(listOf(1, 3), rosterFilter(list, 0, "", "파멸", "").map { it.id })
+        assertEquals(listOf(1), rosterFilter(list, 0, "", "", " 반디 ").map { it.id })   // 앞뒤 공백 무시
+        assertEquals(0, rosterFilter(list, 4, "얼음", "", "").size)
+    }
+
+    @Test
     fun aloyRarity105ReadsAsFiveStar() {
         val aloy = giCharFromHoyo(JSONObject("""{"base":{"id":10000062,"name":"에일로이","level":90,"rarity":105,"element":"Cryo"}}"""), emptyMap())
         assertEquals(5, aloy.rarity)

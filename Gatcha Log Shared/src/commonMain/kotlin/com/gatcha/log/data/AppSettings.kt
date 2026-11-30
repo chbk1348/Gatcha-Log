@@ -1,5 +1,7 @@
 package com.gatcha.log.data
 
+import com.gatcha.log.data.api.RosterSort
+import com.gatcha.log.data.api.rosterSortOf
 import com.gatcha.log.storage.KeyValueStore
 
 /**
@@ -205,6 +207,14 @@ class AppSettings {
         get() = prefs.getBoolean(KEY_COLLAB_BANNER_EXPANDED, false)
         set(v) { prefs.putBoolean(KEY_COLLAB_BANNER_EXPANDED, v) }
 
+    /**
+     * 보유 캐릭터 정렬 — 세 게임 공통 하나. 이름으로 남기고, 없거나 모르는 값은 등급순([rosterSortOf]).
+     * 기기 설정이라 백업 스냅샷에 싣지 않는다. 필터(등급 · 속성 · 운명의 길)는 남기지 않는다.
+     */
+    var rosterSort: RosterSort
+        get() = rosterSortOf(prefs.getString(KEY_ROSTER_SORT, null))
+        set(v) { prefs.putString(KEY_ROSTER_SORT, v.name) }
+
 
 
     /** 백그라운드 주기 작업이 필요한지(하나라도 켜져 있으면 스케줄 유지). */
@@ -333,6 +343,7 @@ class AppSettings {
         private const val KEY_PENDING_ONBOARDING_BUDGET = "pending_onboarding_budget"
         private const val KEY_SPENDING_COMPACT = "spending_compact"
         private const val KEY_COLLAB_BANNER_EXPANDED = "collab_banner_expanded"
+        private const val KEY_ROSTER_SORT = "roster_sort"
         private const val KEY_NOTIFY_NEWS = "notify_news"
         private const val KEY_NOTIFY_HOYOLAND = "notify_hoyoland"
         private const val KEY_NOTIFY_COMBAT = "notify_combat"

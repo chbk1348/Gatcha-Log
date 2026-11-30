@@ -138,12 +138,16 @@ struct GldsChipLabel: View {
     var color: Color? = nil
     /// 선택 글자색만 따로 — 엔드콘텐츠 모드 칩(27.60.0)은 면은 게임색 12%, 글자는 히어로 글자색. nil 이면 [color] · deep(Android 와 같다).
     var selectedContentColor: Color? = nil
+    /// 글자 앞 점(지름 8 · 글자까지 6) — 보유 캐릭터 필터 시트의 속성 칩(11/30). nil 이면 없음. Android `dot` 과 같다.
+    var dot: Color? = nil
     @Environment(\.glgAccent) private var accent
 
     var body: some View {
         let tint = color ?? accent.primary
         let fg = selected ? (selectedContentColor ?? color ?? accent.deep) : GLGColor.textPrimary
         HStack(spacing: 4) {
+            // 점 → 글자 6 = 간격 4 + 2.
+            if let dot { Circle().fill(dot).frame(width: 8, height: 8).padding(.trailing, 2) }
             Text(label).font(.pretendard(size: 14, weight: selected ? .bold : .semibold)).lineLimit(1)
             if dropdown { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(selected ? fg : GLGColor.textSecondary) }
             if removable { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
@@ -168,10 +172,11 @@ struct GldsChip: View {
     var removable: Bool = false
     var color: Color? = nil
     var selectedContentColor: Color? = nil
+    var dot: Color? = nil
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            GldsChipLabel(label: label, selected: selected, dropdown: dropdown, removable: removable, color: color, selectedContentColor: selectedContentColor)
+            GldsChipLabel(label: label, selected: selected, dropdown: dropdown, removable: removable, color: color, selectedContentColor: selectedContentColor, dot: dot)
         }
         .buttonStyle(GldsChipPress())
     }

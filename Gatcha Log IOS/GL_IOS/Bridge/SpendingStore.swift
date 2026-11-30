@@ -493,6 +493,10 @@ final class SpendingStore {
         }
     }
     func setCollabBannerExpanded(_ v: Bool) { vm.setCollabBannerExpanded(v: v) }
+    /// 보유 캐릭터 정렬(세 게임 공통, 기기 저장 — Shared `AppSettings.rosterSort`). 페이지가 열 때 읽고 필터 시트에서 적용할 때 쓴다.
+    /// 화면 상태는 페이지가 갖는다 — 미러하지 않는다.
+    var rosterSort: RosterSort { vm.rosterSort }
+    func setRosterSort(_ v: RosterSort) { vm.rosterSort = v }
 
     // MARK: - 공지 본문 (NewsArticleController)
 
