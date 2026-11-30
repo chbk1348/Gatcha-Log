@@ -49,13 +49,17 @@ internal fun zzzElementByName(name: String): String = when (name) {
     else -> ""
 }
 
-/** ZZZ avatar_profession(int) → KR 직업. (1 강공·2 격파·3 이상·4 지원·5 방어) 미상=빈 문자열. */
+/**
+ * ZZZ avatar_profession(int) → KR 직업. (1 강공·2 격파·3 이상·4 지원·5 방어·6 명파) 미상=빈 문자열.
+ * 7번(genshin.py `ARMORER`)은 한국어 공식 표기를 확인하지 못해 비워 둔다.
+ */
 internal fun zzzSpecialtyKo(t: Int): String = when (t) {
     1 -> "강공"
     2 -> "격파"
     3 -> "이상"
     4 -> "지원"
     5 -> "방어"
+    6 -> "명파"
     else -> ""
 }
 
@@ -68,8 +72,9 @@ internal fun zzzKrStat(en: String): String = when (en.trim()) {
     "Impact" -> "충격력"
     "CRIT Rate" -> "치명타 확률"
     "CRIT DMG" -> "치명타 피해"
-    "Anomaly Mastery" -> "이상 숙련"
-    "Anomaly Proficiency" -> "이상 장악력"
+    // 영문과 한국어 이름이 엇갈린다(Enka zzz locs) — 글자대로 옮기면 뒤바뀐다.
+    "Anomaly Mastery" -> "이상 장악력"
+    "Anomaly Proficiency" -> "이상 마스터리"
     "PEN Ratio" -> "관통률"
     "PEN", "Flat PEN" -> "관통값"
     "Energy Regen" -> "에너지 자동 회복"

@@ -22,10 +22,10 @@ enum class StatTok {
 
 /**
  * 캐릭터별 주요 스탯 룰. **순수 함수·오프라인**(commonMain, 단위테스트 가능).
- *  - HSR: 운명의 길(path)로 역할 유도.
- *  - ZZZ: 직업(specialty)으로 유도.
- *  - GI : 기본(치명+공격%+원소피해) + 소수 예외 캐릭 맵(charId).
- * 메타 미상(신규 패치 path/직업 미매핑, 미상세 캐릭 등)이면 폴백=치명만 → 현행 동작 유지(무크래시).
+ *  - HSR: 캐릭터 예외([HSR_EXCEPTIONS]) → 운명의 길(path).
+ *  - ZZZ: 캐릭터 예외([ZZZ_EXCEPTIONS]) → 직업(specialty).
+ *  - GI : 캐릭터 예외([GI_EXCEPTIONS]) → 기본(치명+공격%+원소피해). HoYoLAB 추천은 [resolveKeyStats] 에서 본다.
+ * 스타레일 · 젠레스는 예외에도 없고 길 · 직업도 모르면 null(판정 불가) — 치명으로 넘겨짚지 않는다.
  */
 object KeyStatRules {
 
@@ -43,12 +43,13 @@ object KeyStatRules {
         specialty: String = "",
         charId: Int = 0,
     ): Set<StatTok>? = when (gameKey) {
-        "hsr", "starrail" -> HSR_BY_PATH[path]
+        // 캐릭터 예외 → 운명의 길. 같은 길이라도 계수가 다른 캐릭터(블레이드 HP · 반디 격파 · 카프카 지속 피해)가 있다.
+        "hsr", "starrail" -> HSR_EXCEPTIONS[charId] ?: HSR_BY_PATH[path]
         // ⚠️ 직업을 못 읽으면 **판정 불가로 둔다(폴백 금지).** 치명타 2종으로 넘겨짚었다가,
         // 치명타를 안 쓰는 '이상' 캐릭터까지 치명타가 유효옵션으로 잡혀 점수가 거짓이 된 적이 있다.
         // 점수가 0 으로 보이는 게 불편해도, 틀린 점수를 자신 있게 보여주는 것보다 낫다.
         // 사용자는 '기준' 시트에서 직접 고를 수 있고, 화면에도 '유효옵션 판정 불가'로 밝힌다.
-        "zzz" -> ZZZ_BY_SPECIALTY[specialty]
+        "zzz" -> ZZZ_EXCEPTIONS[charId] ?: ZZZ_BY_SPECIALTY[specialty]
         else -> GI_EXCEPTIONS[charId] ?: GI_DEFAULT
     }
 
@@ -104,21 +105,70 @@ object KeyStatRules {
         "환락" to setOf(CRIT_RATE, CRIT_DMG, SPD, ATK_PCT),
     )
 
+    /**
+     * 운명의 길 규칙이 틀리는 스타레일 캐릭터. 키=캐릭터 id(HoYoLAB · mihomo · Yatta 공통).
+     * 계수(HP · 방어 · 격파 · 지속 피해 · 치명 피해 버프)가 길의 대표 역할과 다른 캐릭터만 둔다.
+     */
+    internal val HSR_EXCEPTIONS: Map<Int, Set<StatTok>> = mapOf(
+        1205 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG, SPD), // 블레이드(파멸 · HP 계수)
+        1404 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG, SPD), // 마이데이(파멸 · HP 계수)
+        1310 to setOf(BREAK, ATK_PCT, SPD),                        // 반디(파멸 · 격파)
+        1317 to setOf(BREAK, ATK_PCT, SPD),                        // 라파(지식 · 격파)
+        1315 to setOf(BREAK, ATK_PCT, SPD),                        // 부트힐(수렵 · 격파, 치명은 격파에서 환산)
+        1308 to setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, ELEM_DMG, SPD), // 아케론(공허 · 치명 딜러)
+        1005 to setOf(ATK_PCT, SPD, EHR, ELEM_DMG),                // 카프카(공허 · 지속 피해)
+        1307 to setOf(ATK_PCT, SPD, EHR, ELEM_DMG),                // 블랙 스완(공허 · 지속 피해)
+        1108 to setOf(ATK_PCT, SPD, EHR, ELEM_DMG),                // 삼포(공허 · 지속 피해)
+        1210 to setOf(ATK_PCT, SPD, EHR, ELEM_DMG),                // 계네빈(공허 · 지속 피해)
+        1111 to setOf(ATK_PCT, SPD, EHR, ELEM_DMG),                // 루카(공허 · 지속 피해)
+        1410 to setOf(ATK_PCT, SPD, EHR, ELEM_DMG),                // 히실렌스(공허 · 감전 · 연소 · 열상 · 풍화, Yatta 스킬 설명)
+        1101 to setOf(CRIT_DMG, SPD),                              // 브로냐(화합 · 치명 피해 버프)
+        1306 to setOf(CRIT_DMG, SPD),                              // 스파클(화합 · 치명 피해 버프)
+        1313 to setOf(CRIT_DMG, SPD),                              // 선데이(화합 · 치명 피해 버프)
+        1403 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, SPD),           // 트리비(화합 · HP 계수 딜)
+        1203 to setOf(ATK_PCT, HEAL, SPD),                         // 나찰(풍요 · 공격력 치유)
+        1301 to setOf(BREAK, HEAL, SPD),                           // 갤러거(풍요 · 격파)
+        1222 to setOf(ATK_PCT, BREAK, HEAL, SPD),                  // 영사(풍요 · 공격력 · 격파)
+        1409 to setOf(HP_PCT, HEAL, SPD),                          // 히아킨(기억 · 힐러)
+        1407 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG),      // 카스토리스(기억 · HP 계수)
+        1304 to setOf(DEF_PCT, CRIT_RATE, CRIT_DMG, SPD),          // 어벤츄린(보존 · 방어 계수 딜)
+        1208 to setOf(HP_PCT, SPD),                                // 부현(보존 · HP 계수, 방어 무관)
+    )
+
     private val ZZZ_BY_SPECIALTY: Map<String, Set<StatTok>> = mapOf(
         "강공" to setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, ELEM_DMG, PEN),
         "격파" to setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, IMPACT),
         "이상" to setOf(ANOM_MASTERY, ANOM_PROF, ATK_PCT, ELEM_DMG),
         "지원" to setOf(ENERGY, ATK_PCT, CRIT_DMG, IMPACT),
         "방어" to setOf(DEF_PCT, HP_PCT, IMPACT),
+        // 명파 5명(1051 · 1371 · 1441 · 1471 · 1531) 모두 Enka HighlightProps = HP · 치확 · 치피(+실효 능력).
+        "명파" to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG),
+    )
+
+    /**
+     * 직업 규칙이 틀리거나 직업을 못 읽는(7번 직업은 [zzzSpecialtyKo] 미매핑) 젠레스 에이전트.
+     * 키=에이전트 id. 근거는 Enka store `zzz/avatars.json` 의 `HighlightProps`(에이전트별 주요 스탯).
+     */
+    internal val ZZZ_EXCEPTIONS: Map<Int, Set<StatTok>> = mapOf(
+        1611 to setOf(DEF_PCT, CRIT_RATE, CRIT_DMG, PEN, ELEM_DMG), // Claret(7번 직업 · 방어 · 치명)
+        1091 to setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, ELEM_DMG), // 미야비(이상 · 치명 딜러)
+        1211 to setOf(PEN, ATK_PCT, ENERGY),                   // 리나(지원 · 관통률 버프)
+        // ⚠️ HighlightProps 31401 은 영문 Anomaly Mastery = 인게임 한국어 「이상 장악력」(Enka locs) = [ANOM_PROF].
+        1411 to setOf(ATK_PCT, ANOM_PROF, ENERGY),             // 유즈하(지원 · 이상 장악력)
+        1451 to setOf(HP_PCT, ENERGY),                         // Lucia(지원 · HP)
+        1511 to setOf(ATK_PCT, ANOM_MASTERY, ANOM_PROF, IMPACT), // NangongYu(격파 · 이상)
+        1271 to setOf(ATK_PCT, IMPACT),                        // 세스(방어 · 공격력)
+        1421 to setOf(ATK_PCT, IMPACT),                        // PanYinhu(방어 · 공격력)
     )
 
     private val GI_DEFAULT = setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, ELEM_DMG)
 
     /**
-     * 기본(치명+공격%+원소피해)이 아닌 원신 캐릭. 키=Enka avatarId.
-     * ⚠️ id·구성은 초안 — 온디바이스 실응답으로 스팟 검증 후 확정/추가. 예외만 최소로 유지.
+     * 기본(치명+공격%+원소피해)이 아닌 원신 캐릭. 키=Enka avatarId(HoYoLAB 과 같다).
+     * HoYoLAB 연동 계정은 응답의 추천 속성([EnkaChar.recommendedProps])이 먼저다 — 이 표는 Enka 쇼케이스 ·
+     * 추천이 비어 온 캐릭터의 폴백이다. 계수(HP · 방어 · 원소 마스터리 · 치유 · 물리)가 기본과 다른 캐릭터만 둔다.
      */
-    private val GI_EXCEPTIONS: Map<Int, Set<StatTok>> = mapOf(
+    internal val GI_EXCEPTIONS: Map<Int, Set<StatTok>> = mapOf(
         10000030 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG),  // 종려(HP 스케일)
         10000070 to setOf(HP_PCT, ELEM_DMG, EM),                   // 니로우(HP·개화)
         10000089 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG),  // 푸리나(HP 스케일)
@@ -130,7 +180,55 @@ object KeyStatRules {
         10000038 to setOf(DEF_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG), // 알베도(방어)
         10000034 to setOf(DEF_PCT, CRIT_RATE, CRIT_DMG, PHYS_DMG), // 노엘(방어·물리)
         10000055 to setOf(DEF_PCT),                                // 고로(방어 서포터)
+        // HP 계수 딜러
+        10000087 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG),      // 느비예트
+        10000060 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG, ER),  // 야란
+        10000102 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG, EM),  // 말라니(증발)
+        10000079 to setOf(HP_PCT, ATK_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG), // 데히야(HP·공격 혼합)
+        10000095 to setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG, HEAL, ER), // 시그윈(HP·치유)
+        // HP 계수 서포터 · 힐러 · 실드
+        10000072 to setOf(HP_PCT, ER),                  // 캔디스
+        10000074 to setOf(HP_PCT, ER),                  // 레일라(실드)
+        10000061 to setOf(HP_PCT, ER),                  // 키라라(실드)
+        10000090 to setOf(HP_PCT, ER),                  // 슈브르즈
+        10000050 to setOf(HP_PCT, ER),                  // 토마(실드)
+        10000082 to setOf(HP_PCT, HEAL, ER),            // 백출
+        10000077 to setOf(HP_PCT, HEAL, ER),            // 요요
+        10000080 to setOf(HP_PCT, HEAL, ER),            // 미카
+        10000068 to setOf(HP_PCT, HEAL, ER),            // 도리
+        10000039 to setOf(HP_PCT, HEAL, ER),            // 디오나(실드·치유)
+        10000032 to setOf(HP_PCT, HEAL, ER),            // 베넷(치유 HP · 버프는 기초 공격력)
+        10000065 to setOf(EM, HP_PCT, HEAL),            // 쿠키 시노부(치유 HP · 격화/만개 EM)
+        // 방어 계수
+        10000057 to setOf(DEF_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG), // 아라타키 이토
+        10000100 to setOf(DEF_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG), // 카치나
+        10000094 to setOf(DEF_PCT, ATK_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG), // 치오리(공격·방어 혼합)
+        10000064 to setOf(DEF_PCT, ER),                 // 운근
+        10000103 to setOf(DEF_PCT, ER),                 // 실로닌
+        // 원소 마스터리 서포터
+        10000047 to setOf(EM, ER),                      // 카에데하라 카즈하
+        10000043 to setOf(EM, ER),                      // 설탕
+        10000081 to setOf(EM, ER),                      // 카베(만개)
+        10000107 to setOf(EM, ER),                      // 시틀라리
+        // 물리
+        10000020 to setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, PHYS_DMG), // 레이저
+        // 공격력 계수 힐러 · 버퍼(치명 무관)
+        10000035 to setOf(ATK_PCT, HEAL),               // 치치
+        10000088 to setOf(ATK_PCT, HEAL, ER),           // 샤를로트
+        10000063 to setOf(ATK_PCT, ER),                 // 신학
+        10000093 to setOf(ATK_PCT, HEAL, ER),           // 한운
     )
+
+    /**
+     * 원신 HoYoLAB property_type → 토큰. 숫자는 게임 FightProp 번호(2 HP · 3 HP% · 6 공격% … 40~46 원소 피해).
+     * 이름(property_map)은 HP 와 HP% 가 둘 다 "HP" 로 와서 이름으로는 못 가른다.
+     */
+    internal fun giPropTok(type: Int): StatTok = when (type) {
+        2 -> HP; 3 -> HP_PCT; 5 -> ATK; 6 -> ATK_PCT; 8 -> DEF; 9 -> DEF_PCT
+        20 -> CRIT_RATE; 22 -> CRIT_DMG; 23 -> ER; 26 -> HEAL; 28 -> EM; 30 -> PHYS_DMG
+        in 40..46 -> ELEM_DMG
+        else -> OTHER
+    }
 }
 
 /**
@@ -156,12 +254,15 @@ internal fun normStat(raw: String): StatTok {
     // 4) 파생/특수 스탯(구체어 우선)
     //    ⚠️ 젠레스 응답은 **계정 언어를 따라간다.** 여태 치명만 영문을 봤고 나머지는 전부
     //    OTHER 로 떨어져, 영문 계정에서는 디스크 점수가 통째로 0 이었다(2026-09-08 제보).
-    if (s.contains("장악") || s.contains("Proficiency", ignoreCase = true)) return ANOM_PROF
-    if (s.contains("Anomaly Mastery", ignoreCase = true)) return ANOM_MASTERY
+    //    ⚠️ 영문과 한국어의 이름이 **엇갈린다**(Enka zzz locs): Anomaly Mastery = 「이상 장악력」,
+    //    Anomaly Proficiency = 「이상 마스터리」. 예전엔 영문을 글자 그대로 옮겨 둘이 뒤바뀌었다(11/30 수정).
+    //    '이상 숙련'은 그 시절 앱이 "Anomaly Mastery" 를 옮긴 이름이라 캐시 호환용으로 장악력으로 읽는다.
+    if (s.contains("장악") || s.contains("숙련") || s.contains("Anomaly Mastery", ignoreCase = true)) return ANOM_PROF
+    if (s.contains("Proficiency", ignoreCase = true)) return ANOM_MASTERY
     // ⚠️ '이상 마스터리'(ZZZ)를 '원소 마스터리'(GI)보다 **먼저** 본다.
     // 순서를 뒤집으면 ZZZ 의 이상 마스터리가 EM 으로 잡혀, 젠레스 유효옵션 후보에 없는 토큰이 되어
-    // 강조·유효 점수에서 통째로 빠진다. ('이상 숙련'은 옛 표기 — 남은 데이터 호환용으로 같이 받는다)
-    if (s.contains("이상") && (s.contains("마스터리") || s.contains("숙련"))) return ANOM_MASTERY
+    // 강조·유효 점수에서 통째로 빠진다.
+    if (s.contains("이상") && s.contains("마스터리")) return ANOM_MASTERY
     if (s.contains("마스터리")) return EM
     if (s.contains("격파")) return BREAK
     // 인게임 표기는 "효과 명중". "적중"은 옛 표기라 남은 데이터 호환용으로 같이 받는다.
@@ -266,7 +367,7 @@ enum class KeyStatSource {
     /** 사용자가 직접 고름 — 언제나 최우선. */
     USER,
 
-    /** 앱 룰이 추정(원신 기본값·운명의 길·직업). */
+    /** 앱이 정함 — 캐릭터 예외 표 · 원신 HoYoLAB 추천 · 기본값 · 운명의 길 · 직업. */
     RULE,
 
     /** 판정 근거 없음 — 점수를 내지 않는다. */
@@ -295,7 +396,8 @@ fun orderedKeyStats(gameKey: String, stats: Set<StatTok>): List<StatTok> {
 }
 
 /**
- * 사용자 설정 → 룰 순으로 유효옵션을 정한다.
+ * 유효옵션을 정한다. 순서: 사용자 설정 > 원신 예외 표 > 원신 HoYoLAB 추천([EnkaChar.recommendedProps])
+ * > 룰(원신 기본값 · 스타레일 예외 → 운명의 길 · 젠레스 예외 → 직업).
  * [overrides] 는 [keyStatOverrideKey] → 토큰 이름 집합(저장 형식이 문자열이라 여기서 파싱).
  */
 fun resolveKeyStats(
@@ -306,6 +408,12 @@ fun resolveKeyStats(
     overrides[keyStatOverrideKey(gameKey, char.id)]?.let { names ->
         val stats = names.mapNotNull { n -> StatTok.entries.firstOrNull { it.name == n } }.toSet()
         if (stats.isNotEmpty()) return KeyStatVerdict(stats, KeyStatSource.USER)
+    }
+    // 원신 HoYoLAB 추천 속성 — 예외 표에 없는 캐릭터만(표에 있으면 표가 먼저, 사용자 결정 11/30).
+    // 표를 고치지 않아도 새 캐릭터가 기본값(치명)으로 떨어지지 않는다.
+    if (gameKey == "genshin" && char.id !in KeyStatRules.GI_EXCEPTIONS) {
+        val rec = char.recommendedProps.map(KeyStatRules::giPropTok).filter { it != StatTok.OTHER }.toSet()
+        if (rec.isNotEmpty()) return KeyStatVerdict(rec, KeyStatSource.RULE)
     }
     val rule = KeyStatRules.keyStatsOrNull(gameKey, char.element, char.path, char.specialty, char.id)
     return if (rule == null) KeyStatVerdict(emptySet(), KeyStatSource.NONE)

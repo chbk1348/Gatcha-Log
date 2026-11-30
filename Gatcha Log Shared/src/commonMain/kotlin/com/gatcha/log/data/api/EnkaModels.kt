@@ -33,6 +33,13 @@ data class EnkaChar(
      * 원신·스타레일 응답에는 대응 필드가 없어 빈 문자열이다.
      */
     val camp: String = "",
+    /**
+     * HoYoLAB 이 이 캐릭터에 추천한 성유물 속성(원신 `recommend_relic_property.recommend_properties` 의
+     * `sub_property_list` · `goblet_main_property_list` · `circlet_main_property_list`, property_type 그대로).
+     * 원신 HoYoLAB 상세에서만 채운다 — Enka 쇼케이스 · 다른 게임은 빈 목록(→ [KeyStatRules] 표로 판정).
+     * 기본값이 있어 이 필드가 없던 캐시도 그대로 읽힌다.
+     */
+    val recommendedProps: List<Int> = emptyList(),
 )
 
 /** 스탯 한 줄(라벨+표시값). [crit]=치명타 계열(UI 강조). */

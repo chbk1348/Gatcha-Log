@@ -171,7 +171,23 @@ internal fun giCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar 
         weapon = giHoyoWeapon(o.optJSONObject("weapon"), propMap),
         artifacts = giHoyoRelics(o.optJSONArray("relics"), propMap),
         sets = giHoyoSets(o.optJSONArray("relics")),
+        recommendedProps = giHoyoRecommended(o.optJSONObject("recommend_relic_property")),
     )
+}
+
+/**
+ * HoYoLAB 추천 성유물 속성 → property_type 목록(중복 제거).
+ * 부옵션(sub_property_list)에 성배 · 왕관 메인을 더한다 — 원소 피해 · 치유 보너스는 부옵션에 안 붙어
+ * 부옵션 목록만으로는 상세 스탯 강조 · 메인 적합 표식에서 빠진다. (원신 점수는 치명 수치라 이 집합과 무관 —
+ * 영향은 강조 · 메인 적합뿐.) 모래 메인은 넣지 않는다 — 원충 등 추천 부옵이 아닌 스탯까지 부옵션 강조에 잡힌다.
+ * `custom_properties`(HoYoLAB 에서 사용자가 고친 값)는 쓰지 않는다 — 앱 안의 사용자 설정이 그 자리다(사용자 결정 11/30).
+ */
+internal fun giHoyoRecommended(rec: JSONObject?): List<Int> {
+    val p = rec?.optJSONObject("recommend_properties") ?: return emptyList()
+    return listOf("sub_property_list", "goblet_main_property_list", "circlet_main_property_list").flatMap { key ->
+        val arr = p.optJSONArray(key) ?: return@flatMap emptyList()
+        (0 until arr.length()).mapNotNull { arr.optString(it).toIntOrNull() }
+    }.distinct()
 }
 
 /**
