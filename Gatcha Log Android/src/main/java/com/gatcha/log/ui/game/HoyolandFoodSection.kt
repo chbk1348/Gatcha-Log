@@ -223,7 +223,8 @@ private fun HoyolandPhotoSheet(label: String, color: Color, title: String, price
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 24.sp)   // 시트 제목 17 Bold(11/30)
             if (price.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(price, fontSize = 20.sp, fontWeight = FontWeight.Black, color = color)
+                // 가격은 먹색 — 메뉴 · 굿즈 가격과 같은 규칙(11/30 Mia, 게임색 원색을 걷었다).
+                Text(price, fontSize = 20.sp, fontWeight = FontWeight.Black, color = TextPrimary)
             }
             Spacer(Modifier.height(18.dp))
             com.gatcha.log.ui.components.GldsButton("닫기", onClick = onDismiss, modifier = Modifier.fillMaxWidth().gldsToastObstacle(), variant = com.gatcha.log.ui.components.GldsVariant.Secondary)

@@ -26,6 +26,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -785,22 +786,24 @@ private fun HoyolandCartRow(e: HoyolandEvent, line: HoyolandCartLine, onQuantity
             .clickable { expanded = !expanded }
             .padding(vertical = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        // 이름 · 수량 · 소계는 마지막 줄 기준선에 맞춘다(iOS `.lastTextBaseline` 과 같다, 11/30 Mia).
+        Row {
             Text(
                 line.goods.name,
                 fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,   // 줄 제목 14(11/30)
-                modifier = Modifier.weight(1f), lineHeight = 20.sp,
+                modifier = Modifier.weight(1f).alignBy(LastBaseline), lineHeight = 20.sp,
             )
             Text(
                 "× ${line.quantity}",
                 fontSize = 12.sp, color = TextSecondary,
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp).alignBy(LastBaseline),
             )
             Text(
                 if (line.goods.price > 0) e.wonLabel(line.subtotal) else "—",
                 fontSize = 15.sp, fontWeight = FontWeight.Bold,   // 값 15 Bold(11/30)
                 color = if (line.goods.price > 0) TextPrimary else TextSecondary,
                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.alignBy(LastBaseline),
             )
         }
         AnimatedVisibility(visible = expanded) {

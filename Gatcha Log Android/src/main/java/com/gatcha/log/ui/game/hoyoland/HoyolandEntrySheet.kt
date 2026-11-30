@@ -138,7 +138,7 @@ private fun HoyolandEntryDayRow(
                             .clip(cellShape)
                             .then(
                                 if (on) Modifier.background(accent.copy(alpha = 0.12f))
-                                else Modifier.background(Color.White).border(1.dp, EntryCellLine, cellShape)
+                                else Modifier.background(Color.White).border(1.dp, com.gatcha.log.ui.components.ChipIdleBorder, cellShape)
                             )
                             // 선택 상태를 읽어 준다(접근성 selected, 11/30 QA) — 다시 누르면 해제.
                             .selectable(selected = on) { onPick(g.name) },
@@ -158,6 +158,3 @@ private fun HoyolandEntryDayRow(
         }
     }
 }
-
-/** 조 칸 안쪽 선 — 시안 S3 의 #E3E5EA(칩 테두리와 같은 값). */
-private val EntryCellLine = Color(0xFFE3E5EA)

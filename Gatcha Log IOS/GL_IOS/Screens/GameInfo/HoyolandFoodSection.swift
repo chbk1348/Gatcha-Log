@@ -427,8 +427,9 @@ struct HoyolandPhotoSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
             if !price.isEmpty {
+                // 가격은 먹색 — 메뉴 · 굿즈 가격과 같은 규칙(11/30 Mia, 게임색 원색을 걷었다).
                 Text(price).font(.pretendard(size: 20, weight: .black)).monospacedDigit()
-                    .foregroundStyle(color).padding(.top, 4)
+                    .foregroundStyle(GLGColor.textPrimary).padding(.top, 4)
             }
             }
             // 마지막 줄이 값(가격)이라 아래 여백을 넉넉히 준다.
