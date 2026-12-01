@@ -272,7 +272,9 @@ struct GameInfoView: View {
                 // 집계는 원본 3종이 바뀔 때만(아래 .task) — 예전엔 여기서 body 평가마다 다시 만들었다.
                 if !schedule.isEmpty {
                     // 아래 8 — 마지막 게임 줄이 위아래 12 를 가진다(10/1).
-                    section(bottom: 8) { GameScheduleSection(entries: schedule, banners: store.activeBanners, onSeeAll: { showSchedule = true }) }.id("SCHEDULE")
+                    // 섹션 틀(좌우 20 · 위 22 · 아래 8)은 GameScheduleSection 이 GldsSection 으로 스스로 갖는다(12/1 C안 — 머리 「전체 보기」 때문, 호요랜드와 같다).
+                    GiBand()
+                    GameScheduleSection(entries: schedule, banners: store.activeBanners, onSeeAll: { showSchedule = true }).id("SCHEDULE")
                 }
                 // 공지·뉴스 — 게임별 최신 공지(탭하면 HoYoLab 열기). 더보기로 전체 페이지.
                 // 아래 8 — 마지막 공지 줄이 위아래 12 를 가진다(10/1).
@@ -463,67 +465,41 @@ private let glHair = Color(hex: 0xFFEEF0F2)
 private let glCollab = Color(hex: 0xFF6D5AE6)
 
 // 콜라보 배너 표식 — 이름 옆 작은 알약. (스타레일 × Fate 등)
-private struct CollabChip: View {
-    var body: some View {
-        Text("콜라보").font(.pretendard(size: 9, weight: .bold)).foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 1).background(glCollab, in: Capsule())
-    }
-}
+// 12/1 C안 — 섹션 게임 줄의 콜라보 표식은 GldsBadge 「콜라보」로 바꾸고 이 알약(CollabChip, 9 · 보라)은 걷었다.
 // ── 섹션 진입 카드 ──────────────────────────────────────────────────────────
 
-/// 게임 정보 탭의 '게임 일정' 섹션 — 호요랜드 카드와 같은 규격의 진입 카드 한 장.
-/// 게임당 한 줄만 남기고(색 바 + 게임명 + 요약 + 잔여), 자세한 목록은 탭해서 상세로 간다.
+/// 게임 정보 탭의 '게임 일정' 섹션 — 12/1 C안: 카드 · 배너 줄 없이 GldsSection 머리 + 부제 + 게임 줄.
+/// 게임당 한 줄만 남기고(게임 배지 + 얼굴 + 이름 · 버전 + D-day 알약), 자세한 목록은 「전체 보기」나 줄을 눌러 상세로 간다.
+/// 12/1 C안 — 머리 「게임 일정」 + 「전체 보기」(`SectionSeeAllButton`, 호요랜드 섹션과 같은 부품) → 4 → 부제 「이번 주 마감 N건 · 진행 중 픽업 N」
+/// → 6 → 게임 줄(줄 사이 헤어라인 #EEF0F2, 첫 줄 위 선 없음). 부제 문구 · 아이콘 배너 줄 · 섹션 전체 누름은 걷었다 —
+/// 누름은 「전체 보기」와 게임 줄이 맡는다. 섹션 틀(좌우 20 · 위 22)은 여기서 갖는다. 아래 8 — 마지막 게임 줄이 위아래 12 를 가진다.
+/// Android `GameScheduleSection` 과 같은 값.
 struct GameScheduleSection: View {
     let entries: [ScheduleEntry]
     let banners: [GachaBanner]
     let onSeeAll: () -> Void
-    @Environment(\.glgAccent) private var accent
 
     var body: some View {
         let lines = ScheduleLogic.shared.gameLines(banners: banners, entries: entries, nowMillis: nowMs())
         let summary = ScheduleLogic.shared.summarize(banners: banners, entries: entries, nowMillis: nowMs())
-        VStack(alignment: .leading, spacing: 0) {
-            Text("게임 일정").font(.pretendard(size: 17, weight: .bold)).padding(.bottom, 4)
-            Text("픽업 배너와 이벤트 마감을 한곳에서.")
-                .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary).padding(.bottom, 14)
-            Button(action: onSeeAll) {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 13, style: .continuous).fill(accent.primary.opacity(0.12))
-                            Image(systemName: "calendar").font(.pretendard(size: 20, weight: .semibold))
-                                .foregroundStyle(accent.primary)
-                        }
-                        .frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("픽업 · 이벤트 · 정기 콘텐츠")
-                                .font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary).lineLimit(1)
-                            Text(summaryLabel(summary))
-                                .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.pretendard(size: 13, weight: .semibold))
-                            .foregroundStyle(GLGColor.textSecondary)
-                    }
-                    .padding(.top, 2)
-
-                    if lines.isEmpty {
-                        Text("진행 중인 픽업이 없어요.")
-                            .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
-                            .padding(.top, 12)
-                    } else {
-                        Spacer().frame(height: 13)
-                        ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                            Divider().opacity(i > 0 ? 0.6 : 1)
-                            GameLineRow(line: line)
-                        }
-                    }
+        GldsSection("게임 일정", bottom: 8, titleGap: 4) {
+            // 머리 부제 — GldsSection 머리 부제 규격 13 #6C727A(12/1 C안, 문구는 예전 배너 줄의 `summaryLabel` 그대로).
+            Text(summaryLabel(summary))
+                .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
+                .padding(.bottom, 6)
+            // 카드는 걷었다(10/1). 12/1 C안 — 덩어리 전체 누름도 걷었다. 「전체 보기」와 게임 줄이 각각 일정 페이지로 간다.
+            if lines.isEmpty {
+                Text("진행 중인 픽업이 없어요")
+                    .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                    .padding(.vertical, 12)
+            } else {
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                    if i > 0 { GldsHairline() }
+                    GameLineRow(line: line, onOpen: onSeeAll)
                 }
-                // 카드는 걷었다(10/1) — 덩어리 전체가 눌려 일정 페이지로 간다(기능 그대로).
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+        } trailing: {
+            SectionSeeAllButton(action: onSeeAll)
         }
     }
 }
@@ -536,36 +512,45 @@ private func summaryLabel(_ s: ScheduleSummary) -> String {
 /// 진입 카드 한 줄에 세울 얼굴 수 — Android `LINE_FACE_MAX` 와 같이 고쳐야 한다.
 private let lineFaceMax = 3
 
-// 게임 한 줄 — 색 바 + 게임명(+콜라보) + 픽업 얼굴·이름 + 잔여.
+// 게임 한 줄 — 게임 배지 + 픽업 얼굴 + 이름(+콜라보) · 버전 + D-day 알약(12/1 C안, 예전엔 색 바 + 게임명).
+/// 12/1 C안 — 게임 배지(조밀한 줄 28) → 10 → 얼굴(겹침 −6, 최대 `lineFaceMax`) → 8 → 이름 14 Bold(+ 「콜라보」 배지 6)
+/// / 2 / 부제 12 「원신 v7.2」 → 8 → D-day 알약(`DDayPill`, 평소 · 임박 상태 그대로). 줄 전체를 누르면 일정 페이지. Android `GameLineRow`.
 private struct GameLineRow: View {
     let line: GameScheduleLine
+    let onOpen: () -> Void
     var body: some View {
-        let c = Color(argb64: line.colorArgb)
-        HStack(spacing: 9) {
-            RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 3, height: 26)
-            Text(line.shortName).font(.pretendard(size: 13.5, weight: .bold)).foregroundStyle(c).lineLimit(1)
-            if line.hasCollab { CollabChip() }
-            if line.faces.isEmpty {
-                // 픽업이 없는 게임(젠존제)은 얼굴이 없다 — 일정 건수 요약("이벤트 5")이 그 자리를 지킨다.
-                Text(line.summary).font(.pretendard(size: 11.5)).foregroundStyle(GLGColor.textSecondary)
-                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(spacing: 6) {
+        Button(action: onOpen) {
+            HStack(spacing: 0) {
+                GLGGameTag(game: line.shortName, size: .small)
+                Spacer().frame(width: 10)
+                // 픽업이 없는 게임(젠존제)은 얼굴이 없다 — 얼굴 자리 없이 일정 건수 요약("이벤트 5")이 이름 자리에 선다.
+                if !line.faces.isEmpty {
                     // 얼굴끼리는 겹쳐 세운다 — 석 장을 따로 놓으면 이름 자리가 남지 않는다.
-                    HStack(spacing: -7) {
+                    HStack(spacing: -6) {
                         ForEach(Array(line.faces.prefix(lineFaceMax).enumerated()), id: \.offset) { _, b in
                             LineFace(banner: b)
                         }
                     }
-                    Text(line.pickupNames).font(.pretendard(size: 11.5))
-                        .foregroundStyle(GLGColor.textSecondary).lineLimit(1)
+                    Spacer().frame(width: 8)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(line.faces.isEmpty ? line.summary : line.pickupNames)
+                            .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary).lineLimit(1)
+                        // 콜라보 — 보라 알약(CollabChip) 대신 GLDS 배지(12/1 C안).
+                        if line.hasCollab { GldsBadge(label: "콜라보") }
+                    }
+                    Text(line.subLabel)
+                        .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer().frame(width: 8)
+                DDayPill(label: line.remainLabel, hot: line.urgent ? GLGColor.urgent : nil)
             }
-            Text(line.remainLabel).font(.pretendard(size: 12.5, weight: .bold))
-                .foregroundStyle(line.urgent ? GLGColor.urgent : GLGColor.textPrimary).lineLimit(1)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 12)
+        .buttonStyle(.plain)
     }
 }
 
@@ -573,10 +558,10 @@ private struct GameLineRow: View {
 ///
 /// 겹쳐 세우므로 **흰 테두리**로 뒤 장과 경계를 만든다(테두리가 없으면 어두운 초상끼리
 /// 한 덩어리로 뭉쳐 보인다). 지름은 상세의 `PickupSlot`(38)보다 작다 —
-/// 여기서는 한 줄에 딸린 부가 정보다. Android `LineFace`(22dp)와 같이 고쳐야 한다.
+/// 여기서는 한 줄에 딸린 부가 정보다. Android `LineFace`(24dp, 12/1 C안 22 → 24)와 같이 고쳐야 한다.
 private struct LineFace: View {
     let banner: GachaBanner
-    private let side: CGFloat = 22
+    private let side: CGFloat = 24
 
     var body: some View {
         let isWeapon = banner.type == "weapon"
@@ -1283,21 +1268,12 @@ private struct ScheduleRow: View {
                         let imminent = isImminent(targetMillis: entry.target, nowMillis: now)
                         let d = Int(entry.dDay(nowMillis: now))
                         let hot = imminent || (d >= 0 && d <= 3)
-                        Text(imminent ? hmsLabel(targetMillis: entry.target, nowMillis: now)
-                                      : (d <= 0 ? "종료" : "D-\(d)"))
-                            // Black → Bold(12/01) — Android `GlgBadgeText` 기본 Bold 와 같게.
-                            .font(.pretendard(size: 12, weight: .bold))
-                            // 임박 색은 **종류 색**을 따른다. 예전엔 무조건 빨강이라, 곧 시작하는 픽업이
-                            // 마감 임박과 같은 경고색으로 떴다 — 시작은 다급한 일이 아니다. 앞의
-                            // "시작까지" 라벨과도 색이 갈려 한 덩어리로 안 읽혔다.
-                            .foregroundStyle(hot ? markColor(mark) : GLGColor.textSecondary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 7)
-                            // 높이는 **못 박는다.** 상하 패딩만 맞추면 줄 상자 높이가 Android 와 달라
-                            // 알약 두께가 어긋난다. Android `DDayBadgeHeight` 와 **같이 고쳐야 한다.**
-                            .frame(height: 20)
-                            .background(hot ? markColor(mark).opacity(0.12) : Color(hex: 0xFFE0E0E0),
-                                        in: RoundedRectangle(cornerRadius: 6))
+                        // 임박 색은 **종류 색**을 따른다. 예전엔 무조건 빨강이라, 곧 시작하는 픽업이
+                        // 마감 임박과 같은 경고색으로 떴다 — 시작은 다급한 일이 아니다. 앞의
+                        // "시작까지" 라벨과도 색이 갈려 한 덩어리로 안 읽혔다.
+                        DDayPill(label: imminent ? hmsLabel(targetMillis: entry.target, nowMillis: now)
+                                                 : (d <= 0 ? "종료" : "D-\(d)"),
+                                 hot: hot ? markColor(mark) : nil)
                             .sirenPulse(active: imminent)
                     }
                 }
@@ -1350,13 +1326,7 @@ private struct ScheduleRow: View {
     /// 시작이 0 이면 배지만. 「종료까지」 라벨 · 명멸 · 임박 색은 없다. Android `UndatedTrailing`.
     private var undatedTrailing: some View {
         VStack(alignment: .trailing, spacing: 3) {
-            Text("종료 미정")
-                .font(.pretendard(size: 12, weight: .bold))
-                .foregroundStyle(GLGColor.textSecondary)
-                .lineLimit(1)
-                .padding(.horizontal, 7)
-                .frame(height: 20)
-                .background(Color(hex: 0xFFE0E0E0), in: RoundedRectangle(cornerRadius: 6))
+            DDayPill(label: "종료 미정", hot: nil)
             if entry.startMillis > 0 {
                 Text("\(DateUtil.shared.shortDateTime(millis: entry.startMillis)) 시작")
                     .font(.pretendard(size: 12, weight: .semibold))
@@ -1459,6 +1429,26 @@ private struct RewardCell: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(r.amount > 0 ? "\(r.name) \(r.amount)개" : r.name)
+    }
+}
+
+/// D-day 알약 — 일정 줄 · 「기간 미정」 줄 · 섹션 게임 줄이 같이 쓴다(12/1 — 일정 줄 안의 알약을 뽑았다, 값 그대로).
+/// 높이 20 · 모서리 6 · 좌우 7 · 12 Bold(Black → Bold 12/01). `hot` 이 있으면 그 색 12% 면 + 그 면 위 대비 4.5 를 넘는 짙은 그 색 글자
+/// (`hoyoReadable`, 공용 `readableTextArgb`), 없으면 #E0E0E0 면 + #4A5159 글자(12/1 사용자 결정 — 예전 글자는 원색 · #6C727A).
+/// 높이는 **못 박는다.** 상하 패딩만 맞추면 줄 상자 높이가 Android 와 달라
+/// 알약 두께가 어긋난다. Android `DDayBadgeHeight` · `DDayPill` 과 **같이 고쳐야 한다.** 알림 페이지(`NotificationDetailView`)도 같이 쓴다.
+struct DDayPill: View {
+    let label: String
+    let hot: Color?
+
+    var body: some View {
+        Text(label)
+            .font(.pretendard(size: 12, weight: .bold))
+            .foregroundStyle(hot.map { hoyoReadable($0, face: 0.12) } ?? Color(hex: 0xFF4A5159))
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(hot?.opacity(0.12) ?? Color(hex: 0xFFE0E0E0), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 

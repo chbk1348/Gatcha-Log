@@ -180,17 +180,9 @@ struct HoyolandSection: View {
         .hoyolandNowTicker($now)
     }
 
-    /// 섹션 머리 오른쪽 액션 — 13 SemiBold 짙은 강조색. 누름 영역 44 — 머리 줄 높이는 그대로 두고 위아래로만 넓힌다
-    /// (시안 padding 13 · margin −13). 좌우 6 도 글자를 안쪽으로 밀지 않게 바깥으로 뺀다.
+    /// 섹션 머리 오른쪽 액션 — 공용 `SectionSeeAllButton`(12/1 — 게임 일정 섹션도 같은 부품).
     private var seeAll: some View {
-        Button { onOpen(.none) } label: {
-            Text("전체 보기").font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(accent.deep)
-                .padding(.horizontal, 6)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.vertical, -12).padding(.trailing, -6)
+        SectionSeeAllButton { onOpen(.none) }
     }
 
     /// 행동 덩이 — 히어로 덩이 → 18 → 헤어라인 → (개막 전) 예매 줄 → 8 / (진행 중) 18 → 바로가기 4칸.
@@ -1948,4 +1940,23 @@ func glgMix(_ a: Color, _ b: Color, _ t: Double) -> Color {
     return Color(.sRGB,
                  red: r1 + (r2 - r1) * f, green: g1 + (g2 - g1) * f,
                  blue: b1 + (b2 - b1) * f, opacity: a1 + (a2 - a1) * f)
+}
+
+/// 섹션 머리 오른쪽 액션 — 13 SemiBold 짙은 강조색. 누름 영역 44 — 머리 줄 높이는 그대로 두고 위아래로만 넓힌다
+/// (시안 padding 13 · margin −13). 좌우 6 도 글자를 안쪽으로 밀지 않게 바깥으로 뺀다.
+/// 12/1 — `HoyolandSection.seeAll` 에서 뺐다(값 그대로). 게임 일정 섹션 머리도 쓴다. Android `SectionSeeAll`.
+struct SectionSeeAllButton: View {
+    let action: () -> Void
+    @Environment(\.glgAccent) private var accent
+
+    var body: some View {
+        Button(action: action) {
+            Text("전체 보기").font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(accent.deep)
+                .padding(.horizontal, 6)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -12).padding(.trailing, -6)
+    }
 }

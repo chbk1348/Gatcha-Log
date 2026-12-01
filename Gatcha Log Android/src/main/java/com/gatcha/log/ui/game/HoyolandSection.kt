@@ -220,28 +220,7 @@ fun HoyolandSection(onOpen: (HoyolandSub) -> Unit, entry: HoyolandEntry = Hoyola
     val phase = e.phase(now)
     GldsSection(
         title = e.detailTitle,
-        trailing = {
-            Box(
-                Modifier
-                    // 누르는 자리 좌우 6 이 글자를 안쪽으로 밀지 않게 6 을 민다 — 글자 끝이 섹션 콘텐츠 끝(좌우 20)에 닿는다.
-                    // iPhone 과 같은 자리이고, 「공지·뉴스」 머리의 「더보기」도 여기에 맞춘다(10/7).
-                    .offset(x = 6.dp)
-                    // 누름 영역 48 — 머리 줄 높이는 그대로 두고 위아래로만 넓힌다(시안 padding 13 · margin −13).
-                    .layout { measurable, constraints ->
-                        val p = measurable.measure(constraints)
-                        val cut = (p.height - 20.dp.roundToPx()).coerceAtLeast(0)
-                        layout(p.width, p.height - cut) { p.place(0, -cut / 2) }
-                    }
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onOpen(HoyolandSub.None) }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // 섹션 머리 오른쪽 액션 — 13 SemiBold 짙은 강조색.
-                Text("전체 보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalAccentDeep.current)
-            }
-        },
+        trailing = { SectionSeeAll { onOpen(HoyolandSub.None) } },
     ) {
         HoyolandHeroBody(
             e, entry,
@@ -1239,5 +1218,32 @@ object HoyolandFeature {
         val head = if (e.phase().isEventLive) "진행 중"
         else e.periodLabel.substringBefore(" ~ ").substringAfter('.').let { "$it 개막" }
         return "$head · ${e.venueShort}"
+    }
+}
+
+/**
+ * 섹션 머리 오른쪽 「전체 보기」 — 호요랜드 섹션에서 뺐다(12/1, 게임 일정 섹션도 같은 부품). iOS `SectionSeeAllButton`.
+ */
+@Composable
+internal fun SectionSeeAll(onClick: () -> Unit) {
+    Box(
+        Modifier
+            // 누르는 자리 좌우 6 이 글자를 안쪽으로 밀지 않게 6 을 민다 — 글자 끝이 섹션 콘텐츠 끝(좌우 20)에 닿는다.
+            // iPhone 과 같은 자리이고, 「공지·뉴스」 머리의 「더보기」도 여기에 맞춘다(10/7).
+            .offset(x = 6.dp)
+            // 누름 영역 48 — 머리 줄 높이는 그대로 두고 위아래로만 넓힌다(시안 padding 13 · margin −13).
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                val cut = (p.height - 20.dp.roundToPx()).coerceAtLeast(0)
+                layout(p.width, p.height - cut) { p.place(0, -cut / 2) }
+            }
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 섹션 머리 오른쪽 액션 — 13 SemiBold 짙은 강조색.
+        Text("전체 보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalAccentDeep.current)
     }
 }

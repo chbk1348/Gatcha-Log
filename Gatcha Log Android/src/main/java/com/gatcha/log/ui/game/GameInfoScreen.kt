@@ -557,7 +557,8 @@ fun GameInfoScreen(
             if (schedule.isNotEmpty()) {
                 item { GiBand() }
                 // 아래 8 — 마지막 게임 줄이 위아래 12 를 가진다(10/1).
-                item { GiSection(bottom = 8.dp) { GameScheduleSection(schedule, banners, onSeeAll = { subPage = GiSub.Schedule }) } }
+                // 섹션 틀(좌우 20 · 위 22 · 아래 8)은 GameScheduleSection 이 GldsSection 으로 스스로 갖는다(12/1 C안 — 머리 「전체 보기」 때문, 호요랜드와 같다).
+                item { GameScheduleSection(schedule, banners, onSeeAll = { subPage = GiSub.Schedule }) }
             }
             // 공지·뉴스 — 게임별 최신 공지(탭하면 HoYoLab 열기).
             item { GiBand() }

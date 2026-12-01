@@ -23,10 +23,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Celebration
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -131,6 +128,9 @@ import com.gatcha.log.data.scheduleWeekCount
 import com.gatcha.log.ui.components.GameTagSize
 import com.gatcha.log.ui.components.GldsBottomSheet
 import com.gatcha.log.ui.components.GlgGameTag
+import com.gatcha.log.ui.components.GldsBadge
+import com.gatcha.log.ui.components.GldsHairline
+import com.gatcha.log.ui.components.GldsSection
 
 // ============================================================
 // 통합 게임 일정 — 섹션은 호요랜드형 진입 카드(게임당 한 줄), 상세는 마감 날짜 타임라인.
@@ -167,63 +167,46 @@ private val CollabBadge = Color(0xFF6D5AE6)
 private val CollabGradientEnd = Color(0xFF9B5DE5)
 
 // 콜라보 배너 표식 — 이름 옆 작은 알약. (스타레일 × Fate 등)
-@Composable
-private fun CollabChip() {
-    Surface(color = CollabBadge, shape = RoundedCornerShape(999.dp)) {
-        Text("콜라보", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-    }
-}
+// 12/1 C안 — 섹션 게임 줄의 콜라보 표식은 GldsBadge 「콜라보」로 바꾸고 이 알약(CollabChip, 9 · 보라)은 걷었다.
 
 // ── 섹션 진입 카드 ──────────────────────────────────────────────────────────
 
 /**
- * 게임 정보 탭의 '게임 일정' 섹션 — 호요랜드 카드와 같은 규격의 진입 카드 한 장.
- * 게임당 한 줄만 남기고(색 바 + 게임명 + 요약 + 잔여), 자세한 목록은 탭해서 상세로 간다.
+ * 게임 정보 탭의 '게임 일정' 섹션 — 12/1 C안: 카드 · 배너 줄 없이 GldsSection 머리 + 부제 + 게임 줄.
+ * 게임당 한 줄만 남기고(게임 배지 + 얼굴 + 이름 · 버전 + D-day 알약), 자세한 목록은 「전체 보기」나 줄을 눌러 상세로 간다.
  */
 /** 주간 보드 칸 배경 — 흰 카드보다 한 단계 눌러 그리드가 배경처럼 읽히게. */
 private val CardSurfaceLight = androidx.compose.ui.graphics.Color(0xFFF6F7F9)
 
+/**
+ * 12/1 C안 — 머리 「게임 일정」 + 「전체 보기」([SectionSeeAll], 호요랜드 섹션과 같은 부품) → 4 → 부제 「이번 주 마감 N건 · 진행 중 픽업 N」
+ * → 6 → 게임 줄(줄 사이 헤어라인 #EEF0F2, 첫 줄 위 선 없음). 부제 문구 · 아이콘 배너 줄 · 섹션 전체 누름은 걷었다 —
+ * 누름은 「전체 보기」와 게임 줄이 맡는다. 섹션 틀(좌우 20 · 위 22)은 여기서 갖는다. 아래 8 — 마지막 게임 줄이 위아래 12 를 가진다.
+ * iOS `GameScheduleSection` 과 같은 값.
+ */
 @Composable
 fun GameScheduleSection(
     entries: List<ScheduleEntry>,
     banners: List<GachaBanner>,
     onSeeAll: () -> Unit,
 ) {
-    val accent = LocalAccent.current
     val lines = ScheduleLogic.gameLines(banners, entries)
     val summary = ScheduleLogic.summarize(banners, entries)
-    Text("게임 일정", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
-    Text("픽업 배너와 이벤트 마감을 한곳에서.", fontSize = 13.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 14.dp))
-    // 카드는 걷었다(10/1) — 덩어리 전체가 눌려 일정 페이지로 간다(기능 그대로).
-    run {
-        Column(Modifier.fillMaxWidth().clickable { onSeeAll() }) {
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(accent.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp)) }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("픽업 · 이벤트 · 정기 콘텐츠", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
-                    Spacer(Modifier.height(2.dp))
-                    Text(summaryLabel(summary), fontSize = 13.sp, color = TextSecondary, maxLines = 1)
-                }
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-            }
-            if (lines.isEmpty()) {
-                Text(
-                    "진행 중인 픽업이 없어요.",
-                    fontSize = 13.sp, color = TextSecondary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            } else {
-                Spacer(Modifier.height(13.dp))
-                lines.forEachIndexed { i, line ->
-                    if (i > 0) HorizontalDivider(color = DividerColor.copy(alpha = 0.6f))
-                    else HorizontalDivider(color = DividerColor)
-                    GameLineRow(line)
-                }
+    GldsSection(title = "게임 일정", bottom = 8.dp, titleGap = 4.dp, trailing = { SectionSeeAll(onSeeAll) }) {
+        // 머리 부제 — GldsSection 머리 부제 규격 13 #6C727A(12/1 C안, 문구는 예전 배너 줄의 [summaryLabel] 그대로).
+        Text(summaryLabel(summary), fontSize = 13.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        // 카드는 걷었다(10/1). 12/1 C안 — 덩어리 전체 누름도 걷었다. 「전체 보기」와 게임 줄이 각각 일정 페이지로 간다.
+        if (lines.isEmpty()) {
+            Text(
+                "진행 중인 픽업이 없어요",
+                fontSize = 13.sp, color = TextSecondary,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+        } else {
+            lines.forEachIndexed { i, line ->
+                if (i > 0) GldsHairline()
+                GameLineRow(line, onSeeAll)
             }
         }
     }
@@ -236,47 +219,48 @@ private fun summaryLabel(s: ScheduleSummary): String =
 /** 진입 카드 한 줄에 세울 얼굴 수 — 게임명·이름·D-day 와 한 줄을 나눠 써야 해서 폭이 빠듯하다. */
 private const val LINE_FACE_MAX = 3
 
-/** 진입 카드용 작은 초상 — 상세의 [PickupAvatar](38dp)보다 작고, 여러 장을 겹쳐 세운다. */
-private val LineFaceSize = 22.dp
+/** 진입 카드용 작은 초상 — 상세의 [PickupAvatar](38dp)보다 작고, 여러 장을 겹쳐 세운다. 12/1 C안 22 → 24. */
+private val LineFaceSize = 24.dp
 
-// 게임 한 줄 — 색 바 + 게임명(+콜라보) + 픽업 얼굴·이름 + 잔여.
+/**
+ * 게임 한 줄 — 12/1 C안: 게임 배지(조밀한 줄 28) → 10 → 얼굴(겹침 −6, 최대 [LINE_FACE_MAX]) → 8 → 이름 14 Bold(+ 「콜라보」 배지 6)
+ * / 2 / 부제 12 「원신 v7.2」 → 8 → D-day 알약([DDayPill], 평소 · 임박 상태 그대로). 줄 전체를 누르면 일정 페이지.
+ * (예전: 색 바 + 게임명(+콜라보) + 픽업 얼굴·이름 + 잔여.)
+ */
 @Composable
-private fun GameLineRow(line: GameScheduleLine) {
-    val c = line.colorArgb.toColor()
+private fun GameLineRow(line: GameScheduleLine, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Box(Modifier.size(3.dp, 26.dp).clip(RoundedCornerShape(2.dp)).background(c))
-        Text(line.shortName, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c, maxLines = 1)
-        if (line.hasCollab) CollabChip()
-        if (line.faces.isEmpty()) {
-            // 픽업이 없는 게임(젠존제)은 얼굴이 없다 — 일정 건수 요약("이벤트 5")이 그 자리를 지킨다.
-            Text(
-                line.summary, fontSize = 11.5.sp, color = TextSecondary, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-        } else {
-            Row(
-                Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // 얼굴끼리는 겹쳐 세운다 — 석 장을 따로 놓으면 이름 자리가 남지 않는다.
-                Row(horizontalArrangement = Arrangement.spacedBy((-7).dp)) {
-                    line.faces.take(LINE_FACE_MAX).forEach { LineFace(it) }
-                }
-                Text(
-                    line.pickupNames, fontSize = 11.5.sp, color = TextSecondary, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                )
+        GlgGameTag(line.shortName, size = GameTagSize.Small)
+        Spacer(Modifier.width(10.dp))
+        // 픽업이 없는 게임(젠존제)은 얼굴이 없다 — 얼굴 자리 없이 일정 건수 요약("이벤트 5")이 이름 자리에 선다.
+        if (line.faces.isNotEmpty()) {
+            // 얼굴끼리는 겹쳐 세운다 — 석 장을 따로 놓으면 이름 자리가 남지 않는다.
+            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                line.faces.take(LINE_FACE_MAX).forEach { LineFace(it) }
             }
+            Spacer(Modifier.width(8.dp))
         }
-        Text(
-            line.remainLabel, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            color = if (line.urgent) Urgent else TextPrimary,
-        )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (line.faces.isEmpty()) line.summary else line.pickupNames,
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                // 콜라보 — 보라 알약(CollabChip) 대신 GLDS 배지(12/1 C안).
+                if (line.hasCollab) {
+                    Spacer(Modifier.width(6.dp))
+                    GldsBadge("콜라보")
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(line.subLabel, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        DDayPill(line.remainLabel, hot = if (line.urgent) Urgent else null)
     }
 }
 
@@ -561,6 +545,29 @@ private fun ScheduleGameEmpty(name: String, onShowAll: () -> Unit) {
  */
 private val DDayBadgeHeight = 20.dp
 
+/** D-day 알약 평소 글자 — #E0E0E0 면 위 #4A5159(12/1). iOS `DDayPill`. */
+private val DDayPillInk = Color(0xFF4A5159)
+
+/**
+ * D-day 알약 — 일정 줄 · 「기간 미정」 줄 · 섹션 게임 줄이 같이 쓴다(12/1 — 일정 줄 안의 알약을 뽑았다, 값 그대로).
+ * 높이 [DDayBadgeHeight] · 모서리 6 · 좌우 7 · 12 Bold. [hot] 이 있으면 그 색 12% 면 + 그 면 위 대비 4.5 를 넘는 짙은 그 색 글자([hoyoReadable],
+ * 공용 `readableTextArgb`), 없으면 #E0E0E0 면 + #4A5159 글자(12/1 사용자 결정 — 예전 글자는 원색 · #6C727A).
+ * iOS `DDayPill` 과 같이 고쳐야 한다. 알림 페이지(홈 `NotificationRow`)도 같이 쓴다.
+ */
+@Composable
+internal fun DDayPill(label: String, hot: Color?, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .height(DDayBadgeHeight)
+            .clip(RoundedCornerShape(6.dp))
+            .background(hot?.copy(alpha = 0.12f) ?: ProgressEmpty)
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlgBadgeText(label, 12.sp, hot?.let { hoyoReadable(it, face = 0.12) } ?: DDayPillInk)
+    }
+}
+
 
 /**
  * 주간 그리드 한 칸의 높이 — **양 플랫폼 고정값**.
@@ -793,28 +800,18 @@ private fun ScheduleRow(e: ScheduleEntry, now: Long, onOpen: (ScheduleEntry) -> 
                         12.sp, markColor, fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.width(4.dp))
-                    Box(
-                        Modifier
-                            .then(if (imminent) Modifier.sirenPulse() else Modifier)
-                            .height(DDayBadgeHeight)
-                            .clip(RoundedCornerShape(6.dp))
-                            // 임박 색은 **종류 색**을 따른다. 예전엔 무조건 빨강이라, 곧 시작하는 픽업이
+                    DDayPill(
+                        when {
+                            imminent -> hmsLabel(e.target, now)
+                            d <= 0 -> "종료"
+                            else -> "D-$d"
+                        },
+                        // 임박 색은 **종류 색**을 따른다. 예전엔 무조건 빨강이라, 곧 시작하는 픽업이
                         // 마감 임박과 같은 경고색으로 떴다 — 시작은 다급한 일이 아니다. 앞의
                         // "시작까지" 라벨과도 색이 갈려 한 덩어리로 안 읽혔다.
-                        .background(if (hot) markColor.copy(alpha = 0.12f) else ProgressEmpty)
-                            .padding(horizontal = 7.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        GlgBadgeText(
-                            when {
-                                imminent -> hmsLabel(e.target, now)
-                                d <= 0 -> "종료"
-                                else -> "D-$d"
-                            },
-                            12.sp,
-                            if (hot) markColor else TextSecondary,
-                        )
-                    }
+                        hot = if (hot) markColor else null,
+                        modifier = if (imminent) Modifier.sirenPulse() else Modifier,
+                    )
                 }
                 Spacer(Modifier.height(3.dp))
                 // 날짜만으로는 부족하다 — D-1 에서 초를 세기 시작하면 "그래서 몇 시에 끝나나"가
@@ -912,12 +909,7 @@ private fun RewardColumns(items: List<RewardItem>, modifier: Modifier = Modifier
 @Composable
 private fun UndatedTrailing(e: ScheduleEntry) {
     Column(horizontalAlignment = Alignment.End) {
-        Box(
-            Modifier.height(DDayBadgeHeight).clip(RoundedCornerShape(6.dp)).background(ProgressEmpty).padding(horizontal = 7.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            GlgBadgeText("종료 미정", 12.sp, TextSecondary)
-        }
+        DDayPill("종료 미정", hot = null)
         if (e.startMillis > 0L) {
             Spacer(Modifier.height(3.dp))
             GlgBadgeText(

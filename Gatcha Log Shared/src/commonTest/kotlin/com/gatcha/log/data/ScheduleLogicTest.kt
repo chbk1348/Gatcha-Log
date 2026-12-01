@@ -190,6 +190,9 @@ class ScheduleLogicTest {
         val line = ScheduleLogic.gameLines(list, emptyList(), base).single()
         assertEquals(listOf("콜롬비나", "라이덴 쇼군"), line.faces.map { it.name })
         assertEquals("콜롬비나 외 1", line.pickupNames)   // 버전 없이 이름만
+        // 12/1 C안 — 부제는 summary 를 쪼개지 않고 버전 필드로 만든다.
+        assertEquals("6.7", line.version)
+        assertEquals("원신 v6.7", line.subLabel)
     }
 
     /** 픽업이 없는 게임은 얼굴이 없다 — 화면이 일정 건수 요약으로 되돌아갈 수 있어야 한다. */
@@ -203,6 +206,7 @@ class ScheduleLogicTest {
         assertTrue(line.faces.isEmpty())
         assertEquals("", line.pickupNames)
         assertTrue(line.summary.isNotBlank())
+        assertEquals("원신", line.subLabel)   // 버전이 없으면 게임 이름만
     }
 
     @Test

@@ -80,7 +80,12 @@ data class GameScheduleLine(
     val urgent: Boolean,
     /** 콜라보 픽업이 진행 중이면 true — 한 줄에 콜라보 뱃지를 붙인다. */
     val hasCollab: Boolean,
-)
+    /** 대표 픽업 그룹의 버전("6.7") — 없으면 빈 값(일정 건수 줄 · 버전 없는 배너). 12/1 C안 부제용. */
+    val version: String = "",
+) {
+    /** 게임 줄 부제 — "원신 v7.2", 버전이 없으면 게임 이름만(12/1 C안). */
+    val subLabel: String get() = if (version.isBlank()) shortName else "$shortName v$version"
+}
 
 /** 상세 페이지 상단 요약 3칸. */
 data class ScheduleSummary(
@@ -335,6 +340,7 @@ object ScheduleLogic {
                 remainLabel = if (lead.isEndUnknown) "종료 미정" else remainLabelOf(lead.nearestEnd, nowMillis),
                 urgent = !lead.isEndUnknown && dDayOf(lead.nearestEnd, nowMillis) in 0..3,
                 hasCollab = groups.any { g -> g.pickups.any { isCollabBanner(it) } },
+                version = lead.version,
             )
         }
 
