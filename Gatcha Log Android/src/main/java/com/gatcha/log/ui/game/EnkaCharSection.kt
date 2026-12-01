@@ -10,6 +10,7 @@ import com.gatcha.log.data.api.noWeaponText
 import com.gatcha.log.data.api.rankOpenLabel
 import com.gatcha.log.data.api.rankTicks
 import com.gatcha.log.data.api.setSummary
+import com.gatcha.log.data.api.artifactSetGroups
 import com.gatcha.log.ui.components.GldsHairline
 import com.gatcha.log.ui.components.GldsBand
 import android.app.Activity
@@ -660,8 +661,8 @@ fun EnkaStatPage(
     val standing = remember(c.id, roster, game, overrides) { RosterStandings.of(c, roster, game, overrides) }
 
     var basisOpen by remember(c.id) { mutableStateOf(false) }
-    // 캐릭터를 바꿔도 탭은 그대로다(11/30) — 키 없이 한 번만 만든다.
-    var tab by remember { mutableStateOf(CharTab.STATS) }
+    // 캐릭터마다 스탯 탭에서 시작한다(12/1) — 고른 탭을 기억하지 않는다.
+    var tab by remember(c.id) { mutableStateOf(CharTab.STATS) }
 
     // ⚠️ `rememberScrollState()` 를 쓰면 안 된다. 그건 `rememberSaveable` 기반이라
     // 호출부의 `SaveableStateProvider` 가 위치를 저장해, **다시 들어와도 보던 자리에서 시작**한다.
@@ -716,8 +717,11 @@ fun EnkaStatPage(
                         }
                         GiBand()
                         EnkaPageSection {
-                            SectionHead(relicTerm(game), setSummary(c.sets))
+                            // 세트별로 묶을 수 있으면 세트가 묶음 머리에 서니 섹션 머리 요약은 뺀다(12/1). 못 묶으면 예전 모양.
+                            val groups = remember(c.artifacts, c.sets) { artifactSetGroups(c.artifacts, c.sets) }
+                            SectionHead(relicTerm(game), if (groups == null) setSummary(c.sets) else null)
                             if (c.artifacts.isEmpty()) EmptyEquipNote(noRelicText(game))
+                            else if (groups != null) ArtifactGroupSection(groups, keySet)
                             else ArtifactSection(c, keySet)
                         }
                     }
@@ -801,7 +805,7 @@ private fun KeyStatSheet(
 
 /**
  * 돌파 탭 — 원신 운명의 자리 · 스타레일 성혼 · 젠레스 형상 시네마, 6줄 늘 펼침.
- * 번호 원 24(개방 #1A1C1E 바탕 흰 글자 / 미개방 #F2F4F6 바탕 #A7B1AE) · 이름 14 Bold · 설명 14 #4A5159(미개방 #A7B1AE).
+ * 번호 원 24(개방 #1A1C1E 바탕 흰 글자 / 미개방 #F2F4F6 바탕 #4A5159) · 이름 14 Bold · 설명 14 #4A5159(미개방 이름 · 설명 #6C727A, 12/1).
  *
  * 설명은 외부 메타([CharEffectsApi])라 못 받을 수 있다. 그때도 **번호 단계는 그린다** —
  * 몇 단계를 열었는지는 응답 없이도 아는 사실이다. 아래에 안내 + 「다시 시도」.

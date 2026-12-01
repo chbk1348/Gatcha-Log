@@ -99,6 +99,14 @@ struct GldsButtonStyle: ButtonStyle {
     @Environment(\.glgAccent) private var accent
     @Environment(\.isEnabled) private var enabled
 
+    /// 누름 영역 — 높이가 44 미만(S 36 · XS 28)이면 세로로만 44 까지 넓힌다(12/1). 레이아웃 · 눌림 면은 원래 크기.
+    /// Android 는 Compose 가 최소 터치 타깃(48)으로 넓혀 따로 두지 않는다.
+    private var hitShape: AnyShape {
+        size.height < 44
+            ? AnyShape(Rectangle().scale(x: 1, y: 44 / size.height))
+            : AnyShape(RoundedRectangle(cornerRadius: size.radius, style: .continuous))
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && enabled
         let (base, fg): (Color, Color) = switch variant {
@@ -116,7 +124,7 @@ struct GldsButtonStyle: ButtonStyle {
             .foregroundStyle(enabled ? fg : GLGColor.textSecondary)
             .background(bg, in: RoundedRectangle(cornerRadius: size.radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size.radius, style: .continuous).fill(.black.opacity(dims ? 0.08 : 0)))
-            .contentShape(RoundedRectangle(cornerRadius: size.radius, style: .continuous))
+            .contentShape(hitShape)
             .scaleEffect(pressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: pressed)
     }

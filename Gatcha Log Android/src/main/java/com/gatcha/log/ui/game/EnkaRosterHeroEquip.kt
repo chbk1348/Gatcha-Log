@@ -8,6 +8,12 @@ import com.gatcha.log.data.api.heroMeta
 import com.gatcha.log.data.api.rankLine
 import com.gatcha.log.data.api.weaponMeta
 import com.gatcha.log.data.api.setKindBadge
+import com.gatcha.log.data.api.ArtifactSetGroup
+import com.gatcha.log.data.api.EnkaSetEffect
+import com.gatcha.log.data.api.setCountLabel
+import com.gatcha.log.data.api.setEffectA11y
+import com.gatcha.log.data.api.setEffectLabel
+import com.gatcha.log.data.api.setEffectText
 import com.gatcha.log.data.api.EnkaArtifact
 import com.gatcha.log.ui.components.GldsButton
 import com.gatcha.log.ui.components.GldsSize
@@ -394,12 +400,13 @@ internal fun CharHero(
     }
 }
 
-/** 단계 줄 꺼짐(미개방 · 미발동) 원 면 · 글자. */
+/** 단계 줄 꺼짐(미개방 · 미발동) 원 면 · 글자(12/1 #A7B1AE → #6C727A). 원 글자는 면 위라 한 단 진하게(#6C727A 는 #F2F4F6 위 4.4). */
 private val StepOffBg = Color(0xFFF2F4F6)
-private val StepOffText = Color(0xFFA7B1AE)
+private val StepOffText = Color(0xFF6C727A)
+private val StepOffNum = Color(0xFF4A5159)
 
 /**
- * 단계 한 줄(11/30) — 번호 원 24(켜짐 #1A1C1E 바탕 흰 글자 / 꺼짐 #F2F4F6 바탕 #A7B1AE) · 이름 14 Bold · 설명 14 #4A5159(꺼짐 #A7B1AE).
+ * 단계 한 줄(11/30) — 번호 원 24(켜짐 #1A1C1E 바탕 흰 글자 / 꺼짐 #F2F4F6 바탕 #4A5159) · 이름 14 Bold · 설명 14 #4A5159(꺼짐 이름 · 설명 #6C727A, 12/1).
  * 돌파 탭(운명의 자리 · 성혼 · 형상 시네마)과 세트 효과가 같이 쓴다. 원은 [numLabel] 로 한 번만 읽힌다. iOS `stepRow` 와 같은 값.
  * [badge] 가 있으면 이름 오른쪽 6 에 GLDS 뱃지 Neutral(스타레일 장신구 세트, 11/30).
  */
@@ -415,7 +422,7 @@ internal fun StepRow(num: String, on: Boolean, title: String, desc: String, numL
                 .clearAndSetSemantics { contentDescription = numLabel },
             contentAlignment = Alignment.Center,
         ) {
-            Text(num, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else StepOffText)
+            Text(num, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else StepOffNum)
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -503,6 +510,7 @@ internal fun EquipCard(w: EnkaWeapon, game: String, refinement: WeaponRefinement
         }
         if (traitDesc != null) {
             // 버튼 글자 시작선을 콘텐츠 시작선에 맞춘다 — 버튼 좌우 여백만큼 왼쪽으로 당긴다.
+            // 터치 입력은 Compose 가 48dp 까지 넓힌다(최소 터치 타깃). TalkBack 포커스 경계와 레이아웃은 XS 28 그대로.
             GldsButton(
                 if (open) "특성 접기" else "특성 보기", { open = !open },
                 Modifier.padding(top = 4.dp).offset(x = -GldsSize.XS.padH),
@@ -558,6 +566,75 @@ internal fun ArtifactSection(c: EnkaChar, keySet: Set<StatTok>) {
                     )
                 }
         }
+    }
+}
+
+/** 세트 묶음 사이 진한 선 — 게임 일정 「일정 사이」 선과 같은 값. */
+private val SetGroupHair = Color(0xFFD8D8DE)
+
+/**
+ * 장비 탭 ② 성유물 — **세트별 묶음**(12/1). [artifactSetGroups] 가 정한 순서대로, 못 묶으면 호출부가 [ArtifactSection] 을 그린다.
+ * 묶음 = 세트 머리 → 8 → 효과 줄(줄 사이 8, 헤어라인 없음) → 12 → 헤어라인 → 그 세트 유물 줄(줄 사이 헤어라인).
+ * 묶음 사이는 진한 선 1 #D8D8DE + 다음 머리 위 16. 범례는 마지막 묶음 아래 12. iOS `artifactGroupSection` 과 같은 값.
+ */
+@Composable
+internal fun ArtifactGroupSection(groups: List<ArtifactSetGroup>, keySet: Set<StatTok>) {
+    Column {
+        groups.forEachIndexed { gi, g ->
+            if (gi > 0) Box(Modifier.padding(bottom = 16.dp).fillMaxWidth().height(1.dp).background(SetGroupHair))
+            SetGroupHead(g)
+            if (g.effects.isNotEmpty()) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    g.effects.forEach { SetEffectRow(it) }
+                }
+            }
+            GldsHairline(Modifier.padding(top = 12.dp))
+            g.artifacts.forEachIndexed { i, a ->
+                if (i > 0) GldsHairline()
+                ArtifactRow(a, keySet)
+            }
+        }
+        // 빈 keySet(젠레스 · 판정 불가)이면 부옵이 모두 같은 진하기라 범례도 없다.
+        if (keySet.isNotEmpty()) {
+            Text("진한 부옵 = 점수에 들어가는 유효 옵션", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+/** 세트 머리 — 이름 15 Bold(줄 제한 없음 · 어절 접힘, Phrase 는 API 33+) + 장신구 뱃지 6 · 오른쪽 「N개 장착」 12, 이름 첫 줄 기준선. */
+@Composable
+private fun SetGroupHead(g: ArtifactSetGroup) {
+    Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.weight(1f).alignByBaseline()) {
+            Text(
+                g.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Simple.copy(wordBreak = LineBreak.WordBreak.Phrase)),
+                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+            )
+            g.badge?.let {
+                Spacer(Modifier.width(6.dp))
+                GldsBadge(it, Modifier.alignByBaseline())
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(setCountLabel(g), fontSize = 12.sp, color = TextSecondary, maxLines = 1, modifier = Modifier.alignByBaseline())
+    }
+}
+
+/** 효과 줄 — 왼쪽 40 에 「2세트」 14 Bold → 12 → 문장 14 #4A5159 행 20(유물 줄 글자 시작선 52). 미발동은 둘 다 #6C727A(12/1). 한 번에 읽힌다. */
+@Composable
+private fun SetEffectRow(e: EnkaSetEffect) {
+    val on = e.active
+    Row(
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = setEffectA11y(e) },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            setEffectLabel(e), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+            color = if (on) TextPrimary else StepOffText, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+            modifier = Modifier.width(40.dp),
+        )
+        Text(setEffectText(e), fontSize = 14.sp, lineHeight = 20.sp, color = if (on) HeroSubText else StepOffText, modifier = Modifier.weight(1f))
     }
 }
 

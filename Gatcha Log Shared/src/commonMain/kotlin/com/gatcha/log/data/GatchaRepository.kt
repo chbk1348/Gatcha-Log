@@ -1589,7 +1589,9 @@ class GatchaRepository(
          */
         // v3 — 무기 특성(traitDesc)에 한때 **무기 소개문**이 저장됐다. 코드를 고쳐도 캐시에 남은
         //      값이 계속 화면에 떠서 한 번 더 버린다.
-        const val KEY_ENKA_CACHE = "enka_cache_v4"   // v4 — EnkaChar.camp 추가
+        // v4 — EnkaChar.camp 추가.
+        // v5 — 스타레일 HoYoLAB 유물 setName 에 **조각 이름**이 저장돼 세트별 묶음이 안 됐다(12/1). 한 번 버린다.
+        const val KEY_ENKA_CACHE = "enka_cache_v5"
         const val KEY_BANNERS = "active_banners"  // 로컬 전용(픽업 마감 알림 점검 캐시)
         const val KEY_COMBAT = "combat_modes"     // 로컬 전용(전투 시즌 마감 알림 점검 캐시)
         const val KEY_COMBAT_CLEAR = "combat_clears" // 로컬 전용(엔드 콘텐츠 클리어 편성 캐시)

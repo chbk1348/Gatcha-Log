@@ -841,7 +841,7 @@ struct EnkaStatPageBody: View {
     @State private var effectsLoading = true
     @State private var effectsRetry = 0
 
-    /// 지금 탭 — 캐릭터를 바꿔도 이어지도록 호출부가 마지막 탭을 넘긴다.
+    /// 지금 탭 — 열 때마다 스탯(12/1).
     @State private var tab: CharTab
     /// 무기 「특성 보기」 제자리 펼침.
     @State private var traitOpen = false
@@ -1129,10 +1129,14 @@ struct EnkaStatPageBody: View {
             }
         }
         GiBand()
+        // 세트별로 묶을 수 있으면 세트가 묶음 머리에 서니 섹션 머리 요약은 뺀다(12/1). 못 묶으면 예전 모양.
+        let groups = ArtifactSetGroupsKt.artifactSetGroups(artifacts: char.artifacts, sets: char.sets)
         GldsSection {
-            sectionHead(CharDisplayKt.relicTerm(gameKey: game), sub: CharDisplayKt.setSummary(sets: char.sets))
+            sectionHead(CharDisplayKt.relicTerm(gameKey: game), sub: groups == nil ? CharDisplayKt.setSummary(sets: char.sets) : nil)
             if char.artifacts.isEmpty {
                 emptyEquipNote(CharDisplayKt.noRelicText(gameKey: game))
+            } else if let groups {
+                artifactGroupSection(groups)
             } else {
                 artifactSection
             }
@@ -1381,6 +1385,74 @@ struct EnkaStatPageBody: View {
         }
     }
 
+    /**
+     장비 탭 ② 성유물 — **세트별 묶음**(12/1). `artifactSetGroups` 가 정한 순서대로, 못 묶으면 `artifactSection`.
+     묶음 = 세트 머리 → 8 → 효과 줄(줄 사이 8, 헤어라인 없음) → 12 → 헤어라인 → 그 세트 유물 줄(줄 사이 헤어라인).
+     묶음 사이는 진한 선 1 #D8D8DE + 다음 머리 위 16. 범례는 마지막 묶음 아래 12. Android `ArtifactGroupSection` 과 같은 값.
+     */
+    private func artifactGroupSection(_ groups: [ArtifactSetGroup]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { gi, g in
+                if gi > 0 { Rectangle().fill(Color(hex: 0xFFD8D8DE)).frame(height: 1).padding(.bottom, 16) }
+                setGroupHead(g)
+                if !g.effects.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(g.effects.enumerated()), id: \.offset) { _, e in setEffectRow(e) }
+                    }
+                    .padding(.top, 8)
+                }
+                GldsHairline().padding(.top, 12)
+                ForEach(Array(g.artifacts.enumerated()), id: \.offset) { i, a in
+                    if i > 0 { GldsHairline() }
+                    artifactRow(a)
+                }
+            }
+            // 빈 유효옵션(젠레스 · 판정 불가)이면 부옵이 모두 같은 진하기라 범례도 없다.
+            if !effectiveKeys.isEmpty {
+                Text("진한 부옵 = 점수에 들어가는 유효 옵션")
+                    .font(.pretendard(size: 12))
+                    .foregroundStyle(GLGColor.textSecondary)
+                    .padding(.top, 12)
+            }
+        }
+    }
+
+    /// 세트 머리 — 이름 15 Bold(줄 제한 없음) + 장신구 뱃지 6 · 오른쪽 「N개 장착」 12, 이름 첫 줄 기준선. Android `SetGroupHead`.
+    private func setGroupHead(_ g: ArtifactSetGroup) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(g.name).font(.pretendard(size: 15, weight: .bold))
+                    .foregroundStyle(GLGColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let badge = g.badge { GldsBadge(label: badge) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(ArtifactSetGroupsKt.setCountLabel(g: g)).font(.pretendard(size: 12))
+                .foregroundStyle(GLGColor.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
+    /// 효과 줄 — 왼쪽 40 에 「2세트」 14 Bold → 12 → 문장 14 #4A5159 행 20(유물 줄 글자 시작선 52). 미발동은 둘 다 #6C727A(12/1). 한 번에 읽힌다.
+    private func setEffectRow(_ e: EnkaSetEffect) -> some View {
+        let off = Color(hex: 0xFF6C727A)
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(ArtifactSetGroupsKt.setEffectLabel(e: e)).font(.pretendard(size: 14, weight: .bold))
+                .foregroundStyle(e.active ? GLGColor.textPrimary : off)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: 40, alignment: .leading)
+            Text(ArtifactSetGroupsKt.setEffectText(e: e)).font(.pretendard(size: 14))
+                .foregroundStyle(e.active ? heroSub : off)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ArtifactSetGroupsKt.setEffectA11y(e: e))
+    }
+
     /// 세트 효과 — 돌파 탭과 같은 단계 줄(11/30): 원 = 세트 조각 수, 이름 = 세트, 설명 = 효과. 줄 사이 헤어라인.
     /// 강조색 개수 알약 · 종류 알약 · 작은 글자(10/11/12.5)는 걷었다. Android `ArtifactSection` 과 같은 값.
     @ViewBuilder
@@ -1507,16 +1579,17 @@ struct EnkaStatPageBody: View {
     }
 
     /**
-     단계 한 줄(11/30) — 번호 원 24(켜짐 #1A1C1E 바탕 흰 글자 / 꺼짐 #F2F4F6 바탕 #A7B1AE) · 이름 14 Bold · 설명 14 #4A5159(꺼짐 #A7B1AE).
+     단계 한 줄(11/30) — 번호 원 24(켜짐 #1A1C1E 바탕 흰 글자 / 꺼짐 #F2F4F6 바탕 #4A5159) · 이름 14 Bold · 설명 14 #4A5159(꺼짐 이름 · 설명 #6C727A, 12/1).
      돌파 탭과 세트 효과가 같이 쓴다. 원은 `numLabel` 로 한 번만 읽힌다. Android `StepRow` 와 같은 값.
      `badge` 가 있으면 이름 오른쪽 6 에 GLDS 뱃지 Neutral(스타레일 장신구 세트, 11/30).
      */
     private func stepRow(num: String, on: Bool, title: String, desc: String, numLabel: String, badge: String? = nil) -> some View {
-        let off = Color(hex: 0xFFA7B1AE)
+        let off = Color(hex: 0xFF6C727A)
         return HStack(alignment: .top, spacing: 12) {
             Text(num)
                 .font(.pretendard(size: 12, weight: .bold))
-                .foregroundStyle(on ? Color.white : off)
+                // 꺼짐 원 글자는 #F2F4F6 면 위라 한 단 진하게(#6C727A 는 4.4).
+                .foregroundStyle(on ? Color.white : heroSub)
                 .frame(width: 24, height: 24)
                 .background(on ? GLGColor.textPrimary : Color(hex: 0xFFF2F4F6), in: Circle())
                 .offset(y: -2)
