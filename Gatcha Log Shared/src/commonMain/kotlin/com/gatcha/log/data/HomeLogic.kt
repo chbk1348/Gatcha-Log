@@ -1,6 +1,9 @@
 package com.gatcha.log.data
 
 import com.gatcha.log.util.currentTimeMillis
+import com.gatcha.log.util.num
+import com.gatcha.log.util.won
+import kotlin.math.ceil
 
 /**
  * 홈 화면의 순수 파생 계산 모음 — 양 플랫폼(Compose·SwiftUI) 공유 단일 소스.
@@ -33,6 +36,8 @@ data class ResinAlert(
     val max: Int,
     val recovery: String,
     val full: Boolean,
+    /** 가득 찰 시각(0 = 모름) — 알림 「약 N시간 뒤 가득」용. */
+    val fullAtMillis: Long = 0L,
 )
 
 /** 오늘 할 일 종류 — 각 플랫폼이 아이콘과 탭 이동 동작을 결정하는 키. */
@@ -48,6 +53,8 @@ data class CombatDeadline(
     val stars: Int,
     val maxStars: Int,
     val dDay: Int,
+    /** 시즌 종료 시각 — 알림 키 · 「12월 3일 03:59 마감」용. */
+    val endMillis: Long = 0L,
 )
 
 /**
@@ -81,11 +88,56 @@ data class HomeScheduleRow(
     val urgent: Boolean,
 )
 
-/** 알림 종류 — 카드 아이콘/색/이동 동작을 결정. */
-enum class HomeAlertKind { BUDGET_OVER, BUDGET_NEAR, BUDGET_GAME_OVER, BANNER, ATTENDANCE }
+/** 알림 묶음 — 알림 페이지의 섹션. 선언 순서가 화면 순서다. */
+enum class HomeAlertGroup(val title: String) { NOW("지금 할 일"), BUDGET("예산"), SCHEDULE("일정") }
 
-/** 구조화된 홈 알림. [key] 가 읽음/삭제 처리 키. */
-data class HomeAlert(val kind: HomeAlertKind, val message: String, val key: String)
+/** 알림 종류 — 줄 아이콘 · 이동 동작을 결정. [group] 이 들어갈 묶음. */
+enum class HomeAlertKind(val group: HomeAlertGroup) {
+    BUDGET_OVER(HomeAlertGroup.BUDGET),
+    BUDGET_NEAR(HomeAlertGroup.BUDGET),
+    BUDGET_GAME_OVER(HomeAlertGroup.BUDGET),
+    BANNER(HomeAlertGroup.SCHEDULE),
+    ATTENDANCE(HomeAlertGroup.NOW),
+    RESIN(HomeAlertGroup.NOW),
+    COMBAT(HomeAlertGroup.SCHEDULE),
+}
+
+/** 알림 값 글자의 톤 — 거의(경고) · 넘음(급함) · 평소. */
+enum class HomeAlertTone { NORMAL, WARN, OVER }
+
+/**
+ * 구조화된 홈 알림. [key] 가 읽음/삭제 처리 키.
+ *
+ * 표시용 문자열(제목 · 사실 · 값)은 여기서 다 만든다 — 플랫폼은 그리기만 한다.
+ * [message] 는 예전 한 줄 문구(호환용).
+ */
+data class HomeAlert(
+    val kind: HomeAlertKind,
+    val message: String,
+    val key: String,
+    val title: String = message,
+    val sub: String = "",
+    /** 오른쪽 값(「92%」 · 「232」). 비면 값 없음. */
+    val value: String = "",
+    /** 값 뒤 작은 글자(「/ 240」). 비면 없음. */
+    val valueMax: String = "",
+    val tone: HomeAlertTone = HomeAlertTone.NORMAL,
+    /** 예산 막대 비율 0..1(넘으면 1). 예산이 아니면 null. */
+    val barRatio: Float? = null,
+    /** 남은 일수 — 픽업 · 전투만. */
+    val dDay: Int? = null,
+) {
+    val group: HomeAlertGroup get() = kind.group
+
+    /** D-day 알약 글자 — 「D-DAY」 · 「D-n」(게임 일정 알약과 같은 문구). */
+    val dDayLabel: String? get() = dDay?.let { if (it == 0) "D-DAY" else "D-$it" }
+
+    /** 알약 임박 상태 — D-0~3 (게임 일정의 urgent 와 같은 기준). */
+    val dDayHot: Boolean get() = dDay != null && dDay in 0..3
+}
+
+/** 알림 페이지 한 묶음 — 빈 묶음은 만들지 않는다. */
+data class HomeAlertSection(val group: HomeAlertGroup, val alerts: List<HomeAlert>)
 
 object HomeLogic {
 
@@ -165,6 +217,7 @@ object HomeLogic {
                     // 가득 찰 시각이 지났으면 가득으로 센다([LiveNote.resinNow]) — 캐시로 열어도 문구가 갈리지 않게.
                     it.resinNow(), it.maxResin, it.resinRecoveryTime,
                     it.resinNow() >= it.maxResin,
+                    it.resinFullAtMillis,
                 )
             }
 
@@ -189,7 +242,7 @@ object HomeLogic {
             if (!c.hasData || c.maxStars <= 0 || c.stars >= c.maxStars) return@mapNotNull null
             val d = c.dDay(nowMillis) ?: return@mapNotNull null   // endMillis 없으면 시즌 개념 없음
             if (d !in 0..COMBAT_WARN_DAYS) return@mapNotNull null
-            CombatDeadline(GameData.byName(c.game).shortName, c.name, c.stars, c.maxStars, d)
+            CombatDeadline(GameData.byName(c.game).shortName, c.name, c.stars, c.maxStars, d, c.endMillis)
         }.sortedBy { it.dDay }
 
     /**
@@ -237,11 +290,16 @@ object HomeLogic {
     }
 
     /**
-     * 홈 알림센터 목록.
+     * 홈 알림센터 목록 — 묶음 순서([HomeAlertGroup]: 지금 할 일 → 예산 → 일정)로 정렬해 돌려준다.
+     * 일정 묶음 안은 남은 일수 순, 나머지는 만든 순서(출석 → 재화 · 전체 → 게임별 예산).
      *
      * 읽음(넛징) 키는 메시지가 아니라 안정적 식별자로 — 메시지에 든 가변값(%·D-day·남은 개수)이
      * 바뀌어도 한 번 확인하면 다시 안 뜨도록. 영구 저장돼도 자연 만료되게 기간을 키에 포함:
-     * 예산=종류+월, 출석=오늘 날짜, 배너=배너명(1회성).
+     * 예산=종류+월, 출석=오늘 날짜, 배너=배너명+종료, 재화=게임+호요 날짜, 전투=게임+모드+시즌 종료.
+     * 이미 저장된 키(budget_over · budget_near · budget_game_over · banner · attendance)의 형식은 바꾸지 않는다 — 지운 알림이 되살아난다.
+     *
+     * 재화 · 전투는 「오늘 할 일」과 같은 입력([resinAlerts] · [combatDeadlines])을 받는다.
+     * [gameSpends] 는 게임별 한도 줄의 금액 · 막대용 — 없으면 그 줄은 제목만 선다.
      */
     fun buildAlerts(
         monthlyTotal: Long,
@@ -252,22 +310,96 @@ object HomeLogic {
         monthKey: String,
         nowMillis: Long = currentTimeMillis(),
         attendanceGames: List<Game> = GameData.attendanceGames,
+        resins: List<ResinAlert> = emptyList(),
+        combats: List<CombatDeadline> = emptyList(),
+        gameSpends: List<GameSpend> = emptyList(),
     ): List<HomeAlert> = buildList {
+        val pendingGames = attendanceGames.filter { it.key !in attendanceToday }
+        if (pendingGames.isNotEmpty()) {
+            add(HomeAlert(
+                HomeAlertKind.ATTENDANCE, "오늘 출석체크가 ${pendingGames.size}개 남아있어요", "attendance:${DateUtil.hoyoDayKey(nowMillis)}",
+                title = "오늘 출석 체크", sub = "${pendingGames.joinToString(" · ") { it.shortName }} 남음",
+            ))
+        }
+        resins.forEach { r ->
+            val sub = when {
+                r.full -> "가득 참"
+                r.fullAtMillis > nowMillis -> "약 ${ceil((r.fullAtMillis - nowMillis) / 3_600_000.0).toInt()}시간 뒤 가득"
+                else -> ""
+            }
+            add(HomeAlert(
+                HomeAlertKind.RESIN,
+                if (r.full) "${r.gameShort} ${r.label} 가득 참" else "${r.gameShort} ${r.label} ${r.cur}/${r.max} 곧 넘침",
+                "resin:${r.gameShort}:${DateUtil.hoyoDayKey(nowMillis)}",
+                title = "${r.gameShort} ${r.label}", sub = sub, value = "${r.cur}", valueMax = "/ ${r.max}",
+            ))
+        }
         if (budget > 0) {
             val pct = (monthlyTotal * 100 / budget).toInt()
-            if (monthlyTotal > budget) add(HomeAlert(HomeAlertKind.BUDGET_OVER, "이번 달 예산을 초과했어요 (${pct}%)", "budget_over:$monthKey"))
-            else if (pct >= 90) add(HomeAlert(HomeAlertKind.BUDGET_NEAR, "이번 달 예산의 ${pct}%를 사용했어요", "budget_near:$monthKey"))
+            val over = monthlyTotal > budget
+            if (over || pct >= 90) {
+                add(HomeAlert(
+                    if (over) HomeAlertKind.BUDGET_OVER else HomeAlertKind.BUDGET_NEAR,
+                    if (over) "이번 달 예산을 초과했어요 (${pct}%)" else "이번 달 예산의 ${pct}%를 사용했어요",
+                    if (over) "budget_over:$monthKey" else "budget_near:$monthKey",
+                    title = "이번 달 예산", sub = spendSub(monthlyTotal, budget), value = "${usedPct(monthlyTotal, budget)}%",
+                    tone = if (over) HomeAlertTone.OVER else HomeAlertTone.WARN,
+                    barRatio = (monthlyTotal.toFloat() / budget).coerceIn(0f, 1f),
+                ))
+            }
         }
         gameOverBudget.forEach { name ->
-            add(HomeAlert(HomeAlertKind.BUDGET_GAME_OVER, "$name 이번 달 한도를 초과했어요", "budget_game_over:$name:$monthKey"))
+            val spend = gameSpends.firstOrNull { it.game.shortName == name }?.takeIf { it.limit > 0 }
+            add(HomeAlert(
+                HomeAlertKind.BUDGET_GAME_OVER, "$name 이번 달 한도를 초과했어요", "budget_game_over:$name:$monthKey",
+                title = "$name 이번 달 한도",
+                sub = spend?.let { spendSub(it.spent, it.limit) } ?: "",
+                value = spend?.let { "${usedPct(it.spent, it.limit)}%" } ?: "",
+                tone = HomeAlertTone.OVER,
+                barRatio = spend?.let { 1f },   // 한도를 넘은 게임만 온다
+            ))
         }
         banners.forEach { b ->
             val d = b.dDay(nowMillis)
             if (d in 0..3) {
-                add(HomeAlert(HomeAlertKind.BANNER, "${b.name} 픽업 배너 종료 ${if (d == 0) "D-DAY" else "D-$d"}", "banner:${b.name}:${b.endMillis}"))
+                val game = GameData.byNameOrNull(b.game)?.shortName ?: b.game
+                val ver = if (b.version.isBlank()) "" else " v${b.version}"
+                add(HomeAlert(
+                    HomeAlertKind.BANNER, "${b.name} 픽업 배너 종료 ${if (d == 0) "D-DAY" else "D-$d"}", "banner:${b.name}:${b.endMillis}",
+                    title = "${b.name} 픽업 배너 종료", sub = "$game$ver · ${monthDayTime(b.endMillis)}", dDay = d,
+                ))
             }
         }
-        val pending = pendingAttendanceCount(attendanceToday, attendanceGames)
-        if (pending > 0) add(HomeAlert(HomeAlertKind.ATTENDANCE, "오늘 출석체크가 ${pending}개 남아있어요", "attendance:${DateUtil.hoyoDayKey(nowMillis)}"))
+        combats.forEach { c ->
+            val end = if (c.endMillis > 0) " · ${monthDayTime(c.endMillis)} 마감" else ""
+            add(HomeAlert(
+                HomeAlertKind.COMBAT, "${c.gameShort} ${c.mode} ${c.stars}/${c.maxStars}", "combat:${c.gameShort}:${c.mode}:${c.endMillis}",
+                title = c.mode, sub = "${c.gameShort} · 별 ${c.stars}/${c.maxStars}$end", dDay = c.dDay,
+            ))
+        }
+    }.sortedWith(compareBy({ it.group.ordinal }, { it.dDay ?: 0 }))
+
+    /** 알림을 묶음별로 — 빈 묶음은 뺀다. 순서는 [HomeAlertGroup] 선언 순서. */
+    fun groupAlerts(alerts: List<HomeAlert>): List<HomeAlertSection> =
+        HomeAlertGroup.entries.mapNotNull { g ->
+            alerts.filter { it.group == g }.takeIf { it.isNotEmpty() }?.let { HomeAlertSection(g, it) }
+        }
+
+    /**
+     * 쓴 비율(%) — 넘었으면 **올림**한다. 내림이면 100,500 / 100,000 이 「100%」로 나와 넘었는데도 딱 맞춘 것처럼 읽혔다.
+     * 넘지 않았으면 내림(90% 경고 기준과 같은 값).
+     */
+    private fun usedPct(spent: Long, limit: Long): Long =
+        if (spent > limit) (spent * 100 + limit - 1) / limit else spent * 100 / limit
+
+    /** 「276,000 / 300,000원 · 24,000원 남음」 · 넘으면 「… · 12,000원 넘음」. */
+    private fun spendSub(spent: Long, limit: Long): String =
+        "${num(spent)} / ${won(limit)} · " +
+            if (spent > limit) "${won(spent - limit)} 넘음" else "${won(limit - spent)} 남음"
+
+    /** 「12월 2일 17:59」(기기 시간대 — D-day 와 같은 기준). */
+    private fun monthDayTime(millis: Long): String {
+        fun pad(n: Int) = if (n < 10) "0$n" else "$n"
+        return "${DateUtil.month(millis)}월 ${DateUtil.dayOfMonth(millis)}일 ${pad(DateUtil.hourOf(millis))}:${pad(DateUtil.minuteOf(millis))}"
     }
 }

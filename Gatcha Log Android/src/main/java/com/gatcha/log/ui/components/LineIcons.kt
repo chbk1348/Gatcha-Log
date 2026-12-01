@@ -271,6 +271,13 @@ internal object GlgLineIcons {
         "M12 3A6 6 0 1 1 12 15A6 6 0 0 1 12 3Z", "M8.5 14L7 21L12 18.5L17 21L15.5 14",
     )
 
+    /** 재화(레진 · 개척력 · 배터리) — 알림 「지금 할 일」 줄(12/1). 배터리 + 칸 셋. iOS IconBattery 와 같은 경로. */
+    val Battery: ImageVector = line(
+        "IconBattery",
+        "M4 7H17A2 2 0 0 1 19 9V15A2 2 0 0 1 17 17H4A2 2 0 0 1 2 15V9A2 2 0 0 1 4 7Z", "M22 11V13",
+        "M6 10.5V13.5", "M9.5 10.5V13.5", "M13 10.5V13.5",
+    )
+
     /** 엔드콘텐츠 — 데일리 퀵버튼(11/30). 세 사람. iOS IconParty 와 같은 경로. */
     val Party: ImageVector = line(
         "IconParty",

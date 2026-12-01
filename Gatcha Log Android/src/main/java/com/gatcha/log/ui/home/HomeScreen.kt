@@ -67,7 +67,19 @@ import com.gatcha.log.data.HoyolabConfig
 import com.gatcha.log.data.LiveNote
 import com.gatcha.log.data.Spending
 import com.gatcha.log.ui.game.GameInfoScreen
-import com.gatcha.log.ui.game.GiHairline
+import com.gatcha.log.ui.game.DDayPill
+import com.gatcha.log.ui.game.hoyoReadable
+import com.gatcha.log.data.HomeAlertTone
+import com.gatcha.log.ui.components.GldsBandColor
+import com.gatcha.log.ui.components.GldsVariant
+import com.gatcha.log.ui.components.GlgDialog
+import com.gatcha.log.ui.components.GlgHeaderTextButton
+import com.gatcha.log.ui.components.GlgLineIcons
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.gatcha.log.ui.game.HoyolandDetailPage
 import com.gatcha.log.ui.game.rememberFeaturedHoyoland
 import com.gatcha.log.ui.game.rememberStageNow
@@ -428,11 +440,13 @@ fun HomeContent(
     // 홈은 스크롤·애니메이션·플로우 방출로 재구성이 잦아 그때마다 알림 전량을 다시 만들었다.
     // monthKey 는 게터 2개(시계 읽기 + 날짜 변환)라 람다 밖으로 뺀다.
     val monthKey = "${viewModel.displayYear}-${viewModel.displayMonth}"
-    val alerts = remember(monthlyTotal, budget, gameOverBudget, banners, hoyolab.isLinked, attendanceToday, attendanceGames, monthKey, dismissedAlerts) {
+    val alerts = remember(monthlyTotal, budget, gameOverBudget, banners, hoyolab.isLinked, attendanceToday, attendanceGames, monthKey, dismissedAlerts, resinAlerts, combatDeadlines, perGameSpend) {
         // 미연동이면 출석 알림을 내지 않는다 — 출석할 길이 없는데 「출석체크가 N개 남아있어요」가 떴다. 오늘 할 일과 같은 규칙.
         HomeLogic.buildAlerts(
             monthlyTotal, budget, gameOverBudget, banners, attendanceToday, monthKey,
             attendanceGames = if (hoyolab.isLinked) attendanceGames else emptyList(),
+            // 재화 · 전투는 오늘 할 일과 같은 입력, 게임별 한도 줄의 금액은 홈 게임별 지출과 같은 값.
+            resins = resinAlerts, combats = combatDeadlines, gameSpends = perGameSpend,
         )
             .filter { it.key !in dismissedAlerts }
     }
@@ -521,10 +535,16 @@ fun HomeContent(
             HomeSub.Notifications -> {
                 NotificationDetailScreen(
                     alerts = alerts,
+                    checkingIn = checkingIn != null,
                     onBack = { showNotifications.value = false },
                     // 알림을 닫지 않는다 — 예산은 알림의 하위 페이지, 뒤로 가면 알림으로 돌아온다.
                     onBudget = { showBudget.value = true },
-                    onGameInfo = { showNotifications.value = false; onNavigateToGameInfo() },
+                    onGameInfo = { anchor ->
+                        anchor?.let { viewModel.requestGameInfoAnchor(it) }
+                        showNotifications.value = false; onNavigateToGameInfo()
+                    },
+                    // 오늘 할 일의 「한 번에 출석」과 같은 함수 — 성공하면 출석 알림이 저절로 빠진다.
+                    onCheckInAll = { viewModel.checkInAll() },
                     onDismiss = { viewModel.dismissAlert(it.key) },
                     onDismissAll = { viewModel.dismissAlerts(alerts.map { a -> a.key }) },
                 )
@@ -668,13 +688,26 @@ fun HomeContent(
 // 아이콘·색·이동 동작 매핑만 아래 NotificationRow 에 남는다.
 // (시간대별 인사말 greetingForNow 는 양 플랫폼 모두 호출부가 없어 함께 제거)
 
-/** 알림 상세 페이지 (홈) — 액션형: 알림 탭 시 관련 화면으로 이동. 각 알림은 삭제(X) 가능. */
+/** 알림 아이콘 원 안 그림 색 — 「둘러보기」 줄과 같은 #4A5159. */
+private val NotiIconInk = Color(0xFF4A5159)
+
+/** 예산 막대 트랙 — 홈 예산 막대와 같은 #EDEFF3. */
+private val NotiBarTrack = Color(0xFFEDEFF3)
+
+/**
+ * 알림 상세 페이지 (홈, 12/1 개편) — 흰 바탕 하나에 묶음(지금 할 일 · 예산 · 일정)마다 섹션, 묶음 사이 10 띠.
+ * 묶음 · 순서 · 문구는 Shared [HomeLogic.buildAlerts] · [HomeLogic.groupAlerts] 가 정한다. 넓은 화면은 가운데 640.
+ * 헤더 「모두 지우기」는 확인 창을 거친다. iOS `NotificationDetailView` 와 같은 값.
+ */
 @Composable
 private fun NotificationDetailScreen(
     alerts: List<HomeAlert>,
+    checkingIn: Boolean,
     onBack: () -> Unit,
     onBudget: () -> Unit,
-    onGameInfo: () -> Unit,
+    /** 게임 정보 탭으로 — 앵커가 있으면 그 섹션으로 내린다. */
+    onGameInfo: (GameInfoAnchor?) -> Unit,
+    onCheckInAll: () -> Unit,
     onDismiss: (HomeAlert) -> Unit,
     onDismissAll: () -> Unit,
 ) {
@@ -683,96 +716,163 @@ private fun NotificationDetailScreen(
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
-    // GLDS 2.0(10/6) — 흰 바탕, 알림 하나 = 헤어라인으로 나눈 한 줄(카드 없음). iOS NotificationDetailView 와 같다.
+    val sections = remember(alerts) { HomeLogic.groupAlerts(alerts) }
+    var confirmClear by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.White)) {
-        Column(Modifier.fillMaxSize().padding(top = glgDetailContentTop())) {
         if (alerts.isEmpty()) {
-            Column(
-                Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(Icons.Default.NotificationsNone, null, tint = Color.LightGray, modifier = Modifier.size(48.dp))
-                Spacer(Modifier.height(12.dp))
-                Text("새로운 알림이 없어요", color = TextSecondary, fontSize = 14.sp)
-                Text("예산·픽업 배너·출석 알림이 여기에 모여요", color = Color.LightGray, fontSize = 12.sp)
-            }
+            // 상태 칸 — 제목 없이 위 40 · 아래 20, 가운데 13 보조색 한 줄.
+            Text(
+                "새 알림이 없어요", fontSize = 13.sp, color = TextSecondary, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = glgDetailContentTop() + 40.dp, bottom = 20.dp),
+            )
         } else {
-            // 우측 정렬 '모두 지우기' — 한 번에 전체 dismiss
-            Row(
-                // 글자 끝이 섹션 좌우 20 에 맞게 12(+ 글자 안쪽 8). 헤더 바로 밑이라 위 8.
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                Text(
-                    "모두 지우기",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondary,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDismissAll() }.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
             LazyColumn(
                 state = listState,
                 // 하단바 미노출 페이지 — 시스템 네비 인셋만 확보
                 modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-                // 줄이 위아래 12 를 스스로 가져 위 10 · 아래 8 → 눈에 22 · 20(GLDS 2.0 섹션 규격).
-                contentPadding = PaddingValues(top = 10.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(top = glgDetailContentTop()),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                itemsIndexed(alerts, key = { _, a -> a.key }) { i, alert ->
-                    if (i > 0) GiHairline(Modifier.padding(horizontal = 20.dp))
-                    NotificationRow(
-                        alert,
-                        onClick = {
-                            when (alert.kind) {
-                                HomeAlertKind.BUDGET_OVER, HomeAlertKind.BUDGET_NEAR, HomeAlertKind.BUDGET_GAME_OVER -> onBudget()
-                                HomeAlertKind.BANNER, HomeAlertKind.ATTENDANCE -> onGameInfo()
+                sections.forEachIndexed { si, section ->
+                    item(key = section.group.name) {
+                        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                            if (si > 0) GldsBand()
+                            // 위 — 첫 묶음은 헤더 바로 아래라 12, 띠 다음 묶음은 섹션 규격 22.
+                            GldsSection(title = section.group.title, top = if (si == 0) 12.dp else 22.dp, bottom = 0.dp, titleGap = 4.dp) {}
+                            // 오른쪽 4 — X 칸(48)의 그림(16) 오른쪽 끝이 화면 끝에서 20 에 오도록 칸을 섹션 밖으로 16 뺀다.
+                            // 아래 8 — 마지막 줄이 위아래 12 를 가진다.
+                            Column(Modifier.padding(start = 20.dp, end = 4.dp, bottom = 8.dp)) {
+                                section.alerts.forEachIndexed { i, alert ->
+                                    // 헤어라인은 아이콘 뒤부터(40 + 14 = 54), 오른쪽은 섹션 끝(20)까지.
+                                    if (i > 0) GldsHairline(Modifier.padding(start = 54.dp, end = 16.dp))
+                                    NotificationRow(
+                                        alert,
+                                        checkingIn = checkingIn,
+                                        onClick = {
+                                            when (alert.kind) {
+                                                HomeAlertKind.BUDGET_OVER, HomeAlertKind.BUDGET_NEAR, HomeAlertKind.BUDGET_GAME_OVER -> onBudget()
+                                                HomeAlertKind.BANNER -> onGameInfo(GameInfoAnchor.SCHEDULE)
+                                                HomeAlertKind.COMBAT -> onGameInfo(GameInfoAnchor.COMBAT)
+                                                HomeAlertKind.RESIN -> onGameInfo(GameInfoAnchor.NOTES)
+                                                HomeAlertKind.ATTENDANCE -> onGameInfo(null)
+                                            }
+                                        },
+                                        onCheckIn = onCheckInAll,
+                                        onDismiss = { onDismiss(alert) },
+                                    )
+                                }
                             }
-                        },
-                        onDismiss = { onDismiss(alert) },
+                        }
+                    }
+                }
+            }
+        }
+        GlgDetailHeaderOverlay("알림", onBack, scrolled) {
+            if (alerts.isNotEmpty()) GlgHeaderTextButton("모두 지우기", onClick = { confirmClear = true })
+        }
+    }
+    if (confirmClear) {
+        GlgDialog(
+            title = "알림 ${alerts.size}개를 모두 지울까요?",
+            onDismiss = { confirmClear = false },
+            confirmText = "모두 지우기",
+            onConfirm = { confirmClear = false; onDismissAll() },
+            dismissText = "취소",
+        ) {
+            Text("지운 알림은 같은 기간 동안 다시 뜨지 않아요. 기간이 바뀌면 새로 떠요.", fontSize = 13.sp, color = TextSecondary)
+        }
+    }
+}
+
+/**
+ * 알림 한 줄 — 아이콘 원 40(그림 20) → 14 → 제목 15 Bold(+ 값 · D-day 알약) / 예산 막대 / 사실 12 → [출석 버튼] → 4 → X.
+ * 아이콘 · 버튼 · X 는 제목 줄 기준 위 정렬(원 가운데에 맞춘다). 본문을 누르면 [onClick](이동), X 는 확인 없이 바로 지운다.
+ */
+@Composable
+private fun NotificationRow(
+    alert: HomeAlert,
+    checkingIn: Boolean,
+    onClick: () -> Unit,
+    onCheckIn: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val icon = when (alert.kind) {
+        HomeAlertKind.BUDGET_OVER, HomeAlertKind.BUDGET_NEAR, HomeAlertKind.BUDGET_GAME_OVER -> GlgLineIcons.Spending
+        HomeAlertKind.BANNER -> GlgLineIcons.Clock
+        HomeAlertKind.ATTENDANCE -> GlgLineIcons.Attendance
+        HomeAlertKind.COMBAT -> GlgLineIcons.Progress
+        HomeAlertKind.RESIN -> GlgLineIcons.Battery
+    }
+    val valueColor = when (alert.tone) {
+        HomeAlertTone.OVER -> hoyoReadable(Urgent, face = 0.12)
+        HomeAlertTone.WARN -> WarningText
+        HomeAlertTone.NORMAL -> TextPrimary
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Row(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).background(GldsBandColor, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = NotiIconInk, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        alert.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    if (alert.value.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = valueColor)) { append(alert.value) }
+                                if (alert.valueMax.isNotEmpty()) {
+                                    withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextSecondary)) { append(" ${alert.valueMax}") }
+                                }
+                            },
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
+                    alert.dDayLabel?.let { label ->
+                        Spacer(Modifier.width(8.dp))
+                        DDayPill(label, hot = if (alert.dDayHot) Urgent else null)
+                    }
+                }
+                val ratio = alert.barRatio
+                if (ratio != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(NotiBarTrack)) {
+                        Box(
+                            Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).fillMaxHeight()
+                                .background(if (alert.tone == HomeAlertTone.OVER) Urgent else WarningText, RoundedCornerShape(3.dp)),
+                        )
+                    }
+                }
+                if (alert.sub.isNotEmpty()) {
+                    Spacer(Modifier.height(if (ratio != null) 8.dp else 4.dp))
+                    Text(
+                        alert.sub, fontSize = 12.sp, lineHeight = 16.sp, color = TextSecondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
+        if (alert.kind == HomeAlertKind.ATTENDANCE) {
+            Spacer(Modifier.width(8.dp))
+            // 위 18 — 원(위 12 · 40)의 가운데에 XS 28 을 맞춘다. 성공하면 출석 알림이 저절로 빠지고, 실패는 기존 토스트.
+            // 아래도 18 — Compose 가 작은 누름 칸을 세로 48 까지 넓혀 주는데(minimumTouchTargetSize) 이 버튼 노드 바깥(위만 18 이면 46)
+            // 으로는 못 넓힌다. 위아래 18 로 노드를 줄 높이(64)에 맞춰 위아래 10 씩 온전히 넓어지게 한다(보이는 크기 · 줄 높이는 그대로).
+            GldsButton(
+                "한 번에 출석", onClick = onCheckIn, modifier = Modifier.padding(vertical = 18.dp),
+                variant = GldsVariant.Secondary, size = GldsSize.XS, loading = checkingIn,
+            )
         }
-        GlgDetailHeaderOverlay("알림", onBack, scrolled)
-    }
-}
-
-@Composable
-private fun NotificationRow(alert: HomeAlert, onClick: () -> Unit, onDismiss: () -> Unit) {
-    val accent = LocalAccent.current
-    // 종류별 아이콘·색·이동 안내문
-    val icon: ImageVector; val tint: Color; val hint: String
-    when (alert.kind) {
-        HomeAlertKind.BUDGET_OVER -> { icon = Icons.Default.Savings; tint = Urgent; hint = "예산 설정하기" }
-        HomeAlertKind.BUDGET_NEAR -> { icon = Icons.Default.Savings; tint = WarningText; hint = "예산 설정하기" }
-        HomeAlertKind.BUDGET_GAME_OVER -> { icon = Icons.Default.Savings; tint = Urgent; hint = "예산 설정하기" }
-        HomeAlertKind.BANNER -> { icon = Icons.Default.Bolt; tint = accent; hint = "게임 정보 보기" }
-        HomeAlertKind.ATTENDANCE -> { icon = Icons.Default.CheckCircleOutline; tint = accent; hint = "출석하러 가기" }
-    }
-    run {
-        Row(
-            // 카드 없이 한 줄 — 좌 20 · 위아래 12. 우측은 X 버튼(36) 안쪽 여백이 있어 12.
-            modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(start = 20.dp, top = 12.dp, bottom = 12.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Spacer(Modifier.width(4.dp))
+        // X 칸 48 — 원 가운데에 맞춰 위 8. 그림 16 보조색.
+        Box(
+            Modifier.padding(top = 8.dp).size(48.dp).clip(CircleShape).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(38.dp).clip(CircleShape).background(tint.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(alert.message, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-                Spacer(Modifier.height(3.dp))
-                Text(hint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
-            }
-            // 삭제(X) — 탭하면 이 알림만 지움(다시 안 뜸). 행 클릭(이동)과 분리.
-            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "알림 삭제", tint = Color.LightGray, modifier = Modifier.size(18.dp))
-            }
+            Icon(GlgLineIcons.Close, contentDescription = "알림 지우기", tint = TextSecondary, modifier = Modifier.size(16.dp))
         }
     }
 }

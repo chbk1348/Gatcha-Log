@@ -272,7 +272,11 @@ struct HomeView: View {
                                      banners: store.activeBanners, attendanceToday: store.attendanceToday,
                                      monthKey: "\(store.displayYear)-\(store.displayMonth)", nowMillis: nowMs(),
                                      // 미연동이면 출석 알림을 내지 않는다 — 오늘 할 일과 같은 규칙. Android 와 같다.
-                                     attendanceGames: store.hoyolabConfig.isLinked ? store.trackedAttendanceGames : [])
+                                     attendanceGames: store.hoyolabConfig.isLinked ? store.trackedAttendanceGames : [],
+                                     // 재화 · 전투는 오늘 할 일과 같은 입력, 게임별 한도 줄의 금액은 게임별 지출과 같은 값. Android 와 같다.
+                                     resins: HomeLogic.shared.resinAlerts(liveNotes: store.liveNotes),
+                                     combats: HomeLogic.shared.combatDeadlines(combats: store.combat, nowMillis: nowMs()),
+                                     gameSpends: perGameSpend)
             .filter { !store.dismissedAlerts.contains($0.key) }
     }
     private var todayTasks: [TodayItem] {

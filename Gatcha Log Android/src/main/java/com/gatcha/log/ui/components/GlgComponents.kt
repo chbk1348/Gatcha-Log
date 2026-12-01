@@ -417,6 +417,29 @@ fun GlgHeaderDropdownPill(
 }
 
 /**
+ * 헤더 우측의 **글자 버튼**(알림 「모두 지우기」, 12/1) — [GlgHeaderTitlePill] · [GlgHeaderDropdownPill] 과 같은 틀
+ * (높이 [GlgHeaderElementHeight] · 캡슐 · [glgHeaderSurface] · 좌우 16). 글자 13 SemiBold [TextSecondary], 누르면 0.95 배.
+ * iOS 는 툴바 글자 버튼(13 SemiBold textSecondary)이 같은 자리다.
+ */
+@Composable
+fun GlgHeaderTextButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "headerTextScale")
+    Box(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(GlgHeaderElementHeight)
+            .glgHeaderSurface()
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, maxLines = 1)
+    }
+}
+
+/**
  * 헤더 안 요소의 공통 높이 — 뒤로가기·제목 알약·액션 버튼·드롭다운 알약·묶음 캡슐이 **전부 이 값**을 쓴다.
  * 바꿀 땐 여기 한 곳만 고친다 — 탭 · 하위 페이지 헤더 높이([GlgTabHeaderHeight] · [GlgDetailHeaderHeight])가 따라온다.
  * 44 → 48(10/15 사용자 지시) — 누름 영역 48 을 보이는 크기 그대로 채운다.
