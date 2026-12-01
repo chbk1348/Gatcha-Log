@@ -325,9 +325,6 @@ fun GameInfoScreen(
                         onNeedRefinement = { id, lv -> viewModel.loadWeaponRefinement(statCharGame, id, lv) },
                         camp = charCamps["$statCharGame:${c.id}"],
                         onNeedCamp = { id -> viewModel.loadCharCamp(statCharGame, id) },
-                        // 고른 탭은 앱 실행 중에만 기억한다(상세 B안, 11/30 — 저장 안 함).
-                        initialTab = viewModel.charDetailTab,
-                        onTabChange = { viewModel.charDetailTab = it },
                         onBack = back,
                     )
                 }

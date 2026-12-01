@@ -621,7 +621,7 @@ private fun KeyStatEditor(
  * 캐릭터 상세(상세 B안 「히어로 + 탭」, 11/30) — 히어로 아래 24 → 흰 면 16 → GLDS 탭 [스탯 | 장비 | 돌파] → 고른 탭 본문.
  * 자체 뒤로가기 헤더 포함. iOS `EnkaStatPageBody` 와 같은 구성.
  *
- * - 기본 탭은 장비, 고른 탭은 앱 실행 중에만 기억한다([initialTab] · [onTabChange] — 호출부가 VM 메모리 값을 넘긴다, 저장 안 함).
+ * - 열 때마다 스탯 탭(12/1 — 고른 탭을 기억하지 않는다).
  * - 탭은 본문과 함께 흐른다(sticky 아님). 탭을 바꿔도 스크롤 위치는 그대로, 캐릭터에 들어올 때마다 히어로 맨 위부터.
  * - 미공개(detailed=false)는 히어로 + 상태 칸만 — 탭 · 점수 기준 버튼이 없다.
  * - 효과 · 정련 · 소속 조회는 탭 안이 아니라 **이 페이지**에서 건다 — 탭을 오가도 다시 부르지 않는다.
@@ -646,9 +646,6 @@ fun EnkaStatPage(
      */
     camp: String? = null,
     onNeedCamp: (Int) -> Unit = {},
-    /** 처음 열 탭 — 앱 실행 중 마지막으로 고른 탭(기본 장비). */
-    initialTab: CharTab = CharTab.EQUIP,
-    onTabChange: (CharTab) -> Unit = {},
     onBack: () -> Unit,
 ) {
     // ⚠️ BackHandler 는 여기서 걸지 않는다 — 호출부(GameInfoScreen)가 한 번만 건다.
@@ -664,7 +661,7 @@ fun EnkaStatPage(
 
     var basisOpen by remember(c.id) { mutableStateOf(false) }
     // 캐릭터를 바꿔도 탭은 그대로다(11/30) — 키 없이 한 번만 만든다.
-    var tab by remember { mutableStateOf(initialTab) }
+    var tab by remember { mutableStateOf(CharTab.STATS) }
 
     // ⚠️ `rememberScrollState()` 를 쓰면 안 된다. 그건 `rememberSaveable` 기반이라
     // 호출부의 `SaveableStateProvider` 가 위치를 저장해, **다시 들어와도 보던 자리에서 시작**한다.
@@ -705,7 +702,6 @@ fun EnkaStatPage(
                     modifier = Modifier.padding(horizontal = 20.dp),
                 ) { i ->
                     tab = CharTab.entries[i]
-                    onTabChange(tab)
                 }
                 // 선택된 탭 내용만 구성한다.
                 when (tab) {

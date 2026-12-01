@@ -446,7 +446,8 @@ internal fun EmptyEquipNote(text: String) {
 
 /**
  * 장비 탭 ① 무기 — 아이콘 타일 48(반경 12 · #F2F4F6) · 이름 15 Bold · 메타 「Lv.90 · 재련 5」 12 · 아래 16 에 값/라벨 칸.
- * 정련 효과는 오른쪽 「특성 보기」(GLDS 버튼 S Text)로 제자리에서 편다. 문장이 없으면 버튼도 없다.
+ * 정련 효과는 스탯 칸(없으면 이름 줄) 아래 「특성 보기」(GLDS 버튼 XS Text, 12/1 — 보상 「N개 더 보기」와 같은 위 4 · 시작선)로
+ * 바로 아래에 편다. 문장이 없으면 버튼도 없다.
  */
 @Composable
 internal fun EquipCard(w: EnkaWeapon, game: String, refinement: WeaponRefinement? = null) {
@@ -483,10 +484,6 @@ internal fun EquipCard(w: EnkaWeapon, game: String, refinement: WeaponRefinement
                 Text(w.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text(weaponMeta(game, w), fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(top = 4.dp))
             }
-            if (traitDesc != null) {
-                Spacer(Modifier.width(12.dp))
-                GldsButton(if (open) "특성 접기" else "특성 보기", { open = !open }, variant = GldsVariant.Text, size = GldsSize.S)
-            }
         }
         // 메인/서브 스탯 — 값 15 Bold 위 · 라벨 12 아래. 시안의 3칸 격자 자리에 둘을 앞에서부터 둔다.
         val cells = listOfNotNull(w.main, w.sub)
@@ -504,8 +501,16 @@ internal fun EquipCard(w: EnkaWeapon, game: String, refinement: WeaponRefinement
                 repeat(3 - cells.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        if (traitDesc != null) {
+            // 버튼 글자 시작선을 콘텐츠 시작선에 맞춘다 — 버튼 좌우 여백만큼 왼쪽으로 당긴다.
+            GldsButton(
+                if (open) "특성 접기" else "특성 보기", { open = !open },
+                Modifier.padding(top = 4.dp).offset(x = -GldsSize.XS.padH),
+                variant = GldsVariant.Text, size = GldsSize.XS,
+            )
+        }
         if (open && traitDesc != null) {
-            Column(Modifier.padding(top = 16.dp)) {
+            Column(Modifier.padding(top = 4.dp)) {
                 if (traitName != null) {
                     Text(traitName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(4.dp))

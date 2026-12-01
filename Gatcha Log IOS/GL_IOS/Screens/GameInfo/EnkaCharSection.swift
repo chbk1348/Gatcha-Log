@@ -419,10 +419,7 @@ struct EnkaRosterPage: View {
                              },
                              camp: store.charCamp["\(game):\(c.id)"],
                              onNeedCamp: { id in store.loadCharCamp(game, id) },
-                             elementFxEnabled: store.charElementFx,
-                             // 고른 탭은 앱 실행 중에만 기억한다(상세 B안, 11/30 — 저장 안 함).
-                             initialTab: store.charDetailTab,
-                             onTabChange: { store.setCharDetailTab($0) })
+                             elementFxEnabled: store.charElementFx)
             }
             // 캐릭터별로 다른 뷰 — 재사용되면 직전 캐릭터의 유효옵션이 한 프레임 남는다.
             .id(c.id)
@@ -564,10 +561,7 @@ struct EnkaRosterPage: View {
                              },
                              camp: store.charCamp["\(game):\(c.id)"],
                              onNeedCamp: { id in store.loadCharCamp(game, id) },
-                             elementFxEnabled: store.charElementFx,
-                             // 고른 탭은 앱 실행 중에만 기억한다(상세 B안, 11/30 — 저장 안 함).
-                             initialTab: store.charDetailTab,
-                             onTabChange: { store.setCharDetailTab($0) })
+                             elementFxEnabled: store.charElementFx)
                     // 캐릭터별로 다른 뷰 — 재사용되면 직전 캐릭터의 유효옵션이 한 프레임 남는다.
                     .id(c.id)
             }
@@ -750,9 +744,6 @@ struct EnkaStatPage: View {
     /// 속성 연출 재생 여부(설정). 끄면 움직임 없이 속성 테두리만 남는다.
     /// 기본값을 두지 않는다 — 게임정보 첫 화면 진입점이 빠뜨려 설정을 꺼도 재생됐다(10/1).
     var elementFxEnabled: Bool
-    /// 처음 열 탭 — 앱 실행 중 마지막으로 고른 탭(기본 장비, 상세 B안 11/30 — 저장 안 함).
-    var initialTab: CharTab = .equip
-    var onTabChange: (CharTab) -> Void = { _ in }
 
     var body: some View {
         EnkaStatPageBody(
@@ -761,7 +752,6 @@ struct EnkaStatPage: View {
             refinement: refinement, onNeedRefinement: onNeedRefinement,
             camp: camp, onNeedCamp: onNeedCamp,
             elementFxEnabled: elementFxEnabled,
-            initialTab: initialTab, onTabChange: onTabChange,
         )
     }
 }
@@ -769,7 +759,7 @@ struct EnkaStatPage: View {
 /**
  캐릭터 상세(상세 B안 「히어로 + 탭」, 11/30) — Android `EnkaStatPage` 와 같은 구성.
  히어로 아래 16 → GLDS 탭 [스탯 | 장비 | 돌파] → 고른 탭 본문. 탭은 본문과 함께 흐른다(sticky 아님).
- 기본 탭은 장비, 고른 탭은 앱 실행 중에만 기억한다. 미공개(detailed=false)는 히어로 + 상태 칸만.
+ 열 때마다 스탯 탭(12/1 — 고른 탭을 기억하지 않는다). 미공개(detailed=false)는 히어로 + 상태 칸만.
  효과 · 정련 · 소속 조회는 탭 안이 아니라 **이 페이지**에서 건다 — 탭을 오가도 다시 부르지 않는다.
  */
 struct EnkaStatPageBody: View {
@@ -787,7 +777,6 @@ struct EnkaStatPageBody: View {
     /// 캐릭터 소속 — 도감에서 오는 값이라 늦게 올 수 있다. 오면 뱃지가 붙는다.
     var camp: String? = nil
     var onNeedCamp: (Int32) -> Void = { _ in }
-    var onTabChange: (CharTab) -> Void = { _ in }
 
     /// 유효옵션 판정과 성유물 점수 — **뷰가 만들어질 때 한 번** 낸다.
     ///
@@ -815,9 +804,7 @@ struct EnkaStatPageBody: View {
          onNeedRefinement: @escaping (Int32, Int32) -> Void = { _, _ in },
          camp: String? = nil,
          onNeedCamp: @escaping (Int32) -> Void = { _ in },
-         elementFxEnabled: Bool = true,
-         initialTab: CharTab = .equip,
-         onTabChange: @escaping (CharTab) -> Void = { _ in }) {
+         elementFxEnabled: Bool = true) {
         self.char = char
         self.game = game
         self.roster = roster
@@ -828,8 +815,7 @@ struct EnkaStatPageBody: View {
         self.camp = camp
         self.onNeedCamp = onNeedCamp
         self.elementFxEnabled = elementFxEnabled
-        self.onTabChange = onTabChange
-        _tab = State(initialValue: initialTab)
+        _tab = State(initialValue: .stats)
         let v = KeyStatRulesKt.resolveKeyStats(gameKey: game, char: char, overrides: overrides)
         self.verdict = v
         // 점수를 안 쓰는 게임(젠레스)은 **유효옵션도 쓰지 않는다.** 점수가 없으면 "무엇이 유효한가"를
@@ -1102,7 +1088,6 @@ struct EnkaStatPageBody: View {
             get: { allTabs.firstIndex(of: tab) ?? 1 },
             set: { i in
                 tab = allTabs[i]
-                onTabChange(allTabs[i])
             }
         )
     }
@@ -1284,7 +1269,8 @@ struct EnkaStatPageBody: View {
     /**
      장비 탭 ① 무기 — Android `EquipCard` 와 같은 값.
      아이콘 타일 48(반경 12 · #F2F4F6) · 이름 15 Bold · 메타 「Lv.90 · 재련 5」 12 · 아래 16 에 값/라벨 칸.
-     정련 효과는 오른쪽 「특성 보기」(GLDS 버튼 S Text)로 제자리에서 편다. 문장이 없으면 버튼도 없다.
+     정련 효과는 스탯 칸(없으면 이름 줄) 아래 「특성 보기」(GLDS 버튼 XS Text, 12/1 — 보상 「N개 더 보기」와 같은 위 4 · 시작선)로
+     바로 아래에 편다. 문장이 없으면 버튼도 없다.
      */
     private func equipCard(_ w: EnkaWeapon) -> some View {
         let trait = weaponTrait(w)
@@ -1299,13 +1285,16 @@ struct EnkaStatPageBody: View {
                         .foregroundStyle(GLGColor.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if trait.desc != nil {
-                    GldsButton(title: traitOpen ? "특성 접기" : "특성 보기", variant: .text, size: .s, fullWidth: false) {
-                        traitOpen.toggle()
-                    }
-                }
             }
             weaponCells(w)
+            if trait.desc != nil {
+                // 버튼 글자 시작선을 콘텐츠 시작선에 맞춘다 — 버튼 좌우 여백만큼 왼쪽으로 당긴다.
+                GldsButton(title: traitOpen ? "특성 접기" : "특성 보기", variant: .text, size: .xs, fullWidth: false) {
+                    traitOpen.toggle()
+                }
+                .padding(.top, 4)
+                .offset(x: -GldsSize.xs.padH)
+            }
             if traitOpen, let desc = trait.desc {
                 traitBlock(name: trait.name, desc: desc)
             }
@@ -1366,7 +1355,7 @@ struct EnkaStatPageBody: View {
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 16)
+        .padding(.top, 4)
     }
 
     /**

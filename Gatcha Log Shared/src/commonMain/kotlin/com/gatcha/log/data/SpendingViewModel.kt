@@ -309,9 +309,6 @@ class SpendingViewModel : ViewModel() {
         get() = appSettings.rosterSort
         set(v) { appSettings.rosterSort = v }
 
-    /** 캐릭터 상세에서 마지막으로 고른 탭(상세 B안, 11/30) — 앱 실행 중 메모리에만 둔다(저장 안 함, 재실행 시 장비). */
-    var charDetailTab: com.gatcha.log.data.api.CharTab = com.gatcha.log.data.api.CharTab.EQUIP
-
     /**
      * N6 과소비 넛지 판정 — 지출 저장 직전 호출. 경고가 필요하면 메시지, 아니면 null.
      * 우선순위: 게임별 한도 초과 예상 → 전체 예산 초과 예상 → 단건 큰 금액(평소치 초과).
