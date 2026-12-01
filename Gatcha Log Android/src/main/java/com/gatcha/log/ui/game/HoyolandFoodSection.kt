@@ -2,9 +2,10 @@
 // HoyolandSection.kt 에서 옮겼다(27.52.0).
 package com.gatcha.log.ui.game
 
+import com.gatcha.log.ui.components.GldsBottomSheet
+import com.gatcha.log.ui.components.GldsBadge
+import com.gatcha.log.ui.components.GldsBadgeTone
 import com.gatcha.log.ui.components.gldsToastObstacle
-import com.gatcha.log.ui.components.GldsToastLayer
-import com.gatcha.log.ui.components.LightSystemBarsInWindow
 import com.gatcha.log.ui.game.hoyoland.HoyolandListText
 import com.gatcha.log.ui.theme.toColor
 import androidx.compose.foundation.background
@@ -57,7 +58,7 @@ fun HoyolandFoodContent(e: HoyolandEvent) {
         // 빈 상태도 카드 없이 글만(10/1).
         HoyolandSectionBox {
                 Text("메뉴는 아직 공개 전이에요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "게임별 푸드존·푸드트럭 메뉴가 나오면 이 자리에 채워져요.",
                     fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp,
@@ -78,7 +79,7 @@ fun HoyolandFoodContent(e: HoyolandEvent) {
                 // "앱이 틀렸다"가 아니라 "바뀌었구나"로 읽히게 하는 한 줄이다.
                 Text(
                     "가격·구성은 공식 공지 기준이에요. 현장 사정으로 바뀔 수 있어요.",
-                    fontSize = 12.sp, color = TextThird, lineHeight = 17.sp,   // 11 → 12(10/1)
+                    fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp,   // 보조 12 #6C727A(11/30)
                 )
             }
         }
@@ -110,14 +111,7 @@ private fun HoyolandFoodCard(e: HoyolandEvent, p: HoyolandProgram) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (game.isNotBlank()) {
-                    Text(
-                        e.stageLabel(game),
-                        fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = c,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    )
+                    HoyolandGameBadge(e.stageLabel(game), c)
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
@@ -125,7 +119,7 @@ private fun HoyolandFoodCard(e: HoyolandEvent, p: HoyolandProgram) {
                     fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary,   // 섹션 제목 17(10/1)
                 )
                 Spacer(Modifier.weight(1f))
-                if (menuCount > 0) HoyolandInfoBadge("${menuCount}종", TextSecondary)
+                if (menuCount > 0) GldsBadge("${menuCount}종")
             }
             HoyolandText.foodBlocks(p.desc).forEach { block ->
                 Spacer(Modifier.height(12.dp))
@@ -136,17 +130,17 @@ private fun HoyolandFoodCard(e: HoyolandEvent, p: HoyolandProgram) {
                     // 둘이라는 사실이 안 보여, 아래 메뉴가 어느 가게 것인지 흐려진다.
                     HoyolandFoodKind.SHOP ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(3.dp).height(13.dp).clip(RoundedCornerShape(2.dp)).background(c))
-                            Spacer(Modifier.width(7.dp))
+                            Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(c))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 block.text,
-                                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                                lineHeight = 18.sp,
+                                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,   // 줄 제목 14(11/30)
+                                lineHeight = 20.sp,
                             )
                         }
                     // 안내 문단도 여러 줄 글이다 — 줄바꿈 · 목록 줄을 다른 화면과 같이 그린다(10/6).
                     HoyolandFoodKind.NOTE ->
-                        HoyolandListText(block.text, fontSize = 12.5.sp, color = TextSecondary, lineHeight = 19.sp)
+                        HoyolandListText(block.text, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)   // 안내 13(11/30)
                     // 메뉴는 **헤어라인으로 나눈 목록**이다(10/1) — 회색 메뉴판 면을 걷었다. 첫 줄 위에도 헤어라인을
                     // 그어 소제목·안내 문장과 "어디서부터 파는 것인가" 의 경계를 남긴다.
                     HoyolandFoodKind.MENU -> Column(Modifier.fillMaxWidth()) {
@@ -184,14 +178,15 @@ private fun HoyolandFoodCard(e: HoyolandEvent, p: HoyolandProgram) {
                                         if (row.price.isNotBlank()) {
                                             Spacer(Modifier.width(10.dp))
                                             Text(
-                                                row.price, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c,   // 13 → 15(10/1)
+                                                // 값 15 Bold 먹색 — 굿즈 · DIY 가격과 같은 규칙(11/30 QA, 게임색 원색 글자를 걷었다).
+                                                row.price, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
                                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                             )
                                         }
                                     }
                                     if (row.sub.isNotBlank()) {
-                                        Spacer(Modifier.height(3.dp))
-                                        HoyolandListText(row.sub, fontSize = 12.5.sp, color = TextThird, lineHeight = 17.sp)
+                                        Spacer(Modifier.height(4.dp))
+                                        HoyolandListText(row.sub, fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp)   // 보조 12(11/30)
                                     }
                                 }
                             }
@@ -201,7 +196,8 @@ private fun HoyolandFoodCard(e: HoyolandEvent, p: HoyolandProgram) {
             }
             if (p.deadline.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                HoyolandInfoBadge(p.deadline, c)
+                // 마감 — 지나면 Neutral, 아직이면 Accent(11/30, GLDS 정보 뱃지).
+                GldsBadge(p.deadline, tone = if (e.isDeadlinePast(p.deadline)) GldsBadgeTone.Neutral else GldsBadgeTone.Accent)
             }
         }
 }
@@ -210,31 +206,28 @@ private fun HoyolandFoodCard(e: HoyolandEvent, p: HoyolandProgram) {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun HoyolandPhotoSheet(label: String, color: Color, title: String, price: String, url: String, onDismiss: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    GldsBottomSheet(
+        onDismiss = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
     ) {
         // 시트는 별도 창 — 토스트도 이 창 위에 그린다(GLDS 2.1 토스트, 10/15).
-        GldsToastLayer {
-        LightSystemBarsInWindow()
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp)).background(CartRowBg)) {
                 HoyolandZoomableImage(url, title)
             }
             Spacer(Modifier.height(12.dp))
             if (label.isNotBlank()) {
-                HoyolandSheetBadge(label, color)
-                Spacer(Modifier.height(7.dp))
+                HoyolandGameBadge(label, color)
+                Spacer(Modifier.height(8.dp))
             }
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 24.sp)
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 24.sp)   // 시트 제목 17 Bold(11/30)
             if (price.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text(price, fontSize = 20.sp, fontWeight = FontWeight.Black, color = color)
+                // 가격은 먹색 — 메뉴 · 굿즈 가격과 같은 규칙(11/30 Mia, 게임색 원색을 걷었다).
+                Text(price, fontSize = 20.sp, fontWeight = FontWeight.Black, color = TextPrimary)
             }
             Spacer(Modifier.height(18.dp))
             com.gatcha.log.ui.components.GldsButton("닫기", onClick = onDismiss, modifier = Modifier.fillMaxWidth().gldsToastObstacle(), variant = com.gatcha.log.ui.components.GldsVariant.Secondary)
-        }
         }
     }
 }

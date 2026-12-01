@@ -74,6 +74,9 @@ struct GLGBadge: View {
 /// **GLDS 탭 2.1**(10/15 탭 시안 C 「회색 트랙 · 흰 알약」) — Android `GldsTabs` 와 같은 값.
 /// 트랙 #F2F4F6 · 반경 14 · 안쪽 3 · 칸 40(서브라벨 52) · 알약은 헤더 · 툴바와 같은 흰 면(안쪽 1 #F0F0F0 · 그림자 6% · 10 · y2) 반경 11 ·
 /// 라벨 14(선택 Bold 짙은 강조색, 아니면 SemiBold #6C727A) · 서브 12. 2.0 의 Primary · Neutral 둘을 규칙 하나로 합쳤다(10/15 지시).
+/// **11/29 Thin**(사용자 지시) — 칸 40 → 28 · 트랙 46 → 34(서브라벨 칸 52 → 40 · 트랙 46) · 반경 14/11 → 12/9(알약 = 트랙 − 안쪽 3).
+/// 같은 날 실기기 확인 뒤 칸 34 · 트랙 40(서브라벨 칸 46 · 트랙 52) · 반경 14/11 로 재조정(사용자 지시).
+/// 크기 인자를 두지 않고 앱 전체 값을 바꿨다. 라벨 · 알약 면 · 그림자는 그대로. 누름 영역 = 칸(28).
 struct GldsTabs: View {
     let labels: [String]
     /// 라벨 아래 붙는 작은 둘째 줄(요일 등). 주면 칸이 두 줄 높이가 된다.
@@ -83,7 +86,7 @@ struct GldsTabs: View {
     @Binding var selection: Int
     @Environment(\.glgAccent) private var accent
 
-    private var height: CGFloat { subLabels == nil ? 40 : 52 }
+    private var height: CGFloat { subLabels == nil ? 34 : 46 }
     private var sel: Int { min(max(selection, 0), max(labels.count - 1, 0)) }
     private var selText: Color {
         if let c = selectedColors, sel < c.count { return c[sel] }

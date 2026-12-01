@@ -99,6 +99,14 @@ struct GldsButtonStyle: ButtonStyle {
     @Environment(\.glgAccent) private var accent
     @Environment(\.isEnabled) private var enabled
 
+    /// 누름 영역 — 높이가 44 미만(S 36 · XS 28)이면 세로로만 44 까지 넓힌다(12/1). 레이아웃 · 눌림 면은 원래 크기.
+    /// Android 는 Compose 가 최소 터치 타깃(48)으로 넓혀 따로 두지 않는다.
+    private var hitShape: AnyShape {
+        size.height < 44
+            ? AnyShape(Rectangle().scale(x: 1, y: 44 / size.height))
+            : AnyShape(RoundedRectangle(cornerRadius: size.radius, style: .continuous))
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && enabled
         let (base, fg): (Color, Color) = switch variant {
@@ -108,7 +116,7 @@ struct GldsButtonStyle: ButtonStyle {
         case .inverse: (GLGColor.textPrimary, .white)
         case .danger: (GLGColor.dangerBackground, GLGColor.dangerText)
         case .onTint: (.white, accent.deep)
-        case .text: (pressed ? accent.primary.opacity(0.08) : .clear, accent.primary)
+        case .text: (pressed ? accent.primary.opacity(0.08) : .clear, accent.deep)
         }
         let dims = pressed && variant != .secondary && variant != .text
         let bg: Color = !enabled && variant != .text ? Color(hex: 0xFFD8D8DE) : base
@@ -116,7 +124,7 @@ struct GldsButtonStyle: ButtonStyle {
             .foregroundStyle(enabled ? fg : GLGColor.textSecondary)
             .background(bg, in: RoundedRectangle(cornerRadius: size.radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size.radius, style: .continuous).fill(.black.opacity(dims ? 0.08 : 0)))
-            .contentShape(RoundedRectangle(cornerRadius: size.radius, style: .continuous))
+            .contentShape(hitShape)
             .scaleEffect(pressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: pressed)
     }
@@ -136,12 +144,18 @@ struct GldsChipLabel: View {
     var removable: Bool = false
     /// 선택색 — 게임 칩처럼 칸 자체가 색을 갖는 자리. nil 이면 강조색(글자는 deep).
     var color: Color? = nil
+    /// 선택 글자색만 따로 — 엔드콘텐츠 모드 칩(27.60.0)은 면은 게임색 12%, 글자는 히어로 글자색. nil 이면 [color] · deep(Android 와 같다).
+    var selectedContentColor: Color? = nil
+    /// 글자 앞 점(지름 8 · 글자까지 6) — 보유 캐릭터 필터 시트의 속성 칩(11/30). nil 이면 없음. Android `dot` 과 같다.
+    var dot: Color? = nil
     @Environment(\.glgAccent) private var accent
 
     var body: some View {
         let tint = color ?? accent.primary
-        let fg = selected ? (color ?? accent.deep) : GLGColor.textPrimary
+        let fg = selected ? (selectedContentColor ?? color ?? accent.deep) : GLGColor.textPrimary
         HStack(spacing: 4) {
+            // 점 → 글자 6 = 간격 4 + 2.
+            if let dot { Circle().fill(dot).frame(width: 8, height: 8).padding(.trailing, 2) }
             Text(label).font(.pretendard(size: 14, weight: selected ? .bold : .semibold)).lineLimit(1)
             if dropdown { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(selected ? fg : GLGColor.textSecondary) }
             if removable { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
@@ -149,8 +163,11 @@ struct GldsChipLabel: View {
         .foregroundStyle(fg)
         .padding(.horizontal, 16)
         .frame(height: 40)
-        .background(selected ? tint.opacity(0.12) : Color.white, in: Capsule())
-        .overlay(Capsule().strokeBorder(selected ? Color.clear : Color(hex: 0xFFE3E5EA), lineWidth: 1))
+        // 색끼리 섞지 않고 불투명도만 옮긴다(Android GldsChip 과 같다) — 반투명 12% ↔ 흰 면 · clear(투명 검정) ↔ 회색 테두리를
+        // 색으로 보간하면 중간에 진한 면 · 검은 테두리가 비쳐 이전 칩에 잔상이 남는다.
+        .background(Capsule().fill(tint.opacity(0.12)).opacity(selected ? 1 : 0))
+        .background(Capsule().fill(Color.white).opacity(selected ? 0 : 1))
+        .overlay(Capsule().strokeBorder(Color(hex: 0xFFE3E5EA), lineWidth: 1).opacity(selected ? 0 : 1))
         .contentShape(Capsule())
         .animation(.easeOut(duration: 0.15), value: selected)
     }
@@ -162,10 +179,12 @@ struct GldsChip: View {
     var dropdown: Bool = false
     var removable: Bool = false
     var color: Color? = nil
+    var selectedContentColor: Color? = nil
+    var dot: Color? = nil
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            GldsChipLabel(label: label, selected: selected, dropdown: dropdown, removable: removable, color: color)
+            GldsChipLabel(label: label, selected: selected, dropdown: dropdown, removable: removable, color: color, selectedContentColor: selectedContentColor, dot: dot)
         }
         .buttonStyle(GldsChipPress())
     }
@@ -174,6 +193,50 @@ struct GldsChip: View {
 private struct GldsChipPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. Android `GldsBadge` 와 같은 값.
+// 높이 20 고정 · 반경 6 · 좌우 7 · 12. neutral 은 #F2F4F6 면 + #4A5159 SemiBold, accent 는 강조색 12% 면 + deep Bold.
+// 말줄임 없음 — 여러 개는 FlowLayout(spacing 6 · lineSpacing 6)으로 감싼다.
+// ════════════════════════════════════════════════════════════════════════════
+
+/// gold 는 풀돌파 「풀돌」(12/1) — 등급 금 #D8A12E 14% 면 + #7A5810 Bold.
+enum GldsBadgeTone { case neutral, accent, gold }
+
+struct GldsBadge: View {
+    let label: String
+    var tone: GldsBadgeTone = .neutral
+    /// 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30 · gold 는 #FAF2E2, 12/1). nil 이면 톤의 면(Android `surface` 와 같다).
+    var surface: Color? = nil
+    @Environment(\.glgAccent) private var accent
+
+    private var fill: Color {
+        switch tone {
+        case .accent: accent.primary.opacity(0.12)
+        case .gold: Color(hex: 0xFFD8A12E).opacity(0.14)
+        case .neutral: Color(hex: 0xFFF2F4F6)
+        }
+    }
+
+    private var ink: Color {
+        switch tone {
+        case .accent: accent.deep
+        case .gold: Color(hex: 0xFF7A5810)
+        case .neutral: Color(hex: 0xFF4A5159)
+        }
+    }
+
+    var body: some View {
+        Text(label)
+            .font(.pretendard(size: 12, weight: tone == .neutral ? .semibold : .bold))
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(surface ?? fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 

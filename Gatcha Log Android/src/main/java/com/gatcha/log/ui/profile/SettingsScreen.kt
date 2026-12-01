@@ -329,7 +329,7 @@ fun SettingsScreen(viewModel: SpendingViewModel, onBack: () -> Unit) {
                     viewModel.setSpendingCompact(it)
                 }
                 SetHair()
-                NotifyRow(Icons.Default.Bolt, Tint.pink.first, Tint.pink.second, "캐릭터 속성 연출", "캐릭터 상세에 들어갈 때 속성 효과를 한 번 재생", charElementFx) {
+                NotifyRow(Icons.Default.Bolt, Tint.pink.first, Tint.pink.second, "캐릭터 속성 연출", "캐릭터 상세의 속성 효과와 풀돌파 캐릭터 빛 연출을 재생", charElementFx) {
                     viewModel.setCharElementFx(it)
                 }
                 SetHair()
@@ -1366,13 +1366,15 @@ private fun BuildVariantChip() {
         isDebug -> Color(0xFFFF7A45)
         else -> LocalAccent.current
     }
-    Surface(color = color.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
-        Text(
-            label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+    // 크기는 GldsBadge 틀(높이 20 · 반경 6 · 좌우 7 · 12 Bold), 색은 빌드별 그대로.
+    Box(
+        Modifier
+            .height(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.15f))
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, softWrap = false)
     }
 }

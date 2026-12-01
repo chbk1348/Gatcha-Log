@@ -2,13 +2,11 @@ package com.gatcha.log.ui.game
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -19,7 +17,6 @@ import com.gatcha.log.data.MonthlyLedger
 import com.gatcha.log.ui.components.GameTagSize
 import com.gatcha.log.ui.components.GlgGameTag
 import com.gatcha.log.ui.theme.LocalAccent
-import com.gatcha.log.ui.theme.ProgressEmpty
 import com.gatcha.log.ui.theme.TextSecondary
 import com.gatcha.log.ui.theme.toColor
 import com.gatcha.log.util.num
@@ -69,16 +66,15 @@ internal fun LedgerCard(ledger: MonthlyLedger, modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 내역 글자 12/11 → 13/12(10/1) — 흰 바탕 전폭에서 읽기 쉽게.
-                    Text(e.action, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text(num(e.num), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    // 비중 줄 규격(GLDS) — 이름 14 · 금액 15 Bold · 막대 6 (전투 진행 막대와 같은 모양).
+                    Text(e.action, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(num(e.num), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
                     Text("${e.percent}%", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.width(36.dp), textAlign = TextAlign.End)
                 }
-                LinearProgressIndicator(
-                    progress = { (e.percent / 100f).coerceIn(0f, 1f) },
-                    color = ledger.gameColor.toColor(), trackColor = ProgressEmpty,
-                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
-                )
+                Box(Modifier.fillMaxWidth().height(6.dp).background(TrackColor, RoundedCornerShape(3.dp))) {
+                    Box(Modifier.fillMaxWidth((e.percent / 100f).coerceIn(0f, 1f)).fillMaxHeight().background(ledger.gameColor.toColor(), RoundedCornerShape(3.dp)))
+                }
             }
         }
     }

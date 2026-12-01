@@ -231,9 +231,10 @@ class HomeLogicTest {
     @Test
     fun buildAlertsEmitsNearBudgetAndAttendance() {
         val alerts = HomeLogic.buildAlerts(9_000, 10_000, emptyList(), emptyList(), emptySet(), "2026-7", now)
-        assertEquals(HomeAlertKind.BUDGET_NEAR, alerts.first().kind)
-        assertEquals("이번 달 예산의 90%를 사용했어요", alerts.first().message)
-        val attendance = alerts.last()
+        // 묶음 순서(지금 할 일 → 예산)라 출석이 앞이다.
+        assertEquals(HomeAlertKind.BUDGET_NEAR, alerts.last().kind)
+        assertEquals("이번 달 예산의 90%를 사용했어요", alerts.last().message)
+        val attendance = alerts.first()
         assertEquals(HomeAlertKind.ATTENDANCE, attendance.kind)
         assertTrue(attendance.key.startsWith("attendance:"))
         assertEquals("오늘 출석체크가 ${GameData.attendanceGames.size}개 남아있어요", attendance.message)
@@ -251,6 +252,110 @@ class HomeLogicTest {
     fun buildAlertsLabelsDDayForBannerEndingToday() {
         val alerts = HomeLogic.buildAlerts(0, 0, emptyList(), listOf(banner("오늘", 0)), GameData.attendanceGames.map { it.key }.toSet(), "2026-7", now)
         assertEquals("오늘 픽업 배너 종료 D-DAY", alerts.single().message)
+    }
+
+    @Test
+    fun buildAlertsSortsByGroupAndKeepsOldKeyFormats() {
+        val gi = Game.GENSHIN
+        val alerts = HomeLogic.buildAlerts(
+            monthlyTotal = 312_000, budget = 300_000, gameOverBudget = listOf(gi.shortName),
+            banners = listOf(banner("늦은", 3), banner("이른", 1)), attendanceToday = emptySet(),
+            monthKey = "2026-12", nowMillis = now,
+            attendanceGames = listOf(gi),
+            resins = listOf(ResinAlert(gi.shortName, "레진", 200, 200, "", full = true)),
+            combats = listOf(CombatDeadline("스타레일", "혼돈의 기억", 9, 12, 2, endMillis = now + 2 * day)),
+            gameSpends = listOf(GameSpend(gi, 56_000, 50_000)),
+        )
+        assertEquals(
+            listOf(HomeAlertGroup.NOW, HomeAlertGroup.NOW, HomeAlertGroup.BUDGET, HomeAlertGroup.BUDGET,
+                HomeAlertGroup.SCHEDULE, HomeAlertGroup.SCHEDULE, HomeAlertGroup.SCHEDULE),
+            alerts.map { it.group },
+        )
+        // 예전 키 형식은 그대로(지운 알림 보존), 새 종류는 기간을 키에 담는다. 일정 묶음은 남은 일수 순.
+        val dayKey = DateUtil.hoyoDayKey(now)
+        assertEquals(
+            listOf(
+                "attendance:$dayKey", "resin:${gi.shortName}:$dayKey",
+                "budget_over:2026-12", "budget_game_over:${gi.shortName}:2026-12",
+                "banner:이른:${now + day}", "combat:스타레일:혼돈의 기억:${now + 2 * day}", "banner:늦은:${now + 3 * day}",
+            ),
+            alerts.map { it.key },
+        )
+        assertEquals(listOf(HomeAlertGroup.NOW, HomeAlertGroup.BUDGET, HomeAlertGroup.SCHEDULE), HomeLogic.groupAlerts(alerts).map { it.group })
+
+        val attend = alerts[0]
+        assertEquals("오늘 출석 체크", attend.title); assertEquals("${gi.shortName} 남음", attend.sub); assertEquals("", attend.value)
+        val resin = alerts[1]
+        assertEquals("${gi.shortName} 레진", resin.title); assertEquals("가득 참", resin.sub)
+        assertEquals("200", resin.value); assertEquals("/ 200", resin.valueMax)
+        val total = alerts[2]
+        assertEquals("이번 달 예산", total.title)
+        assertEquals("312,000 / 300,000원 · 12,000원 넘음", total.sub)
+        assertEquals("104%", total.value); assertEquals(HomeAlertTone.OVER, total.tone); assertEquals(1f, total.barRatio)
+        val perGame = alerts[3]
+        assertEquals("${gi.shortName} 이번 달 한도", perGame.title)
+        assertEquals("56,000 / 50,000원 · 6,000원 넘음", perGame.sub)
+        assertEquals("112%", perGame.value); assertEquals(HomeAlertTone.OVER, perGame.tone)
+        val pickup = alerts[4]
+        assertEquals("이른 픽업 배너 종료", pickup.title)
+        assertTrue(pickup.sub.startsWith("${gi.shortName} v6.6 · "))
+        assertEquals("D-1", pickup.dDayLabel); assertTrue(pickup.dDayHot)
+        val combat = alerts[5]
+        assertEquals("혼돈의 기억", combat.title)
+        assertTrue(combat.sub.startsWith("스타레일 · 별 9/12 · ") && combat.sub.endsWith(" 마감"))
+        assertEquals(2, combat.dDay)
+    }
+
+    @Test
+    fun buildAlertsNearBudgetIsWarnWithRemaining() {
+        val a = HomeLogic.buildAlerts(276_000, 300_000, emptyList(), emptyList(), GameData.attendanceGames.map { it.key }.toSet(), "2026-12", now)
+            .single()
+        assertEquals("276,000 / 300,000원 · 24,000원 남음", a.sub)
+        assertEquals("92%", a.value); assertEquals(HomeAlertTone.WARN, a.tone); assertEquals(0.92f, a.barRatio!!, 0.0001f)
+        assertNull(a.dDay)
+    }
+
+    @Test
+    fun alertDDayLabelSaysDDayAtZero() {
+        // 게임 일정 D-day 알약과 같은 문구.
+        val a = HomeLogic.buildAlerts(0, 0, emptyList(), listOf(banner("오늘", 0)), GameData.attendanceGames.map { it.key }.toSet(), "2026-7", now).single()
+        assertEquals("D-DAY", a.dDayLabel)
+        assertTrue(a.dDayHot)
+    }
+
+    @Test
+    fun alertOverBudgetPercentRoundsUp() {
+        // 넘었으면 올림 — 내림이면 100,500 / 100,000 이 「100%」라 넘은 게 안 읽힌다. 전체 · 게임별 둘 다.
+        val gi = Game.GENSHIN
+        val alerts = HomeLogic.buildAlerts(
+            monthlyTotal = 100_500, budget = 100_000, gameOverBudget = listOf(gi.shortName), banners = emptyList(),
+            attendanceToday = GameData.attendanceGames.map { it.key }.toSet(), monthKey = "2026-12", nowMillis = now,
+            gameSpends = listOf(GameSpend(gi, 50_001, 50_000)),
+        )
+        assertEquals(listOf("101%", "101%"), alerts.map { it.value })
+        // 딱 맞으면 넘은 게 아니다 — 내림 그대로 100%, 거의 톤.
+        val exact = HomeLogic.buildAlerts(100_000, 100_000, emptyList(), emptyList(), GameData.attendanceGames.map { it.key }.toSet(), "2026-12", now).single()
+        assertEquals("100%", exact.value); assertEquals(HomeAlertTone.WARN, exact.tone)
+        // 넘지 않았으면 내림 — 89.99% 는 90% 경고가 아니다.
+        assertTrue(HomeLogic.buildAlerts(89_999, 100_000, emptyList(), emptyList(), GameData.attendanceGames.map { it.key }.toSet(), "2026-12", now).isEmpty())
+    }
+
+    @Test
+    fun resinAlertSubRoundsHoursUp() {
+        fun sub(fullAt: Long) = HomeLogic.buildAlerts(
+            0, 0, emptyList(), emptyList(), GameData.attendanceGames.map { it.key }.toSet(), "2026-12", now,
+            resins = listOf(ResinAlert("원신", "레진", 190, 200, "", full = false, fullAtMillis = fullAt)),
+        ).single().sub
+        val hour = 3_600_000L
+        assertEquals("약 3시간 뒤 가득", sub(now + 3 * hour))       // 딱 3시간 = 3
+        assertEquals("약 4시간 뒤 가득", sub(now + 3 * hour + 1))   // 조금이라도 넘으면 올림
+        assertEquals("약 1시간 뒤 가득", sub(now + 1))
+        assertEquals("", sub(0L))                                    // 가득 찰 시각을 모르면 지어내지 않는다
+    }
+
+    @Test
+    fun groupAlertsOfEmptyIsEmpty() {
+        assertEquals(emptyList(), HomeLogic.groupAlerts(emptyList()))
     }
 
     // ── 전투 콘텐츠 시즌 마감 ────────────────────────────────────────────────

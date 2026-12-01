@@ -63,3 +63,14 @@ data class StageSlot(
 
 /** 행사 하루치. [ymd] 는 `yyyy-MM-dd`. */
 data class HoyolandDay(val ymd: String, val slots: List<HoyolandSlot>)
+
+/**
+ * 다음 무대까지의 표기([HoyolandEvent.nextStageWait]) — 히어로 큰 숫자 [number] + 단위 [unit], 떠 있는 바 키커 [kicker].
+ * 60분 미만이면 남은 분("40" · "분 뒤 다음 무대"), 그 이상이면 시각("09:00" · "다음 무대").
+ */
+data class HoyolandNextStageWait(
+    val slot: StageSlot,
+    val number: String,
+    val unit: String,
+    val kicker: String,
+)

@@ -15,9 +15,9 @@ import Shared
 
 /// 목업 색 — 장바구니 줄 바탕과 '가격 미정' 안내.
 private let GLGCartRowBg = Color(hex: 0xFFF7F8FA)
-private let GLGWarnBg = Color(hex: 0xFFFFF6E0)
-private let GLGWarnText = Color(hex: 0xFF8A6A1E)
-private let GLGTextThird = Color(hex: 0xFF98A0AB)
+// 경고 — GLDS warningBackground · warningText(11/30, #FFF6E0 · #8A6A1E 에서 옮김).
+private let GLGWarnBg = GLGColor.warningBackground
+private let GLGWarnText = GLGColor.warningText
 private let GLGDanger = Color(hex: 0xFFD8574A)
 /// 보상 면 — **게임색이 아니라 한 가지 색으로 통일한다.** 부스 목록을 훑을 때 "받는 게 있는 곳" 이
 /// 한눈에 걸려야 하는데, 게임색을 쓰면 그 줄이 게임 배지와 섞여 보상인지 소속인지 흐려진다.
@@ -48,6 +48,10 @@ struct HoyolandGoodsView: View {
     @State private var wide = false
     /// 펼친 iPhone Duo 의 경첩 — 두 칸 사이 빈틈을 접힘선에 맞춘다([glgHinge]).
     @State private var hinge: GLGHinge? = nil
+    /// '추가' FAB 를 감추는 키 — 화면(인스턴스)마다 고유하다(HoyolandDetailView.fabKey 와 같은 이유).
+    @State private var fabKey = "hoyolandGoods-\(UUID().uuidString)"
+    /// 이 화면이 지금 보이는가 — 장바구니 밑에 깔린 동안 키를 넣지 않게 막는다.
+    @State private var isVisible = false
 
     /// 굿즈 격자의 두 칸 — 경첩이 있으면 왼쪽 칸이 **접힘선 앞까지**이고 빈틈이 경첩 폭이다.
     /// 없으면(iPad · 접은 듀오) 반반으로 나눈다.
@@ -87,7 +91,8 @@ struct HoyolandGoodsView: View {
                         set: { gameFilter = $0 == 0 ? nil : games[$0 - 1] }
                     )
                 )
-                .padding(.horizontal, wide ? 24 : 20).padding(.bottom, 10)
+                // 위 0 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, Android 와 같다.
+                .padding(.horizontal, wide ? 24 : 20).padding(.top, 8).padding(.bottom, 10)
                 .glgReadableWidth(wide ? HoyolandWideMaxWidth : 640)
             }
             // 붙박이 탭이 서면 탭이 아래 10 을 이미 두므로 첫 섹션 위를 12 로 줄인다(10/1).
@@ -160,24 +165,30 @@ struct HoyolandGoodsView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // 지금 목록 기준으로 센다 — 목록에서 빠진 이름만 남은 장바구니로 「담은 0종 · 0원」 바가 서지 않게.
             if hasCartLines {
-                goodsBar(cart).gldsToastObstacle().transition(.move(edge: .bottom).combined(with: .opacity))
+                // 토스트의 가리는 것은 바 부품(GldsFloatingBar)이 바 면에 스스로 건다.
+                goodsBar(cart).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(GLGMotion.standard(), value: hasCartLines)
         // 하단 바가 떠 있는 동안만 '추가' FAB 를 감춘다 — 자리가 겹쳐 「장바구니」 버튼이
-        // '+' 에 가린다(iOS 18~25 는 FAB 가 TabView 바깥 오버레이라 그냥 두면 덮는다).
+        // '+' 에 가린다(iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 덮는다).
         // 담은 게 없으면 바가 없으므로 FAB 는 그대로 둔다.
-        .onAppear { store.hidesAddButton = hasCartLines }
-        .onDisappear { store.hidesAddButton = false }
-        .onChange(of: hasCartLines) { _, shown in store.hidesAddButton = shown }
+        // 키는 화면마다 따로 — 상세의 떠 있는 바와 서로 덮지 않는다(SpendingStore.setHidesAddButton).
+        // 장바구니가 위에 push 된 동안엔 담은 게 바뀌어도 넣지 않는다 — 돌아올 때 onAppear 가 맞춘다.
+        .onAppear {
+            isVisible = true
+            store.setHidesAddButton(hasCartLines, by: fabKey)
+        }
+        .onDisappear {
+            isVisible = false
+            store.setHidesAddButton(false, by: fabKey)
+        }
+        .onChange(of: hasCartLines) { _, shown in
+            if isVisible { store.setHidesAddButton(shown, by: fabKey) }
+        }
         // 흰 바탕(10/1) — Android SectionPage(flat) 와 같다.
         .background(Color.white)
-        // iOS 18 아이폰 GLDS 헤더(10/15) — 이용 안내 원(아래 툴바와 같은 조건).
-        .glgPageTitle("굿즈 목록") {
-            if !event.goodsGuide.isEmpty {
-                GldsHeaderCircleButton(icon: "IconInfo", label: "굿즈존 이용 안내") { showGuide = true }
-            }
-        }
+        .glgPageTitle("굿즈 목록")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showCart) {
             HoyolandCartView(event: event, store: store)
@@ -205,15 +216,15 @@ struct HoyolandGoodsView: View {
         // 카드를 걷었다(10/1) — 섹션 여백은 호출부(hoyolandSection)가 건다.
         return HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("가격대").font(.pretendard(size: 12.5, weight: .bold))   // 11.5 → 12.5(10/1)
+                    Text("가격대").font(.pretendard(size: 12, weight: .bold))   // 지표 줄 라벨 12 · 값 15 Bold(11/30)
                         .foregroundStyle(GLGColor.textSecondary)
                     Text(range.components(separatedBy: " · ").first ?? range)
-                        .font(.pretendard(size: 16, weight: .black)).monospacedDigit()
+                        .font(.pretendard(size: 15, weight: .bold)).monospacedDigit()
                         .foregroundStyle(GLGColor.textPrimary)
                 }
                 Spacer(minLength: 0)
                 Text(range.components(separatedBy: " · ").dropFirst().joined(separator: " · "))
-                    .font(.pretendard(size: 12)).foregroundStyle(GLGTextThird)   // 11 → 12(10/1)
+                    .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)   // 11 → 12(10/1)
             }
     }
 
@@ -238,7 +249,7 @@ struct HoyolandGoodsView: View {
             // 흰 바탕 사진이 흰 페이지에 녹지 않게 사진 테두리는 남긴다(카드 면이 아니라 사진 틀이다).
             if !item.imageUrl.isEmpty {
                 GLGRemoteImage(url: URL(string: item.imageUrl), side: 48, contentMode: .fit) { Color.clear }
-                    .padding(3)
+                    .padding(4)
                     .frame(width: 48, height: 48)
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -253,14 +264,14 @@ struct HoyolandGoodsView: View {
                     }
             } else {
                 Text(label)
-                    .font(.pretendard(size: 9.5, weight: .black))
-                    .foregroundStyle(c)
+                    .font(.pretendard(size: 12, weight: .bold))   // 보조 12(11/30, 9.5 Black → 12 Bold)
+                    .foregroundStyle(hoyoReadable(c, face: 0.12))   // 12% 면 대비 4.5(11/30 QA)
                     .multilineTextAlignment(.center).lineLimit(2)
-                    .padding(.horizontal, 3)
+                    .padding(.horizontal, 4)
                     .frame(width: 48, height: 48)
                     .background(c.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(item.name).font(.pretendard(size: 15, weight: .bold))   // 13 → 15(10/1)
                     .foregroundStyle(GLGColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -275,18 +286,17 @@ struct HoyolandGoodsView: View {
                 let subtotal = quantity > 0 ? item.price * Int32(quantity) : item.price
                 HStack(alignment: .lastTextBaseline, spacing: 6) {
                     Text(item.price > 0 ? event.wonLabel(v: subtotal) : "미정")
-                        .font(.pretendard(size: item.price > 0 ? 16 : 13, weight: .black)).monospacedDigit()
+                        // 값 15 Bold(11/30). 「미정」은 값이 아니라 보조 글자 13
+                        .font(.pretendard(size: item.price > 0 ? 15 : 13, weight: .bold)).monospacedDigit()
                         .contentTransition(.numericText(value: Double(subtotal)))
                         .animation(GLGMotion.standard(), value: subtotal)
-                        // 담은 뒤의 소계는 강조색 — "내가 쓰기로 한 돈" 이다. 담기 전 단가는 먹색.
-                        .foregroundStyle(item.price <= 0 ? GLGTextThird
-                                         : (quantity > 0 ? accent.primary : GLGColor.textPrimary))
-                        .animation(GLGMotion.standard(), value: quantity > 0)
+                        // 담아도 가격은 먹색 그대로(11/30 시안 S2) — 담은 줄은 뒤의 「단가 × 수량」 보조 줄이 알린다.
+                        .foregroundStyle(item.price <= 0 ? GLGColor.textSecondary : GLGColor.textPrimary)
                     // 담은 뒤에만 단가×수량을 뒤에 받친다 — 소계가 어떻게 나온 값인지 보여준다.
                     if quantity > 0 && item.price > 0 {
                         Text("\(event.wonLabel(v: item.price)) × \(quantity)")
                             .font(.pretendard(size: 12)).monospacedDigit()   // 11 → 12(10/1)
-                            .foregroundStyle(GLGTextThird)
+                            .foregroundStyle(GLGColor.textSecondary)
                     }
                 }
                 .padding(.top, 2)
@@ -295,7 +305,7 @@ struct HoyolandGoodsView: View {
                 if !meta.isEmpty {
                     // 구성품이 긴 품목(테마 패키지)은 note 안에 줄바꿈이 들어 있어 두 줄이 된다.
                     Text(meta).font(.pretendard(size: 12))   // 11 → 12(10/1)
-                        .foregroundStyle(c)
+                        .foregroundStyle(hoyoReadable(c))   // 흰 바탕 대비 4.5 짙은 게임색(11/30 QA)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -303,21 +313,17 @@ struct HoyolandGoodsView: View {
                 // '호요랜드2026 시리즈' 는 **이 행사에서만 파는 물건**이라 배지로 뺀다 — 놓치면 끝이다.
                 // 예전엔 카드 아래 경고색 띠였다 — 카드를 걷으면서 면 없이 글자 줄로(10/1).
                 if !item.limitLabel.isEmpty || !item.seriesLabel.isEmpty {
-                    HStack(spacing: 7) {
+                    HStack(spacing: 6) {
                         if !item.seriesLabel.isEmpty {
-                            Text(item.seriesLabel)
-                                .font(.pretendard(size: 11, weight: .black))
-                                .foregroundStyle(GLGWarnText)
-                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(GLGWarnText.opacity(0.14), in: Capsule())
+                            // GLDS 정보 뱃지 Neutral(11/30) — 11 Black 캡슐을 걷었다.
+                            GldsBadge(label: item.seriesLabel)
                         }
                         if !item.limitLabel.isEmpty {
-                            Text(item.limitLabel)
-                                .font(.pretendard(size: 12, weight: .bold))
-                                .foregroundStyle(GLGWarnText)
+                            // 구매 제한도 시트와 같은 GLDS 정보 뱃지 Neutral(11/30 Mia).
+                            GldsBadge(label: item.limitLabel)
                         }
                     }
-                    .padding(.top, 3)
+                    .padding(.top, 2)
                 }
             }
             .padding(.leading, 12)
@@ -369,33 +375,27 @@ struct HoyolandGoodsView: View {
     }
 
     /**
-     하단 고정 바 — 담은 종수·개수와 **합계**, 탭하면 장바구니.
+     하단 고정 바 — 담은 종수·개수와 **합계**, 장바구니로 가는 버튼(시안 S2, 11/30).
      스크롤과 무관하게 늘 보여야 한다. 지금까지 고른 결과가 곧 이 화면의 답이다.
+     구성은 Android `HoyolandGoodsBar` 와 같다 — GLDS 2.2 떠 있는 바([GldsFloatingBar])의 한 쓰임(27.60.0 합침):
+     키커 [N종 · N개 담음 12 #6C727A] / 제목 [합계 15 Bold 고정폭] + 「장바구니」 바 주 알약 · 높이 56 · 오른쪽 안 12 · 바닥 위 12.
+     면만 시스템 글래스이고 「장바구니」 알약만 눌린다(가이드 「플랫폼 차이」).
+     FAB 는 바가 뜨는 동안 감춘다(iPad FAB 는 TabView 바깥 오버레이라 그냥 두면 바를 덮는다).
      */
     @ViewBuilder private func goodsBar(_ cart: HoyolandCart) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("담은 \(event.cartKindCount(cart: cart))종 · \(event.cartItemCount(cart: cart))개")
-                    .font(.pretendard(size: 11.5, weight: .bold))
-                    .foregroundStyle(GLGColor.textSecondary)
-                let total = event.cartTotal(cart: cart)
-                Text(event.wonLabel(v: total))
-                    .font(.pretendard(size: 17, weight: .black)).monospacedDigit()
-                    // 합계도 카드 가격과 같이 굴러간다 — 한쪽만 툭 바뀌면 두 값이 다른 시점을 말한다.
-                    .contentTransition(.numericText(value: Double(total)))
-                    .animation(GLGMotion.standard(), value: total)
-                    .foregroundStyle(GLGColor.textPrimary)
-            }
-            Spacer(minLength: 8)
-            GldsButton(title: "장바구니", size: .s, fullWidth: false) { showCart = true }
+        let total = event.cartTotal(cart: cart)
+        GldsFloatingBar(
+            kicker: "\(event.cartKindCount(cart: cart))종 · \(event.cartItemCount(cart: cart))개 담음",
+            // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(시안 보완 필요).
+            title: total == 0 ? "가격 미정" : event.wonLabel(v: total),
+            kickerColor: GLGColor.textSecondary,
+            kickerWeight: .regular,
+            numericTitle: true
+        ) {
+            GldsFloatingBarPill(text: "장바구니") { showCart = true }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        // 시스템 글래스(iOS26 Liquid Glass, 폴백 ultraThinMaterial) — 떠 있는 라운드 바.
-        .modifier(SystemGlassBar())
-        .padding(.horizontal, 16)
-        // 비켜나는 여백을 두지 않는다 — 바가 뜨는 동안 FAB 자체를 감추기 때문이다.
-        // (iOS 18~25 는 FAB 가 TabView 바깥 오버레이라 그냥 두면 바를 덮는다)
-        .padding(.bottom, 8)
+        // 합계도 카드 가격과 같이 굴러간다 — 한쪽만 툭 바뀌면 두 값이 다른 시점을 말한다.
+        .animation(GLGMotion.standard(), value: total)
     }
 
     private func gameColor(_ game: String) -> Color {
@@ -405,7 +405,7 @@ struct HoyolandGoodsView: View {
 
     // 빈 상태도 카드 없이 글만(10/1). 섹션 여백은 호출부가 건다.
     private var emptyCard: some View {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("판매 목록은 아직 공개 전이에요")
                     .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                 Text("품목과 가격이 나오면 이 자리에 채워져요.\n지난 행사는 개막 1~2주 전에 나왔어요.")
@@ -417,10 +417,10 @@ struct HoyolandGoodsView: View {
 }
 
 /**
- 장바구니 — **게임별 묶음**.
+ 장바구니 — 큰 숫자 합계 + **게임별 묶음**(시안 S2, 11/30 — 검정 합계 상자를 걷었다).
 
- 현장에서는 게임 부스를 하나씩 돈다. 게임별로 묶고 소계를 붙이면 "원신 부스에서 얼마" 가
- 보인다. 줄이 촘촘해 수량 스테퍼를 늘 띄우지 않고, **줄을 누르면 그 줄에서 펼친다.**
+ 현장에서는 게임 부스를 하나씩 돈다. 게임별로 묶어 "어느 부스에서 무엇을" 이 보이게 한다.
+ 줄이 촘촘해 수량 스테퍼를 늘 띄우지 않고, **줄을 누르면 그 줄에서 펼친다.** (Android `HoyolandCartContent` 와 같은 구성)
 
  결제 버튼은 두지 않는다 — 현장 판매라 앱이 낄 자리가 없다. 여기서 하는 일은 예산 가늠이다.
  */
@@ -440,7 +440,7 @@ struct HoyolandCartView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if groups.isEmpty {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 6) {
                         Text("담은 굿즈가 없어요")
                             .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                         Text("굿즈 목록에서 사고 싶은 것을 담으면\n여기서 예상 지출을 볼 수 있어요.")
@@ -452,7 +452,7 @@ struct HoyolandCartView: View {
                     .padding(.top, 30)
                 } else if wide {
                     // 넓은 창 — **왼쪽 합계 · 오른쪽 품목.** 합계는 품목을 늘리고 줄이는 동안 계속
-                    // 봐야 하는 값인데, 한 열이면 품목을 내려 보는 순간 위로 밀려 사라진다.
+                    // 봐야 하는 값인데, 한 열이면 품목을 내려 보는 순간 위로 밀려 사라진다. (구성 유지 · 값만 시안 S2)
                     HStack(alignment: .top, spacing: 20) {
                         VStack(alignment: .leading, spacing: 0) {
                             summaryCard(cart, total: total, unpriced: unpriced)
@@ -465,26 +465,27 @@ struct HoyolandCartView: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 } else {
+                    // 시안 S2(11/30) — 합계 섹션(예상 지출 · 큰 숫자 · 지표 3칸 · 가격 미정 안내) · 띠 · 「담은 굿즈」 섹션.
                     summaryCard(cart, total: total, unpriced: unpriced)
-                    cartGroups(groups)
                     if unpriced > 0 { unpricedNote(unpriced) }
+                    // 띠는 화면 폭 — 페이지 좌우 20 을 되물린다. 위 20(섹션 아래) · 아래 22(다음 섹션 위).
+                    GldsBand().padding(.horizontal, -20).padding(.top, 20).padding(.bottom, 22)
+                    GldsSection("담은 굿즈", top: 0, bottom: 0, horizontal: 0) {
+                        cartGroups(groups)
+                    }
                 }
                 // 아래 여분 없음 — 마지막 섹션이 아래 20 을 둔다(GLDS 2.0, 10/1).
             }
             // 카드 없는 섹션(10/1) — 좌우 20(두 열은 24) · 위 22 · 아래 20.
-            .padding(.horizontal, wide ? 24 : 20).padding(.top, 22).padding(.bottom, 20)
+            // 한 열 장바구니는 마지막 줄이 아래 12 를 스스로 가져 8 만 더한다(눈에 20, Android 와 같다).
+            .padding(.horizontal, wide ? 24 : 20).padding(.top, 22).padding(.bottom, !groups.isEmpty && !wide ? 8 : 20)
             .glgReadableWidth(wide ? HoyolandWideMaxWidth : 640)
         }
         .hoyolandWide($wide)
         .scrollIndicators(.hidden)
         // 흰 바탕(10/1).
         .background(Color.white)
-        // iOS 18 아이폰 GLDS 헤더(10/15) — 「비우기」 글자 알약(툴바 때의 위험색 그대로).
-        .glgPageTitle("장바구니") {
-            if !store.hoyolandCart.isEmpty {
-                GldsHeaderTextButton(title: "비우기", color: GLGDanger) { store.clearGoodsCart() }
-            }
-        }
+        .glgPageTitle("장바구니")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // 비우기는 헤더 우측 — 실수로 누르기 어려운 자리다.
@@ -501,7 +502,9 @@ struct HoyolandCartView: View {
 
     /// 게임별 품목 묶음 — 한 열이든 넓은 창 오른쪽 열이든 같은 모양이다.
     @ViewBuilder private func cartGroups(_ groups: [HoyolandCartGroup]) -> some View {
-        ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
+        ForEach(Array(groups.enumerated()), id: \.offset) { gi, g in
+            // 묶음 사이도 헤어라인(시안 S2).
+            if gi > 0 { HoyolandHairline() }
             groupHeader(g)
             // 줄마다 회색 면이던 것을 헤어라인 목록으로(10/1).
             ForEach(Array(g.lines.enumerated()), id: \.offset) { i, line in
@@ -513,63 +516,56 @@ struct HoyolandCartView: View {
 
     /// 가격 미정 안내 — 합계에 빠진 것이 있다는 것을 합계 **바로 곁**에서 말한다.
     @ViewBuilder private func unpricedNote(_ unpriced: Int) -> some View {
-        HStack(alignment: .top, spacing: 7) {
-            Text("⚠️").font(.pretendard(size: 12))
-            Text("가격 미정 \(unpriced)종은 합계에 없어요. 값이 공개되면 자동으로 더해져요.")
-                .font(.pretendard(size: 12)).foregroundStyle(GLGWarnText)   // 11 → 12(10/1)
+        // 시안 S2 문구 · 아이콘 없음(11/30 결정).
+        HStack(alignment: .top, spacing: 8) {
+            Text("가격 미정 굿즈는 합계에 들어가지 않아요")
+                .font(.pretendard(size: 12)).foregroundStyle(GLGWarnText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(GLGWarnBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.top, 10)
+        .padding(.top, 16)
     }
 
-    // ── 합계 — 이 페이지의 답이라 맨 위에 둔다.
+    // ── 합계 — 이 페이지의 답이라 맨 위에 둔다. 「예상 지출」 → 큰 숫자 → 지표 3칸(시안 S2, 11/30 — 검정 상자를 걷었다).
     @ViewBuilder private func summaryCard(_ cart: HoyolandCart, total: Int32, unpriced: Int) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("담은 굿즈").font(.pretendard(size: 12.5)).foregroundStyle(.white.opacity(0.72))
-                Spacer(minLength: 8)
-                Text("\(event.cartKindCount(cart: cart))종 · \(event.cartItemCount(cart: cart))개")
-                    .font(.pretendard(size: 12.5, weight: .bold)).foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("예상 지출").font(.pretendard(size: 13, weight: .bold)).foregroundStyle(GLGColor.textSecondary)
+            // 가격 미정만 담기면 합계가 0 — 「0원」 대신 「가격 미정」(굿즈 바와 같은 규칙).
+            Text(total == 0 ? "가격 미정" : event.wonLabel(v: total))
+                .font(.pretendard(size: 32, weight: .black)).kerning(-0.3).monospacedDigit()
+                .foregroundStyle(GLGColor.textPrimary)
+                .padding(.top, 4)
+            HStack(alignment: .top, spacing: 8) {
+                summaryMetric("\(event.cartKindCount(cart: cart))종", "담은 종류")
+                summaryMetric("\(event.cartItemCount(cart: cart))개", "개수")
+                summaryMetric("\(unpriced)종", "가격 미정")
             }
-            if unpriced > 0 {
-                HStack {
-                    Text("가격 미정").font(.pretendard(size: 12.5)).foregroundStyle(.white.opacity(0.72))
-                    Spacer(minLength: 8)
-                    Text("\(unpriced)종").font(.pretendard(size: 12.5, weight: .bold)).foregroundStyle(.white)
-                }
-                .padding(.top, 9)
-            }
-            Rectangle().fill(.white.opacity(0.18)).frame(height: 1).padding(.vertical, 11)
-            HStack {
-                Text("예상 지출").font(.pretendard(size: 13)).foregroundStyle(.white.opacity(0.80))
-                Spacer(minLength: 8)
-                Text(event.wonLabel(v: total))
-                    .font(.pretendard(size: 20, weight: .black)).monospacedDigit()
-                    .foregroundStyle(.white)
-            }
+            .padding(.top, 18)
         }
-        .padding(16)
-        .background(GLGColor.textPrimary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// 지표 한 칸 — 값 15 Bold / 라벨 12 #6C727A(위 4). 세 칸이 폭을 나눈다.
+    private func summaryMetric(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+            Text(label).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 묶음 머리 — 점 8 + 게임 이름 12 Bold #6C727A(시안 S2). 위 18 · 아래 4.
     @ViewBuilder private func groupHeader(_ g: HoyolandCartGroup) -> some View {
         let raw = event.stageColor(game: g.game)
         let c = raw == 0 ? GLGColor.textSecondary : Color(argb64: raw)
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
+            Circle().fill(c).frame(width: 8, height: 8)
             Text(g.game.isEmpty ? "공용" : event.stageLabel(game: g.game))
-                .font(.pretendard(size: 9.5, weight: .black)).foregroundStyle(c)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(c.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            HoyolandHairline()
-            // 게임별 소계가 **부스에서 꺼낼 금액**이다.
-            Text(g.allUnpriced ? "미정" : event.wonLabel(v: g.subtotal))
-                .font(.pretendard(size: 12.5, weight: .black)).monospacedDigit()   // 11.5 → 12.5(10/1)
-                .foregroundStyle(g.allUnpriced ? GLGTextThird : GLGColor.textSecondary)
+                .font(.pretendard(size: 12, weight: .bold)).foregroundStyle(GLGColor.textSecondary)
         }
-        .padding(.top, 16).padding(.bottom, 8)
+        .padding(.top, 18).padding(.bottom, 4)
     }
 
     /**
@@ -580,30 +576,30 @@ struct HoyolandCartView: View {
         let name = line.goods.name
         let isOpen = expanded == name
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Text(name).font(.pretendard(size: 12.5, weight: .bold))
+            HStack(alignment: .lastTextBaseline, spacing: 0) {
+                Text(name).font(.pretendard(size: 14, weight: .bold))   // 줄 제목 14(11/30)
                     .foregroundStyle(GLGColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Text("×\(line.quantity)")
-                    .font(.pretendard(size: 12, weight: .black))   // 11 → 12(10/1)
-                    .foregroundStyle(GLGColor.textSecondary).padding(.trailing, 9)
+                Text("× \(line.quantity)")
+                    .font(.pretendard(size: 12))
+                    .foregroundStyle(GLGColor.textSecondary).padding(.trailing, 8)
                 Text(line.goods.price > 0 ? event.wonLabel(v: line.subtotal) : "—")
-                    .font(.pretendard(size: 12.5, weight: .black)).monospacedDigit()
-                    .foregroundStyle(line.goods.price > 0 ? GLGColor.textPrimary : GLGTextThird)
+                    .font(.pretendard(size: 15, weight: .bold)).monospacedDigit()   // 값 15 Bold(11/30)
+                    .foregroundStyle(line.goods.price > 0 ? GLGColor.textPrimary : GLGColor.textSecondary)
             }
             if isOpen {
                 HStack(spacing: 0) {
                     stepButton("−") { store.setGoodsQuantity(name, Int(line.quantity) - 1) }
                     Text("\(line.quantity)")
-                        .font(.pretendard(size: 12.5, weight: .black)).foregroundStyle(GLGColor.textPrimary)
+                        .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                         .frame(width: 40)
                     stepButton("+") { store.setGoodsQuantity(name, Int(line.quantity) + 1) }
                     Spacer(minLength: 0)
                     Button { store.setGoodsQuantity(name, 0) } label: {
-                        Text("빼기").font(.pretendard(size: 12.5, weight: .bold))   // 11.5 → 12.5(10/1)
+                        Text("빼기").font(.pretendard(size: 13, weight: .bold))
                             .foregroundStyle(GLGDanger)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
                     }
                     .buttonStyle(.plain)
                 }
@@ -670,7 +666,7 @@ struct HoyolandBoothView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if event.booths.isEmpty {
                     // 빈 상태도 카드 없이 글만(10/1).
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text("부스 정보는 아직 공개 전이에요")
                                 .font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                             Text("게임별 체험존과 위치가 나오면 이 자리에 채워져요.\n부스 배치도는 보통 개막 직전에 나와요.")
@@ -745,7 +741,10 @@ struct HoyolandBoothView: View {
                 // 아래 여분 없음 — 마지막 섹션이 아래 20 을 둔다(GLDS 2.0, 10/1).
             }
             // 카드 없는 섹션(10/1) — 좌우 20(두 열은 24) · 위 22 · 아래 20. 부스 한 곳은 헤어라인 목록 한 줄.
-            .padding(.horizontal, wide ? 24 : 20).padding(.top, 22).padding(.bottom, 20)
+            // 게임 탭이 서면 헤더 바로 밑 첫 요소라 위 22 → 8(11/29, 가이드 「헤더 밑 탭 · 칩 위 8」, Android 와 같다).
+            .padding(.horizontal, wide ? 24 : 20)
+            .padding(.top, !event.booths.isEmpty && (games.count > 1 || !extras.isEmpty) ? 8 : 22)
+            .padding(.bottom, 20)
             .glgReadableWidth(wide ? HoyolandWideMaxWidth : 640)
         }
         .hoyolandWide($wide)
@@ -769,10 +768,7 @@ struct HoyolandBoothView: View {
         let c = boothColor(b.game)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(event.stageLabel(game: b.game))
-                    .font(.pretendard(size: 9.5, weight: .black)).foregroundStyle(c)
-                    .padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(c.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                hoyoGameBadge(event.stageLabel(game: b.game), c)
                 Text(b.title).font(.pretendard(size: 15, weight: .bold))   // 14.5 → 15(10/1)
                     .foregroundStyle(GLGColor.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -793,7 +789,7 @@ struct HoyolandBoothView: View {
                         .font(.pretendard(size: 12, weight: .black))
                         .foregroundStyle(GLGColor.textSecondary)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(GLGTextThird.opacity(0.16), in: Capsule())
+                        .background(GLGColor.textSecondary.opacity(0.16), in: Capsule())
                         .layoutPriority(1)
                 }
             }
@@ -804,7 +800,7 @@ struct HoyolandBoothView: View {
             } else {
                 // 빈칸으로 두면 **값이 빠진 것처럼** 읽힌다 — 없다고 적는다.
                 Text("받는 것 없음").font(.pretendard(size: 12))
-                    .foregroundStyle(GLGTextThird)
+                    .foregroundStyle(GLGColor.textSecondary)
                     .padding(.top, 6)
             }
             // 무엇을 하는 체험인지 — 무료·유료는 제목 줄 알약이 이미 말한다.
@@ -830,21 +826,21 @@ struct HoyolandBoothView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let guide = event.diyGuide {
                 if !guide.desc.isEmpty {
-                    HoyolandListText(text: guide.desc, size: 13.5, lineSpacing: 5)
+                    HoyolandListText(text: guide.desc, size: 14, lineSpacing: 5)
                         .foregroundStyle(GLGColor.textSecondary)
                 }
                 if !guide.reward.isEmpty { diyReward(guide.reward).padding(.top, 12) }
             }
             ForEach(Array(event.diyItems.enumerated()), id: \.offset) { _, b in
-                Divider().padding(.vertical, 20)
+                GldsHairline().padding(.vertical, 20)
                 HStack(alignment: .firstTextBaseline) {
                     Text(b.title).font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                     Spacer(minLength: 8)
-                    Text(event.wonLabel(v: b.price)).font(.pretendard(size: 16, weight: .black)).monospacedDigit()
-                        .foregroundStyle(accent.primary)
+                    Text(event.wonLabel(v: b.price)).font(.pretendard(size: 15, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(GLGColor.textPrimary)   // 값 15 Bold #1A1C1E(11/30)
                 }
                 if !b.desc.isEmpty {
-                    HoyolandListText(text: b.desc, size: 13.5, lineSpacing: 5)
+                    HoyolandListText(text: b.desc, size: 14, lineSpacing: 5)
                         .foregroundStyle(GLGColor.textSecondary)
                         .padding(.top, 10)
                 }
@@ -861,7 +857,7 @@ struct HoyolandBoothView: View {
         // 맨 위 제목(「파트너사 부스」)은 두지 않는다 — 바로 위 탭이 이미 말한다(2026-09-28 지시).
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(event.partnerBooths.enumerated()), id: \.offset) { i, b in
-                if i > 0 { Divider().padding(.top, 20) }
+                if i > 0 { GldsHairline().padding(.top, 20) }
                 // 로고가 있으면 이름 대신 로고 — 브랜드는 글자보다 로고로 먼저 알아본다(2026-09-28 지시).
                 // 못 불러오는 동안 · 실패하면 이름 글자가 그 자리를 지킨다.
                 Group {
@@ -881,19 +877,14 @@ struct HoyolandBoothView: View {
                     // 위치는 **알약 + 진한 글자**로 — 회색 작은 한 줄로는 설명 문단에 묻혔다(2026-09-28 지적).
                     // 공식 안내의 「부스 위치」 표기를 따른다.
                     HStack(spacing: 8) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "mappin.and.ellipse").font(.system(size: 11, weight: .bold))
-                            Text("부스 위치").font(.pretendard(size: 12, weight: .bold))
-                        }
-                        .foregroundStyle(accent.primary)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(accent.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        // GLDS 정보 뱃지 Accent(11/30) — 아이콘 든 강조색 알약을 걷었다.
+                        GldsBadge(label: "부스 위치", tone: .accent)
                         Text(b.partnerHall).font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                     }
                     .padding(.top, 8)
                 }
                 if !b.desc.isEmpty {
-                    HoyolandListText(text: b.desc, size: 13.5, lineSpacing: 5)
+                    HoyolandListText(text: b.desc, size: 14, lineSpacing: 5)
                         .foregroundStyle(GLGColor.textSecondary)
                         .padding(.top, 10)
                 }
@@ -901,7 +892,7 @@ struct HoyolandBoothView: View {
                 if !b.reward.isEmpty { diyReward(b.reward).padding(.top, 12) }
             }
             Text("파트너사 부스 관련 자세한 사항은 호요랜드 2026 통합 주의사항에서 확인해 주세요.")
-                .font(.pretendard(size: 12.5)).foregroundStyle(GLGTextThird)   // 11.5 → 12.5(10/1)
+                .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)   // 보조 12(11/30)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 20)
         }
@@ -911,7 +902,7 @@ struct HoyolandBoothView: View {
     /// DIY · 파트너사 탭의 받는 것 — 선물색 옅은 **박스**로 강조한다(2026-09-28 지시). 페이지 형식이라 다른 줄은
     /// 면이 없는데, 받는 것만은 고르는 기준이라 한 면을 준다(부스 카드의 받는 것 띠와 같은 색).
     private func diyReward(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "gift").font(.system(size: 13, weight: .semibold))
             HoyolandListText(text: text, size: 13, weight: .bold, lineSpacing: 0)
             Spacer(minLength: 0)
@@ -962,36 +953,33 @@ struct HoyolandGoodsImageSheet: View {
                     .frame(height: 320)
                     .background(GLGCartRowBg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                hoyolandSheetBadge(item.game.isEmpty ? "공용" : event.stageLabel(game: item.game), c)
+                hoyoGameBadge(item.game.isEmpty ? "공용" : event.stageLabel(game: item.game), c)
                     .padding(.top, 12)
-                Text(item.name).font(.pretendard(size: 18, weight: .bold))
+                Text(item.name).font(.pretendard(size: 17, weight: .bold))   // 시트 제목 17 Bold(11/30)
                     .foregroundStyle(GLGColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 7)
+                    .padding(.top, 8)
                 Text(item.price > 0 ? event.wonLabel(v: item.price) : "가격 미정")
                     .font(.pretendard(size: 22, weight: .black)).monospacedDigit()
                     .foregroundStyle(GLGColor.textPrimary)
                     .padding(.top, 4)
                 if !item.noteRest.isEmpty {
-                    Text(item.noteRest).font(.pretendard(size: 12)).foregroundStyle(c)
+                    Text(item.noteRest).font(.pretendard(size: 12)).foregroundStyle(hoyoReadable(c))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                 }
                 let badges = [item.seriesLabel, item.limitLabel].filter { !$0.isEmpty }
                 if !badges.isEmpty {
                     HStack(spacing: 6) {
-                        ForEach(badges, id: \.self) { b in
-                            Text(b).font(.pretendard(size: 10.5, weight: .bold)).foregroundStyle(GLGWarnText)
-                                .padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(GLGWarnBg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
+                        // 시리즈 · 구매 제한 — GLDS 정보 뱃지 Neutral(11/30).
+                        ForEach(badges, id: \.self) { b in GldsBadge(label: b) }
                     }
                     .padding(.top, 10)
                 }
             }
             // 아래 여백은 담기 바가 이어 받는다 — 바의 윗여백과 합쳐 예전 간격(18)이 된다.
             // 담기 바가 없으면(지난 회차) 아래 여백을 여기서 다 둔다.
-            .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, readOnly ? 18 : 6)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, readOnly ? 18 : 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glgSheetContentHeight($contentHeight)
             // 재고 나서 위로 붙인다 — `NavigationStack` 은 자식을 세로 가운데 놓아,
@@ -1063,7 +1051,7 @@ struct HoyolandGoodsImageSheet: View {
                     // 위쪽 큰 가격은 **한 개 값**이다. 여기서는 담은 만큼 곱한 **합계**를 둔다 —
                     // 개수를 올리며 얼마가 되는지 그 자리에서 보게 한다. 가격 미정이면 뺀다.
                     if item.price > 0 {
-                        Text("·").font(.pretendard(size: 13)).foregroundStyle(GLGTextThird)
+                        Text("·").font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
                         Text(event.wonLabel(v: item.price * Int32(quantity)))
                             .font(.pretendard(size: 14, weight: .bold)).monospacedDigit()
                             .foregroundStyle(GLGColor.textPrimary)
@@ -1109,7 +1097,7 @@ struct HoyolandGuideSheet: View {
                     HoyolandGuideContent(text: text)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 16)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 16)
                 // 재는 자리는 스크롤 **안쪽** — 바깥 `ScrollView` 는 시트가 준 높이를 그대로
                 // 돌려주므로, 그걸로 시트 높이를 정하면 열 때마다 시트가 커진다.
                 .glgSheetContentHeight($contentHeight)
@@ -1131,12 +1119,6 @@ struct HoyolandGuideSheet: View {
     }
 }
 
-/// 사진 시트의 게임 배지 — 굿즈·푸드 시트가 같이 쓴다.
-func hoyolandSheetBadge(_ text: String, _ color: Color) -> some View {
-    Text(text).font(.pretendard(size: 10, weight: .black)).foregroundStyle(color)
-        .padding(.horizontal, 7).padding(.vertical, 2)
-        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-}
 
 /// 두 손가락 확대 — 떼면 제자리로 돌아온다. 페이지 넘김(한 손가락)과 겹치지 않는다.
 struct HoyolandZoomableImage: View {
@@ -1175,10 +1157,11 @@ struct HoyolandGuideContent: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
                 if i > 0 { HoyolandHairline() }
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 10) {
                     if !g.title.isEmpty {
-                        Text(g.title).font(.pretendard(size: 12.5, weight: .black)).foregroundStyle(accent.primary)
-                            .padding(.bottom, -1)
+                        // 묶음 머리 13 Bold #6C727A(11/30).
+                        Text(g.title).font(.pretendard(size: 13, weight: .bold)).foregroundStyle(GLGColor.textSecondary)
+                            .padding(.bottom, -2)
                     }
                     ForEach(Array(g.rows.enumerated()), id: \.offset) { _, r in
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -1189,7 +1172,7 @@ struct HoyolandGuideContent: View {
                                 .frame(minWidth: 78, alignment: .leading)
                             VStack(alignment: .leading, spacing: 2) {
                                 if !r.value.isEmpty {
-                                    Text(r.value).font(.pretendard(size: 13.5, weight: .medium)).foregroundStyle(GLGColor.textPrimary)
+                                    Text(r.value).font(.pretendard(size: 14, weight: .medium)).foregroundStyle(GLGColor.textPrimary)
                                         .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                                 }
                                 ForEach(r.subs, id: \.self) { sub in

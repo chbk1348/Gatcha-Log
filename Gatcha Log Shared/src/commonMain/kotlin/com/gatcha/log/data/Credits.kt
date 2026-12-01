@@ -46,7 +46,6 @@ object Credits {
             "Enka.Network · mihomo.me — 보유 캐릭터 · 장비 정보\n" +
             "Project Amber (yatta.moe) · nanoka.cc\n" +
             "    — 캐릭터 · 아이템 아이콘, 돌파 효과 설명\n" +
-            "akasha.cv — 원신 유물 평가(CV) 기준\n" +
             "hoyo-codes (seria.moe) — 선물코드 목록",
     )
 

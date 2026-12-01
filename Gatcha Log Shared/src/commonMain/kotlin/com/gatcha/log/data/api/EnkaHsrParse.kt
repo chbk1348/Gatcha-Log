@@ -45,7 +45,7 @@ internal fun hsrCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar
         name = o.optString("name").ifBlank { "#$id" },
         level = o.optInt("level"),
         rank = o.optInt("rank"), // 성흔
-        rarity = o.optInt("rarity", 5),
+        rarity = charRarity(o.optInt("rarity", 5)),
         iconUrl = hoyoIcon(o.optString("icon").ifBlank { o.optString("image") }),
         element = hsrElementKo(o.optString("element")),
         path = hsrPathKo(o.optInt("base_type")),
@@ -70,18 +70,12 @@ internal fun hsrCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar
  */
 internal fun hsrHoyoSets(relics: JSONArray?, ornaments: JSONArray?): List<EnkaSet> {
     val meta = EnkaApi.hsrSetMetaCache ?: return emptyList()
-    val r2s = EnkaApi.hsrRelicSetCache.orEmpty()
-    val n2s = EnkaApi.hsrSetNameCache.orEmpty()
     val count = linkedMapOf<String, Int>()
     fun tally(arr: JSONArray?) {
         arr ?: return
         for (i in 0 until arr.length()) {
             val p = arr.optJSONObject(i) ?: continue
-            val id = p.optString("id").takeIf { it.isNotBlank() } ?: p.optInt("id").takeIf { it != 0 }?.toString()
-            val sid = p.optString("set_id").takeIf { it.isNotBlank() }
-                ?: id?.let { r2s[it] }
-                ?: n2s[p.optString("name")]
-                ?: continue
+            val sid = hsrHoyoSetId(p) ?: continue
             count[sid] = (count[sid] ?: 0) + 1
         }
     }
@@ -96,6 +90,14 @@ internal fun hsrHoyoSets(relics: JSONArray?, ornaments: JSONArray?): List<EnkaSe
         if (effects.isEmpty()) null
         else EnkaSet(name, c, effects, kind = if ((sid.toIntOrNull() ?: 0) >= 300) "장신구" else "유물")
     }
+}
+
+/** HoYoLAB 유물 한 조각 → set_id. relic.set_id → 조각 item id 매핑 → 이름 매핑 순 폴백. 세트 효과와 유물 세트 이름이 같이 쓴다. */
+private fun hsrHoyoSetId(p: JSONObject): String? {
+    val id = p.optString("id").takeIf { it.isNotBlank() } ?: p.optInt("id").takeIf { it != 0 }?.toString()
+    return p.optString("set_id").takeIf { it.isNotBlank() }
+        ?: id?.let { EnkaApi.hsrRelicSetCache.orEmpty()[it] }
+        ?: EnkaApi.hsrSetNameCache.orEmpty()[p.optString("name")]
 }
 
 /**
@@ -163,7 +165,9 @@ internal fun hsrHoyoRelics(relics: JSONArray?, ornaments: JSONArray?, propMap: M
             add(
                 EnkaArtifact(
                     slot = hsrSlots.getOrElse(pos - 1) { "유물" },
-                    setName = r.optString("name"),
+                    // 세트 이름(StarRailRes 메타) — 세트 효과([hsrHoyoSets])와 같은 이름이라 세트별로 묶인다(12/1).
+                    // `name` 은 **조각 이름**이라 세트와 안 맞는다. 못 풀면 빈 값(→ 묶지 않고 예전 모양).
+                    setName = hsrHoyoSetId(r)?.let { EnkaApi.hsrSetMetaCache?.get(it)?.first }.orEmpty(),
                     level = r.optInt("level"),
                     main = EnkaStatLine(mainName, hsrFmt(mainVal), hsrCrit(mainName)),
                     subs = subs,

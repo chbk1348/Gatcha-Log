@@ -1,6 +1,7 @@
 package com.gatcha.log.data.api
 
 import com.gatcha.log.data.api.StatTok.*
+import com.gatcha.log.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,7 +32,7 @@ class KeyStatRulesTest {
         // ZZZ
         assertEquals(ELEM_DMG, normStat("냉기 속성 피해 보너스"))
         assertEquals(ANOM_PROF, normStat("이상 장악력"))
-        assertEquals(ANOM_MASTERY, normStat("이상 숙련"))
+        assertEquals(ANOM_MASTERY, normStat("이상 마스터리"))
         assertEquals(IMPACT, normStat("충격력"))
         assertEquals(ENERGY, normStat("에너지 자동 회복"))
         assertEquals(PEN, normStat("관통률"))
@@ -72,6 +73,114 @@ class KeyStatRulesTest {
         val zhongli = KeyStatRules.keyStats("genshin", "바위", charId = 10000030)
         assertTrue(HP_PCT in zhongli)
         assertFalse(ATK_PCT in zhongli)
+    }
+
+    // ── 캐릭터별 예외 · HoYoLAB 추천 (11/30 제보: HP 캐릭터가 치명 기본값으로 강조) ──────────
+
+    private fun ch(id: Int, path: String = "", specialty: String = "", rec: List<Int> = emptyList()) =
+        EnkaChar(id = id, name = "#$id", level = 90, rank = 0, rarity = 5, path = path, specialty = specialty, recommendedProps = rec)
+
+    @Test
+    fun gi_hp_characters_are_not_crit_default() {
+        val default = setOf(CRIT_RATE, CRIT_DMG, ATK_PCT, ELEM_DMG)
+        for (id in listOf(10000089, 10000087, 10000060, 10000095, 10000061, 10000082, 10000072, 10000074, 10000039, 10000102)) {
+            val s = resolveKeyStats("genshin", ch(id), emptyMap()).stats
+            assertTrue(HP_PCT in s, "$id HP% 없음: $s")
+            assertTrue(s != default, "$id 가 치명 기본값")
+        }
+        // 모르는 id → 기본값
+        assertEquals(default, resolveKeyStats("genshin", ch(10009999), emptyMap()).stats)
+    }
+
+    @Test
+    fun gi_table_wins_over_hoyolab_recommendation_and_user_wins_over_both() {
+        // 순서(사용자 결정 11/30): 사용자 > 예외 표 > HoYoLAB 추천 > 기본값.
+        val rec = listOf(20, 22, 23, 42)   // 치확 · 치피 · 원충 · 물 원소
+        // 표에 있는 푸리나 → 추천을 무시하고 표(HP% 포함)
+        val furina = resolveKeyStats("genshin", ch(10000089, rec = rec), emptyMap())
+        assertEquals(KeyStatRules.keyStats("genshin", charId = 10000089), furina.stats)
+        assertTrue(HP_PCT in furina.stats && ER !in furina.stats)
+        // 표 밖 id → 추천을 쓴다
+        val unknown = resolveKeyStats("genshin", ch(10009999, rec = rec), emptyMap())
+        assertEquals(setOf(CRIT_RATE, CRIT_DMG, ER, ELEM_DMG), unknown.stats)
+        assertEquals(KeyStatSource.RULE, unknown.source)
+        // 표 밖 id 인데 모르는 번호뿐 → 기본값
+        assertEquals(KeyStatRules.keyStats("genshin", charId = 10009999), resolveKeyStats("genshin", ch(10009999, rec = listOf(999)), emptyMap()).stats)
+        // 사용자 설정이 언제나 먼저(표 id · 표 밖 id 모두)
+        for (id in listOf(10000089, 10009999)) {
+            val user = resolveKeyStats("genshin", ch(id, rec = rec), mapOf("genshin:$id" to setOf("HP_PCT")))
+            assertEquals(setOf(HP_PCT), user.stats)
+            assertEquals(KeyStatSource.USER, user.source)
+        }
+    }
+
+    @Test
+    fun gi_hoyolab_recommendation_is_parsed_from_detail() {
+        // 공개 픽스처(MehrakBot Aether_TestData.json)와 같은 모양. 모래(6)는 넣지 않는다.
+        val o = JSONObject(
+            """{"base":{"id":10000089},"recommend_relic_property":{"recommend_properties":{
+              "sand_main_property_list":[6],"goblet_main_property_list":[42],"circlet_main_property_list":[20],
+              "sub_property_list":[20,22,3]},"custom_properties":null,"has_set_recommend_prop":false}}""",
+        )
+        assertEquals(listOf(20, 22, 3, 42), giCharFromHoyo(o, emptyMap()).recommendedProps)
+        // 필드가 없던 응답 · 옛 캐시 → 빈 목록
+        assertTrue(giCharFromHoyo(JSONObject("""{"base":{"id":1}}"""), emptyMap()).recommendedProps.isEmpty())
+    }
+
+    @Test
+    fun hsr_exceptions_override_path() {
+        val blade = resolveKeyStats("hsr", ch(1205, path = "파멸"), emptyMap()).stats
+        assertTrue(HP_PCT in blade && ATK_PCT !in blade)
+        val firefly = resolveKeyStats("hsr", ch(1310, path = "파멸"), emptyMap()).stats
+        assertTrue(BREAK in firefly && CRIT_RATE !in firefly)
+        val kafka = resolveKeyStats("hsr", ch(1005, path = "공허"), emptyMap()).stats
+        assertTrue(ATK_PCT in kafka && ELEM_DMG in kafka)
+        // 모르는 id → 운명의 길
+        assertEquals(KeyStatRules.keyStats("hsr", path = "파멸"), resolveKeyStats("hsr", ch(9999, path = "파멸"), emptyMap()).stats)
+    }
+
+    @Test
+    fun zzz_exceptions_override_specialty() {
+        // 7번 직업(클라렛)은 직업명을 못 읽어도 예외 표로 판정한다
+        val claret = resolveKeyStats("zzz", ch(1611, specialty = ""), emptyMap())
+        assertEquals(KeyStatSource.RULE, claret.source)
+        assertTrue(DEF_PCT in claret.stats)
+        // 유즈하 — Enka 31401(영문 Anomaly Mastery)은 인게임 「이상 장악력」 = ANOM_PROF
+        assertTrue(ANOM_PROF in resolveKeyStats("zzz", ch(1411, specialty = "지원"), emptyMap()).stats)
+        val miyabi = resolveKeyStats("zzz", ch(1091, specialty = "이상"), emptyMap()).stats
+        assertTrue(CRIT_RATE in miyabi && ANOM_MASTERY !in miyabi)
+        assertTrue(PEN in resolveKeyStats("zzz", ch(1211, specialty = "지원"), emptyMap()).stats)
+        // 모르는 id → 직업 규칙, 직업도 모르면 판정 불가
+        assertEquals(KeyStatRules.keyStats("zzz", specialty = "강공"), resolveKeyStats("zzz", ch(9999, specialty = "강공"), emptyMap()).stats)
+        assertEquals(KeyStatSource.NONE, resolveKeyStats("zzz", ch(9999), emptyMap()).source)
+    }
+
+    @Test
+    fun zzz_rupture_specialty_has_its_own_rule() {
+        // 명파(직업 6)는 직업명을 못 읽어 판정 불가(점수 0)였다 — 이제 직업 규칙(HP · 치명).
+        assertEquals("명파", zzzSpecialtyKo(6))
+        assertEquals("", zzzSpecialtyKo(7))   // 한국어 표기 미확인
+        val yixuan = resolveKeyStats("zzz", ch(1371, specialty = zzzSpecialtyKo(6)), emptyMap())
+        assertEquals(KeyStatSource.RULE, yixuan.source)
+        assertEquals(setOf(HP_PCT, CRIT_RATE, CRIT_DMG, ELEM_DMG), yixuan.stats)
+        // 표에 없는 새 명파 에이전트도 직업 규칙으로
+        assertEquals(yixuan.stats, resolveKeyStats("zzz", ch(9999, specialty = "명파"), emptyMap()).stats)
+        // 후보 목록 밖 토큰 없음
+        assertTrue((yixuan.stats - KeyStatRules.selectableStats("zzz").toSet()).isEmpty())
+    }
+
+    @Test
+    fun every_exception_stays_inside_selectable_stats() {
+        // 후보에 없는 토큰은 '바꾸기' 화면에서 안 보이는 채로 선택된다.
+        val cases = listOf(
+            "genshin" to KeyStatRules.GI_EXCEPTIONS,
+            "hsr" to KeyStatRules.HSR_EXCEPTIONS,
+            "zzz" to KeyStatRules.ZZZ_EXCEPTIONS,
+        )
+        for ((game, table) in cases) {
+            val selectable = KeyStatRules.selectableStats(game).toSet()
+            table.forEach { (id, s) -> assertTrue((s - selectable).isEmpty(), "$game $id: ${s - selectable}") }
+        }
     }
 
     @Test
@@ -148,11 +257,25 @@ class KeyStatRulesTest {
     }
 
     @Test
+    fun zzz_english_anomaly_labels_follow_korean_in_game_names() {
+        // 영문과 한국어 이름이 엇갈린다(Enka zzz locs): Anomaly Mastery = 「이상 장악력」, Anomaly Proficiency = 「이상 마스터리」.
+        // 예전엔 영문을 글자대로 옮겨 영문 계정에서 둘이 뒤바뀌었다.
+        assertEquals("이상 장악력", zzzKrStat("Anomaly Mastery"))
+        assertEquals("이상 마스터리", zzzKrStat("Anomaly Proficiency"))
+        assertEquals(ANOM_PROF, normStat("Anomaly Mastery"))
+        assertEquals(ANOM_MASTERY, normStat("Anomaly Proficiency"))
+        // 영문 · 한국어 계정이 같은 토큰으로 모인다
+        assertEquals(normStat("이상 장악력"), normStat(zzzKrStat("Anomaly Mastery")))
+        assertEquals(normStat("이상 마스터리"), normStat(zzzKrStat("Anomaly Proficiency")))
+        // 옛 캐시의 '이상 숙련'은 앱이 "Anomaly Mastery" 를 옮긴 이름 → 장악력
+        assertEquals(ANOM_PROF, normStat("이상 숙련"))
+    }
+
+    @Test
     fun normStat_readsZzzAnomalyMasteryNotElementalMastery() {
         // '이상 마스터리'(ZZZ)가 '마스터리' 규칙에 먼저 걸려 EM(원신 원소 마스터리)으로
         // 잡히던 버그. EM 은 젠레스 후보에 없어서 강조·유효 점수에서 통째로 빠졌다.
         assertEquals(ANOM_MASTERY, normStat("이상 마스터리"))
-        assertEquals(ANOM_MASTERY, normStat("이상 숙련"))   // 옛 표기 호환
         assertEquals(EM, normStat("원소 마스터리"))
     }
 

@@ -126,7 +126,7 @@ internal fun MacrobenchmarkScope.openSpendingInsight(): Boolean {
 internal fun MacrobenchmarkScope.openCombatClears(): Boolean {
     if (!tapTab("게임 정보")) return false
     if (!tapOrScrollTo("전투 진행도 · 수입 일지")) return false
-    return tapOrScrollTo("클리어 편성")
+    return tapOrScrollTo("엔드콘텐츠")   // 27.60.0 「클리어 편성」에서 이름을 바꿨다 — 퀵버튼 글자
 }
 
 /**

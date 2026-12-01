@@ -27,14 +27,14 @@ enum GLGColor {
     static let backgroundGradientStart = Color(hex: 0xFFF0F7F6)
     static let backgroundGradientEnd = Color(hex: 0xFFFFFFFF)
 
-    // 글래스모피즘 토큰 (Liquid Glass 미지원 폴백에서 사용)
+    // 글래스모피즘 토큰 — Liquid Glass 미지원 폴백용이었다(27.60.0 기준 쓰는 곳 없음)
     static let cardBackground = Color(hex: 0xB3FFFFFF)   // 흰색 70%
     static let glassBorder = Color(hex: 0x99FFFFFF)      // 흰색 60% 가장자리 하이라이트
     static let glassStrong = Color(hex: 0xD9FFFFFF)      // 흰색 85% — 시트/다이얼로그
     static let navUnselected = Color(hex: 0xFF8E8E93)
 
     static let warningBackground = Color(hex: 0xFFFFF4E5)
-    static let warningText = Color(hex: 0xFFB37400)
+    static let warningText = Color(hex: 0xFF9C6500)   // #FFF4E5 면 위 12 Regular 대비 4.5(11/30, #B37400 3.57 에서 짙게). Android WarningText 와 같다.
     static let dangerBackground = Color(hex: 0xFFFFE5E5)
     static let dangerText = Color(hex: 0xFFD0021B)   // 파괴적 동작(삭제 · 위험 구역 · GLDS danger)과 오류 문구 전용
     // 경고 — 마감 임박 · 예산 초과 · 지출 증가 · 한도 초과. Android Urgent / UrgentBg 와 같다.

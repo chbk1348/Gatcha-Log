@@ -55,7 +55,7 @@ object EnneadApi {
      * 젠레스 존 제로 일정 — 응답 형태가 달라 [fetch] 와 따로 둔다.
      *
      * 필드명이 젠레스만 `agents`/`w_engines` 다(다른 게임은 `characters`/`weapons`·`light_cones`).
-     * 그건 [firstItems] 가 흡수한다. 보상은 폴리크롬 숫자 필드라 [rewardItemsOf] 가 따로 다룬다.
+     * 그건 [firstItems] 가 흡수한다. 보상은 폴리크롬 숫자 필드라 [rewardItemsOf] 가 아이콘을 붙여 따로 다룬다.
      *
      * 예전엔 여기서 영문→한국어 이름 매핑을 씌웠다. ennead 가 ko-kr 요청에도 영문을 주던 시절의
      * 장치인데, **지금은 에이전트·W엔진·이벤트가 전부 한국어로 온다**(레미엘·실낙원·충돌 위치 에너지…).
@@ -84,7 +84,7 @@ object EnneadApi {
     /** 일정 응답이라면 하나쯤은 들어 있는 키. */
     private val KNOWN_KEYS = listOf("banners", "events", "challenges")
 
-    private fun parse(game: Game, root: JSONObject): EnneadResult {
+    internal fun parse(game: Game, root: JSONObject): EnneadResult {
         // **아는 키가 하나도 없으면 실패다**(27.52.0). 상류가 오류 본문을 200 으로 주거나 형식을 바꾸면 예전엔 「배너 · 이벤트
         // 없음」으로 읽혀, 그 게임의 일정이 화면에서 비워지고 그대로 저장됐다. 던지면 호출부가 실패(null)로 받는다.
         if (KNOWN_KEYS.none { root.has(it) }) error("ennead: 아는 키가 없는 응답")
@@ -141,7 +141,8 @@ object EnneadApi {
         for (i in 0 until eventsArr.length()) {
             val e = eventsArr.optJSONObject(i) ?: continue
             val endMillis = e.optLong("end_time") * 1000
-            if (endMillis <= now) continue
+            // 종료 미정(end_time=0)은 버리지 않는다 — API 가 주는 동안 「기간 미정」 섹션에 싣는다(12/01, 시작이 0 이어도).
+            if (endMillis in 1..now) continue
             // `start_time` 은 처음부터 왔는데 안 읽고 버렸다 — 그래서 타임라인이 이벤트를
             // 기간이 아니라 마감 지점으로만 그렸다. 배너와 같은 자리에 같은 형식으로 온다.
             val items = rewardItemsOf(e)
@@ -149,6 +150,9 @@ object EnneadApi {
                 game.displayName, e.optString("name"), endMillis, rewardOf(items),
                 startMillis = e.optLong("start_time") * 1000,
                 rewardItems = items,
+                description = cleanDescription(e.optString("description")),
+                imageUrl = e.optString("image_url"),
+                typeName = e.optString("type_name"),
             )
         }
         events.sortBy { it.endMillis }
@@ -158,7 +162,8 @@ object EnneadApi {
         for (i in 0 until chArr.length()) {
             val c = chArr.optJSONObject(i) ?: continue
             val endMillis = c.optLong("end_time") * 1000
-            if (endMillis <= now) continue
+            // 이벤트와 같은 규칙 — 종료 미정(0)은 남긴다.
+            if (endMillis in 1..now) continue
             val items = rewardItemsOf(c)
             val reward = rewardOf(items)
             challenges += GameChallenge(
@@ -179,8 +184,8 @@ object EnneadApi {
     /**
      * 이벤트/도전 보상 항목 — API `rewards` 를 **순서대로 전부**.
      * `rewards` 엔 대표 보상(special_reward, 원신의 원석 등)이 빠져 있을 때가 있어, 목록에 없으면 맨 앞에 둔다.
-     * `rewards` 가 비면 special_reward 하나만. 젠레스는 `polychrome` 정수 필드뿐이라 **아이콘 없는 항목 하나**로
-     * 싣는다(10/13) — 다른 게임과 같은 보상 목록에 들어가고, 아이콘 자리는 화면이 선물 아이콘으로 채운다.
+     * `rewards` 가 비면 special_reward 하나만. 젠레스는 `polychrome` 정수 필드뿐이라 **폴리크롬 항목 하나**로
+     * 싣는다(10/13) — 다른 게임과 같은 보상 목록에 들어간다. 아이콘은 상류가 주지 않아 [ZZZ_POLYCHROME_ICON] 을 붙인다.
      */
     internal fun rewardItemsOf(o: JSONObject): List<RewardItem> {
         val special = o.optJSONObject("special_reward")?.let(::rewardItemOf)
@@ -189,8 +194,11 @@ object EnneadApi {
         val all = if (special != null && list.none { it.name == special.name }) listOf(special) + list else list
         if (all.isNotEmpty()) return all
         val poly = o.optInt("polychrome", 0)
-        return if (poly > 0) listOf(RewardItem("폴리크롬", "", poly)) else emptyList()
+        return if (poly > 0) listOf(RewardItem("폴리크롬", ZZZ_POLYCHROME_ICON, poly)) else emptyList()
     }
+
+    /** 폴리크롬 아이콘 — nanoka `zzz/{ver}/ko/item.json` id 100 의 `IconCurrency.png` 를 같은 CDN 이 webp 로 준다(11/29 실측 200). */
+    internal const val ZZZ_POLYCHROME_ICON = "https://static.nanoka.cc/assets/zzz/IconCurrency.webp"
 
     private fun rewardItemOf(o: JSONObject): RewardItem? {
         val name = spaced(o.optString("name"))
@@ -204,6 +212,39 @@ object EnneadApi {
 
     /** NBSP 를 일반 공백으로 — 상류(특히 스타레일)가 이름에 섞어 보내 줄바꿈이 안 된다. */
     private fun spaced(s: String): String = s.replace('\u00A0', ' ')
+
+    /**
+     * 이벤트 설명 정규화 — 상세 시트에 싣는다(12/01).
+     * 원신은 줄바꿈을 글자 그대로의 `\n`(백슬래시 + n 두 글자)으로, 스타레일은 띄어쓰기를 전부 NBSP 로 보낸다(실측).
+     * CRLF · 글자 `\n` · `<br>`(`<br/>` · `<br />`, 대소문자 무관) · 블록 태그(`<p>` `</p>` `<div>` `</div>` `<li>`, 이어지면 한 번) → 줄바꿈,
+     * 나머지 글자로 시작하는 `<…>` 태그 제거(줄을 넘지 않는다 · 「1<2 그리고 3>2」 같은 부등호는 남긴다),
+     * 엔티티 `&lt; &gt; &quot; &#39; &nbsp;` 다음 `&amp;` 순으로 풀기, NBSP → 공백, 빈 줄은 몇 개가 이어져도 1개, 앞뒤 trim.
+     * 공백뿐이면 빈 값.
+     */
+    internal fun cleanDescription(raw: String): String {
+        val text = spaced(
+            raw.replace("\r\n", "\n").replace("\\n", "\n").replace(BR, "\n").replace(BLOCK, "\n").replace(TAG, "")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+                .replace("&nbsp;", " ").replace("&amp;", "&"),   // &amp; 는 마지막 — "&amp;lt;" 가 "<" 로 두 번 풀리지 않게
+        )
+        val out = StringBuilder()
+        var blank = false
+        for (line in text.lines()) {
+            if (line.isBlank()) { blank = true; continue }
+            if (out.isNotEmpty()) out.append(if (blank) "\n\n" else "\n")
+            out.append(line.trimEnd())
+            blank = false
+        }
+        return out.toString().trim()
+    }
+
+    private val BR = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    /**
+     * `</p><p>` 처럼 이어진 블록 태그는 줄바꿈 하나 — 문단 사이에 빈 줄이 생기지 않게.
+     * 태그 사이 공백 · 줄바꿈(앞서 줄바꿈으로 바뀐 `<br>` 포함)도 한 덩어리, 이름 뒤 `-`(`<li-x>` 같은 커스텀 태그)는 블록이 아니다.
+     */
+    private val BLOCK = Regex("(?:\\s*</?(?:p|div|li)(?=[\\s/>])[^<>\n]*>\\s*)+", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("<[A-Za-z/!][^<>\n]*>")
 
     private val WEAPON_KEYS = setOf("weapons", "light_cones", "w_engines")
 

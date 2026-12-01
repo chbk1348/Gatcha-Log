@@ -181,6 +181,7 @@ final class SpendingStore {
         mirror(vm.enkaResults, to: \.enkaResults, .laterUnseeded)
         mirror(vm.enkaLoadingGames, to: \.enkaLoadingGames, .laterUnseeded)
         mirror(vm.gachaDashboard, to: \.gachaDashboard, .laterUnseeded)
+        mirror(vm.hoyoGachaStates, to: \.hoyoGachaStates, .laterUnseeded)
         mirror(vm.redeemState, to: \.redeemState, .laterUnseeded)
         mirror(vm.activeCodes, to: \.activeCodes, .laterUnseeded)
         mirror(vm.noteErrors, to: \.noteErrors, .laterUnseeded)
@@ -444,6 +445,10 @@ final class SpendingStore {
     /// false 면 검증·저장 실패(안내 토스트는 VM 이 띄운다) — 폼은 닫지 않는다.
     @discardableResult
     func updateHoyolabConfig(_ config: HoyolabConfig) -> Bool { vm.updateHoyolabConfig(input: config) }
+    /// 로그인 창 결과 — UID 조회 · 저장을 VM 이 한 번에 한다. onResult 는 서버에 닿았는지.
+    func linkHoyolab(_ config: HoyolabConfig, onResult: @escaping (Bool) -> Void) {
+        vm.linkHoyolab(input: config) { onResult($0.boolValue) }
+    }
     func refreshHoyoTokenExpired() { vm.refreshHoyoTokenExpired() }
     func requestOpenHoyolabLink() { vm.requestOpenHoyolabLink() }
     func consumePendingOpenHoyolabLink() { vm.consumePendingOpenHoyolabLink() }
@@ -488,6 +493,10 @@ final class SpendingStore {
         }
     }
     func setCollabBannerExpanded(_ v: Bool) { vm.setCollabBannerExpanded(v: v) }
+    /// 보유 캐릭터 정렬(세 게임 공통, 기기 저장 — Shared `AppSettings.rosterSort`). 페이지가 열 때 읽고 필터 시트에서 적용할 때 쓴다.
+    /// 화면 상태는 페이지가 갖는다 — 미러하지 않는다.
+    var rosterSort: RosterSort { vm.rosterSort }
+    func setRosterSort(_ v: RosterSort) { vm.rosterSort = v }
 
     // MARK: - 공지 본문 (NewsArticleController)
 
@@ -517,6 +526,20 @@ final class SpendingStore {
 
     /// 클리어 편성 조회 — 전용 페이지 진입 시에만(시즌 2개치라 무겁다).
     func refreshCombatClears(force: Bool = false) { vm.refreshCombatClears(force: force) }
+
+    // MARK: - HoYoLAB 뽑기 기록 (HoyoGachaController)
+
+    /// 게임 키(hsr · zzz) → 화면 상태. 갈래는 Shared `HoyoGachaLogic.screen` 이 정한다.
+    private(set) var hoyoGachaStates: [String: HoyoGachaState] = [:]
+
+    /// 뽑기 기록 조회 — 지금 고른 게임만. 받는 중이면 무시, force 가 아니면 30분 안엔 건너뛴다.
+    func refreshHoyoGacha(_ game: String, force: Bool = false) { vm.refreshHoyoGacha(game: game, force: force) }
+
+    /// 뽑기 기록 페이지 첫 프레임 전에 — 기기 캐시를 채우고 **바로** 옮겨 담는다(구독은 다음 틱이라 그사이 스켈레톤이 비쳤다).
+    func seedHoyoGacha() {
+        vm.seedHoyoGacha()
+        hoyoGachaStates = vm.hoyoGachaStates.value
+    }
 
     // MARK: - 로스터 (EnkaRosterController) · 캐릭터 상세 설정
 
@@ -664,15 +687,19 @@ final class SpendingStore {
      지출 목록은 같은 목적을 `ContentView` 의 `@State` + `Binding` 으로 넘기지만(SpendingView 가
      탭 바로 아래라 가능하다), 굿즈 목록은 **게임정보 탭 ▸ 호요랜드 ▸ 굿즈**로 세 단계 아래라
      바인딩을 줄줄이 내려야 한다. 스토어에 두면 어디서든 같은 신호를 쓸 수 있다.
+
+     화면마다 **자기 키만** 넣고 뺀다([setHidesAddButton], 27.60.0) — 호요랜드 상세 ▸ 굿즈를 오갈 때 새 화면의 onAppear 가
+     옛 화면의 onDisappear 보다 먼저 와서, Bool 하나를 같이 쓰면 늦게 온 `false` 가 떠 있는 바 아래 FAB 를 되살렸다.
+     키는 화면 종류가 아니라 **인스턴스마다** 고유하다(`@State` UUID) — 같은 화면이 둘 뜨면(지금 회차 상세 ▸ 지난 행사 상세,
+     홈 탭 · 게임정보 탭) 같은 키를 서로 빼 버리기 때문이다.
      */
-    var hidesAddButton: Bool = false
-    /// 홈에서 호요랜드 페이지가 열려 있는가 — iOS 18(탭바 위 '+' 오버레이)에서 그동안 '추가'를 감춘다.
-    /// 호요랜드의 하위 페이지(굿즈 · 부스 · 배치도 …)는 같은 스택 위에 쌓이므로 홈으로 돌아올 때까지 참이다.
-    /// 홈에서 하위 페이지(호요랜드 · 예산 관리)가 열려 있는가 — 그동안 '+' 를 감춘다.
-    var homeSubpageOpen: Bool = false
-    /// 지출 탭에서 캘린더 · 인사이트가 열려 있는가 — 위와 같은 까닭으로 그동안 '+' 를 감춘다(27.52.0).
-    /// 둘은 툴바의 뷰 기반 `NavigationLink` 로 열려 ContentView 의 경로(spendingPath)에 안 잡힌다. 상세는 경로로 본다.
-    var spendingSubpageOpen: Bool = false
+    var hidesAddButton: Bool { !addButtonHiders.isEmpty }
+    private(set) var addButtonHiders: Set<String> = []
+
+    /// [key] 화면이 FAB 를 감추길 바라는지 — 화면이 사라질 때는 `false` 로 자기 키를 뺀다.
+    func setHidesAddButton(_ hides: Bool, by key: String) {
+        if hides { addButtonHiders.insert(key) } else { addButtonHiders.remove(key) }
+    }
 
     // MARK: - 개발자 메뉴 (디버그 빌드 전용)
     // 어떤 UI 는 특정 상태에서만 나타나 눈으로 확인할 방법이 없다(3게임 행동력 가득의 비상벨 등).

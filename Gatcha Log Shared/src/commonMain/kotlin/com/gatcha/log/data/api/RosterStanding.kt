@@ -12,8 +12,8 @@ import kotlin.math.ceil
  * ## 모수를 좁히는 이유
  *
  * 그냥 세면 순위가 거짓말을 한다.
- * - **게임을 섞으면 안 된다.** 원신은 CV, 스타레일·젠레스는 유효 롤이라 스케일이 다르다
- *   ([ArtifactScore] 문서). 47명을 한 줄로 세우는 순간 지표가 뒤섞인다.
+ * - **게임을 섞으면 안 된다.** 세 게임 모두 유효 롤이지만 최대 강화량 · 유효옵션이 게임마다 달라
+ *   스케일이 다르다([ArtifactScore] 문서). 47명을 한 줄로 세우는 순간 지표가 뒤섞인다.
  * - **상세가 없는 캐릭터는 셀 수 없다.** HoYoLAB 미연동이면 Enka 는 인게임에서 공개한
  *   쇼케이스분만 준다([EnkaApi] `avatarInfoList`). 유물이 없으니 점수가 0이고,
  *   0점 40명 위에 서서 "1위"가 된다.
@@ -70,7 +70,7 @@ object RosterStandings {
      *
      * 각 캐릭터의 점수는 그 캐릭터의 유효옵션으로 매긴다([resolveKeyStats]) — 유효옵션이
      * 다르면 같은 유물도 점수가 다르므로, 하나의 기준으로 몰아 재면 비교가 어긋난다.
-     * (원신 CV 는 유효옵션과 무관해 결과가 같지만, 스타레일·젠레스는 달라진다.)
+     * (세 게임 모두 유효 롤이라 유효옵션이 다르면 결과도 달라진다 — 11/30 원신 CV 폐지.)
      */
     fun of(
         target: EnkaChar,
@@ -99,30 +99,5 @@ object RosterStandings {
     private fun totalOf(c: EnkaChar, gameKey: String, overrides: Map<String, Set<String>>): Double {
         val keys = resolveKeyStats(gameKey, c, overrides).stats
         return ArtifactScoring.scoreChar(c.artifacts, keys, gameKey).total
-    }
-
-    /**
-     * 캐릭터 **최종 스탯** 기준 치명 효율 — 치확×2 + 치피.
-     *
-     * 유물 점수와 다른 축이다. 저쪽은 굴림 운(서브 옵션)만 보지만 이건 무기·세트·돌파까지
-     * 합쳐진 결과값이다. 순위를 낼 수 없을 때 사실 칸을 비우지 않고 채우는 데 쓴다 —
-     * 지출 상세가 재화 개수를 못 구할 때 칸 내용을 바꾸는 것과 같은 방식이다.
-     *
-     * 치확·치피를 스탯에서 못 찾으면 null. 없는 값을 0 으로 보여주면 "치명 효율 0" 이 된다.
-     */
-    fun critEfficiency(c: EnkaChar): Double? {
-        var rate: Double? = null
-        var dmg: Double? = null
-        c.stats.forEach { line ->
-            when (normStat(line.label)) {
-                StatTok.CRIT_RATE -> rate = ArtifactScoring.parseStatValue(line.value)
-                StatTok.CRIT_DMG -> dmg = ArtifactScoring.parseStatValue(line.value)
-                else -> Unit
-            }
-        }
-        val r = rate
-        val d = dmg
-        if (r == null && d == null) return null
-        return (r ?: 0.0) * 2 + (d ?: 0.0)
     }
 }

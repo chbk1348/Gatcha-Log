@@ -209,7 +209,7 @@ fun collabTitle(banner: GachaBanner): String? {
 
 /**
  * 이벤트·정기 콘텐츠 보상 하나 — ennead `rewards[]` 항목. 수량 0 은 '수량 미표기'.
- * 아이콘은 없을 수 있다(젠레스 폴리크롬은 숫자만 온다) — 그때 화면은 선물 아이콘을 세운다.
+ * 아이콘은 없을 수 있다(상류가 빈 icon 을 줄 때) — 그때 화면은 선물 아이콘을 세운다.
  */
 data class RewardItem(val name: String, val iconUrl: String, val amount: Int) {
     /** 보상 목록의 수량 표기 — "×600,000". 수량 미표기(0)면 빈 문자열. */
@@ -231,8 +231,14 @@ data class GameEvent(
      * 콘텐츠 전 건에 `start_time` 이 있다).
      */
     val startMillis: Long = 0L,
-    /** 보상 박스용 항목(API 순서, 대표 보상 맨 앞). 옛 캐시·젠레스 폴리크롬은 빈 목록 — [reward] 글자로 폴백. */
+    /** 보상 박스용 항목(API 순서, 대표 보상 맨 앞). 옛 캐시는 빈 목록 — [reward] 글자로 폴백. */
     val rewardItems: List<RewardItem> = emptyList(),
+    /** 상세 시트 설명 — 정규화한 값([com.gatcha.log.data.api.EnneadApi.cleanDescription]). 옛 캐시는 빈 값. */
+    val description: String = "",
+    /** 상세 시트 이미지 URL. 없으면 빈 값. */
+    val imageUrl: String = "",
+    /** API `type_name` — 저장만 한다. **화면에 노출하지 않는다**(12/01). */
+    val typeName: String = "",
 ) {
     val gameColor: Long get() = GameData.colorFor(game)
 

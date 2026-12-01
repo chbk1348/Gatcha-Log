@@ -82,7 +82,8 @@ fun SpendingInsightScreen(viewModel: SpendingViewModel, onBack: () -> Unit) {
             }
 
             var tab by remember { mutableStateOf(0) }
-            Box(Modifier.padding(horizontal = 16.dp)) { InsightTabToggle(tab, { tab = it }) }
+            // 위 0 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다.
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { InsightTabToggle(tab, { tab = it }) }
             if (tab == 0) {
                 val mom = remember(spendings, year, month) { SpendingInsightStats.momComparison(spendings, year, month) }
                 val stats = remember(spendings, year, month) { SpendingInsightStats.paymentStats(spendings, year, month) }

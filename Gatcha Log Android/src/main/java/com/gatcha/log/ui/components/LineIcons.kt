@@ -210,25 +210,7 @@ internal object GlgLineIcons {
         "M15 14V15",
     )
 
-    /** 열 전환(2열 보기) — 보유 캐릭터 헤더(10/15 퀵필터를 헤더로 옮기며 iOS IconGrid2 와 같은 경로로 추가). */
-    val Grid2: ImageVector = line(
-        "IconGrid2",
-        "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z",
-        "M12 3V21",
-        "M3 12H21",
-    )
-
-    /** 열 전환(3열 보기) — iOS IconGrid3 와 같은 경로. */
-    val Grid3: ImageVector = line(
-        "IconGrid3",
-        "M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z",
-        "M9 3V21",
-        "M15 3V21",
-        "M3 9H21",
-        "M3 15H21",
-    )
-
-    /** 필터 — 보유 캐릭터 헤더(등급 · 속성 · 운명의 길 메뉴). iOS IconFilter 와 같은 경로(10/14 지웠다가 10/15 다시 씀). */
+    /** 필터 — 보유 캐릭터 헤더(등급 · 속성 · 운명의 길 시트). iOS IconFilter 와 같은 경로(10/14 지웠다가 10/15 다시 씀). */
     val Filter: ImageVector = line(
         "IconFilter",
         "M3 5.25H21",
@@ -236,14 +218,14 @@ internal object GlgLineIcons {
         "M9.75 18.75H14.25",
     )
 
-    /** 검색 — 보유 캐릭터 헤더(Android · iOS 18 아이폰, iOS 26 은 시스템 검색 막대). */
+    /** 검색 — 보유 캐릭터 헤더(Android, iOS 는 시스템 검색 막대). */
     val Search: ImageVector = line(
         "IconSearch",
         "M10.5 4A6.5 6.5 0 1 1 10.5 17A6.5 6.5 0 0 1 10.5 4Z",
         "M15.5 15.5L20 20",
     )
 
-    /** 닫기 — 검색 닫기(Android) · 시트 닫기(iOS 18). */
+    /** 닫기 — 검색 닫기(Android · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). */
     val Close: ImageVector = line(
         "IconClose",
         "M6 6L18 18",
@@ -264,11 +246,107 @@ internal object GlgLineIcons {
         "M7.5 16.5A2.25 2.25 0 1 1 7.5 21A2.25 2.25 0 0 1 7.5 16.5Z",
     )
 
+    /** 뽑기 기록 — 데일리 퀵버튼(11/30). 목록 세 줄 + 별. iOS IconGachaHistory 와 같은 경로. */
+    val GachaHistory: ImageVector = line(
+        "IconGachaHistory",
+        "M3 5H21M3 11H10M3 17H10",
+        "M17 10L18.5 13L21.5 13.5L19.5 15.5L20 19L17 17.5L14 19L14.5 15.5L12.5 13.5L15.5 13Z",
+    )
+
+    /** 정렬 — 지출 필터 바 오른쪽 칸(11/30). 위아래 화살표 둘. iOS IconSort 와 같은 경로. */
+    val Sort: ImageVector = line(
+        "IconSort",
+        "M7 4v16M3 16l4 4 4-4M17 20V4M21 8l-4-4-4 4",
+    )
+
+    /** 출석 — 데일리 퀵버튼(11/30). 달력 + 체크. iOS IconAttendance 와 같은 경로. */
+    val Attendance: ImageVector = line(
+        "IconAttendance",
+        "M10 20H5A2 2 0 0 1 3 18V7A2 2 0 0 1 5 5H19A2 2 0 0 1 21 7V12", "M3 10H21", "M8 3V7", "M16 3V7", "M13 17L16 20L21 15",
+    )
+
+    /** 전투 진행도 — 데일리 퀵버튼(11/30). 메달. iOS IconProgress 와 같은 경로. */
+    val Progress: ImageVector = line(
+        "IconProgress",
+        "M12 3A6 6 0 1 1 12 15A6 6 0 0 1 12 3Z", "M8.5 14L7 21L12 18.5L17 21L15.5 14",
+    )
+
+    /** 재화(레진 · 개척력 · 배터리) — 알림 「지금 할 일」 줄(12/1). 배터리 + 칸 셋. iOS IconBattery 와 같은 경로. */
+    val Battery: ImageVector = line(
+        "IconBattery",
+        "M4 7H17A2 2 0 0 1 19 9V15A2 2 0 0 1 17 17H4A2 2 0 0 1 2 15V9A2 2 0 0 1 4 7Z", "M22 11V13",
+        "M6 10.5V13.5", "M9.5 10.5V13.5", "M13 10.5V13.5",
+    )
+
+    /** 엔드콘텐츠 — 데일리 퀵버튼(11/30). 세 사람. iOS IconParty 와 같은 경로. */
+    val Party: ImageVector = line(
+        "IconParty",
+        "M12 5A3 3 0 1 1 12 11A3 3 0 0 1 12 5Z", "M6 20A6 6 0 0 1 18 20", "M6 7A2.5 2.5 0 0 0 6 12",
+        "M18 7A2.5 2.5 0 0 1 18 12", "M3 18A4 4 0 0 1 5 14.5", "M21 18A4 4 0 0 0 19 14.5",
+    )
+
     /** 설정 — My 헤더. */
     val Settings: ImageVector = line(
         "IconSettings",
         "M9.72 5.38L9.86 2.74L14.14 2.74L14.28 5.38A7 7 0 0 1 16.59 6.72L18.95 5.52L21.08 9.22L18.87 10.66A7 7 0 0 1 18.87 13.34L21.08 14.78L18.95 18.48L16.59 17.28A7 7 0 0 1 14.28 18.62L14.14 21.26L9.86 21.26L9.72 18.62A7 7 0 0 1 7.41 17.28L5.05 18.48L2.92 14.78L5.13 13.34A7 7 0 0 1 5.13 10.66L2.92 9.22L5.05 5.52L7.41 6.72A7 7 0 0 1 9.72 5.38Z",
         "M12 9A3 3 0 1 1 12 15A3 3 0 0 1 12 9Z",
+    )
+    // ── 호요랜드 상세(27.60.0, 시안 NP) ─────────────────────────────────────
+    // 히어로 지도 · 공식 사이트 두 칸, 떠 있는 바 원 버튼, 「둘러보기」 줄, 입장 특전 기한 줄. 경로는 시안 SVG 그대로(선만 2).
+    // iOS 에셋은 아직 없다 — iOS 를 고칠 때 `Icon<이름>` 으로 같은 경로를 올린다.
+
+    /** 지도 핀 — 지도. */
+    val Pin: ImageVector = line(
+        "IconPin",
+        "M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z",
+        "M12 7A2.5 2.5 0 1 1 12 12A2.5 2.5 0 0 1 12 7Z",
+    )
+
+    /** 지구 — 공식 사이트. */
+    val Globe: ImageVector = line(
+        "IconGlobe",
+        "M12 3A9 9 0 1 1 12 21A9 9 0 0 1 12 3Z",
+        "M3 12h18",
+        "M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z",
+    )
+
+    /** 시계 — 시간표 · 기한. */
+    val Clock: ImageVector = line(
+        "IconClock",
+        "M12 3A9 9 0 1 1 12 21A9 9 0 0 1 12 3Z",
+        "M12 7v5l3 2",
+    )
+
+    /** 쇼핑백 — 굿즈. */
+    val Bag: ImageVector = line(
+        "IconBag",
+        "M5 8h14l-1 12H6z",
+        "M9 8V6a3 3 0 0 1 6 0v2",
+    )
+
+    /** 가게 — 부스. */
+    val Store: ImageVector = line(
+        "IconStore",
+        "M4 9l1.5-5h13L20 9",
+        "M4 9h16v2a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 11z",
+        "M5 13v7h14v-7",
+    )
+
+    /** 포크 · 나이프 — 푸드존(식사). */
+    val Fork: ImageVector = line(
+        "IconFork",
+        "M7 3v8",
+        "M4.5 3v5a2.5 2.5 0 0 0 5 0V3",
+        "M7 11v10",
+        "M17 21V3c-2 1.5-3 4-3 7h3",
+    )
+
+    /** 접은 지도 — 맵스. */
+    val Map: ImageVector = line(
+        "IconMap",
+        "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z",
+        "M9 4v14",
+        "M15 6v14",
     )
     // ── 토스트 ──────────────────────────────────────────────────────────────
     // GLDS 2.1 토스트 D안(10/15) 아이콘 원 안의 그림 — 18 로 띄우고 선은 [TOAST_STROKE](24 칸 기준 2.4).

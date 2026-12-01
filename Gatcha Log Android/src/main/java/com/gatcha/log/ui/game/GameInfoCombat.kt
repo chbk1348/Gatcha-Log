@@ -37,7 +37,7 @@ import com.gatcha.log.ui.theme.toColor
 private val DoneGreen = Color(0xFF0F8C77)
 private val DoneBg = Color(0xFFE6F9F5)
 private val PillGrayBg = Color(0xFFF2F4F6)
-private val TrackColor = Color(0xFFEDEFF3)
+internal val TrackColor = Color(0xFFEDEFF3)
 
 /** 요약 머리 — 「만점까지 n개 남았어요」 + 만점 · 가장 급한 마감 두 칸. 집계는 공유 [com.gatcha.log.data.combatSummary]. */
 @Composable

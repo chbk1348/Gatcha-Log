@@ -49,6 +49,7 @@ import com.gatcha.log.data.vm.AttendanceController
 import com.gatcha.log.data.vm.CharMetaController
 import com.gatcha.log.data.vm.CloudSyncController
 import com.gatcha.log.data.vm.CombatClearsController
+import com.gatcha.log.data.vm.HoyoGachaController
 import com.gatcha.log.data.vm.EnkaRosterController
 import com.gatcha.log.data.vm.FeedbackController
 import com.gatcha.log.data.vm.GachaRecordsController
@@ -303,6 +304,10 @@ class SpendingViewModel : ViewModel() {
     val collabBannerExpanded: StateFlow<Boolean> = _collabBannerExpanded.asStateFlow()
     fun setCollabBannerExpanded(v: Boolean) { appSettings.collabBannerExpanded = v; _collabBannerExpanded.value = v }
 
+    /** 보유 캐릭터 정렬(세 게임 공통, 기기 저장). 페이지가 열 때 읽고 필터 시트에서 적용할 때 쓴다 — 화면 상태는 페이지가 갖는다. */
+    var rosterSort: com.gatcha.log.data.api.RosterSort
+        get() = appSettings.rosterSort
+        set(v) { appSettings.rosterSort = v }
 
     /**
      * N6 과소비 넛지 판정 — 지출 저장 직전 호출. 경고가 필요하면 메시지, 아니면 null.
@@ -706,15 +711,16 @@ class SpendingViewModel : ViewModel() {
             val challenges = repo.loadChallenges()
             val news = repo.loadGameNews()
             if (banners.isNotEmpty()) {
-                _activeBanners.value = banners.sortedWith(compareBy({ it.isEndUnknown }, { it.dDay() }))
+                _activeBanners.value = banners.filter { it.game in SCHEDULE_GAMES }.sortedWith(compareBy({ it.isEndUnknown }, { it.dDay() }))
             }
             if (notes.isNotEmpty()) _liveNotes.value = notes
             if (combats.isNotEmpty()) _combat.value = combats
             // 이미 끝난 항목은 되살리지 않는다 — 캐시가 하루 이상 묵었을 때 지난 이벤트가 잠깐 보이는 걸 막는다.
             val now = currentTimeMillis()
             if (events.isNotEmpty() || challenges.isNotEmpty()) {
-                _gameEvents.value = events.filter { it.endMillis > now }.sortedBy { it.endMillis }
-                _challenges.value = challenges.filter { it.endMillis > now }.sortedBy { it.endMillis }
+                // 종료 미정(0)은 남긴다 — 파싱([com.gatcha.log.data.api.EnneadApi])과 같은 규칙(12/01).
+                _gameEvents.value = events.filter { it.endMillis !in 1..now && it.game in SCHEDULE_GAMES }.sortedBy { it.endMillis }
+                _challenges.value = challenges.filter { it.endMillis !in 1..now && it.game in SCHEDULE_GAMES }.sortedBy { it.endMillis }
                 _scheduleReady.value = true   // 캐시가 있으면 스켈레톤 없이 바로 그린다
             }
             if (news.isNotEmpty()) {
@@ -857,6 +863,7 @@ class SpendingViewModel : ViewModel() {
             target.saveLiveNotes(emptyList())
             target.saveCombatModes(emptyList())
             target.saveCombatClears(emptyList())
+            target.clearHoyoGacha()
         }
     }
 
@@ -874,6 +881,7 @@ class SpendingViewModel : ViewModel() {
         _combat.value = emptyList()
         _accountStats.value = emptyList()
         clears.reset()
+        hoyoGacha.reset()
         lastLiveNoteAt = 0L
     }
 
@@ -1010,7 +1018,22 @@ class SpendingViewModel : ViewModel() {
 
     // ----------------------------------------------------------------- HoYoLAB
     /** 저장했으면 true — 폼은 false 일 때 닫지 않는다(검증 실패로 입력이 날아가지 않게). */
-    fun updateHoyolabConfig(input: HoyolabConfig): Boolean {
+    fun updateHoyolabConfig(input: HoyolabConfig): Boolean = saveHoyolab(input, HoyolabApi::fetchGameUids)
+
+    /**
+     * 로그인 창 결과(온보딩) — 게임 UID 를 먼저 받아 함께 저장한다. [onResult] 는 서버에 닿았는지.
+     * 저장 쪽은 이 결과를 그대로 쓴다 — 예전엔 화면과 저장이 같은 UID 조회를 한 번씩, 두 번 보냈다.
+     */
+    fun linkHoyolab(input: HoyolabConfig, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val fetched = withContext(Dispatchers.IO) { HoyolabApi.fetchGameUids(input.ltuid, input.ltoken) }
+            val uids = fetched.orEmpty()
+            saveHoyolab(input.copy(genshinUid = uids["genshin"].orEmpty(), hsrUid = uids["hsr"].orEmpty(), zzzUid = uids["zzz"].orEmpty())) { _, _ -> fetched }
+            onResult(fetched != null)
+        }
+    }
+
+    private fun saveHoyolab(input: HoyolabConfig, fetchUids: suspend (ltuid: String, ltoken: String) -> Map<String, String>?): Boolean {
         if (_onboardingPreview.value) return true   // 테스트용 온보딩 — 연동 정보를 저장하지 않는다
         val prev = _hoyolabConfig.value
         val config = input.trimmed().let { c ->
@@ -1064,7 +1087,7 @@ class SpendingViewModel : ViewModel() {
         val linkRepo = repo
         accountScope.launch {
             val fetched = withContext(Dispatchers.IO) {
-                HoyolabApi.fetchGameUids(config.ltuid, config.ltoken)
+                fetchUids(config.ltuid, config.ltoken)
             }
             // 그사이 계정이나 연동이 바뀌었으면 버린다 — 옛 계정의 UID 를 새 저장소에 쓰지 않는다.
             if (repo !== linkRepo || _hoyolabConfig.value.ltuid != config.ltuid) return@launch
@@ -1232,6 +1255,18 @@ class SpendingViewModel : ViewModel() {
     /** 엔드 콘텐츠 클리어 편성 조회. 캐시가 신선하면(30분) 건너뛴다. */
     fun refreshCombatClears(force: Boolean = false) { clears.refreshCombatClears(force) }
 
+    // ── HoYoLAB 뽑기 기록(스타레일 도약 · 젠레스 변조) — [HoyoGachaController] ──
+    private val hoyoGacha = HoyoGachaController(viewModelScope, { repo }, { _hoyolabConfig.value }, onError = { emitError(it) })
+
+    /** 게임 키(hsr · zzz) → 화면 상태. 갈래는 [HoyoGachaLogic.screen] 이 정한다. */
+    val hoyoGachaStates: StateFlow<Map<String, HoyoGachaState>> = hoyoGacha.states
+
+    /** 뽑기 기록 조회 — 지금 고른 게임만. 받는 중이면 무시, [force] 가 아니면 30분 안엔 건너뛴다. */
+    fun refreshHoyoGacha(game: String, force: Boolean = false) { hoyoGacha.refresh(game, force) }
+
+    /** 뽑기 기록 페이지 첫 프레임 전에 — 기기 캐시를 먼저 채워 스켈레톤이 비치지 않게 한다. 조회는 하지 않는다. */
+    fun seedHoyoGacha() { hoyoGacha.seed() }
+
 
     private val _gameEvents = MutableStateFlow<List<GameEvent>>(emptyList())
     val gameEvents: StateFlow<List<GameEvent>> = _gameEvents.asStateFlow()
@@ -1318,7 +1353,7 @@ class SpendingViewModel : ViewModel() {
     /**
      * 보유 로스터의 **유물 점수 분포**를 로그로 덤프한다 — 등급 밴드를 감이 아니라 값으로 정하려고.
      *
-     * 지금 밴드(CV 40/30/20/10 · 유효 롤 6/4.5/3/1.5)와 링 분모는 근거 없이 정해진 상수다.
+     * 지금 밴드(유효 롤 6/4.5/3/1.5 — 원신도 11/30 부터 유효 롤)와 링 분모는 근거 없이 정해진 상수다.
      * 그 탓에 **1장 기준 밴드가 캐릭터 평균에도 그대로 걸려** 링이 구조적으로 절반에서 멈춘다.
      * 실제 분포를 봐야 문턱을 다시 정할 수 있다.
      *
@@ -2115,9 +2150,6 @@ class SpendingViewModel : ViewModel() {
                     // 요청이 나가서, 홈의 '게임 소식'만 한 왕복 늦게 채워졌다 — 의존 관계가 전혀 없는데도.
                     val newsGames = GameData.games.filter { it.newsSource != null }
                     val newsDeferred = newsGames.map { g -> async(Dispatchers.IO) { NewsApi.notices(g) } }
-                    // 명조 일정 — ennead 가 안 다루는 게임이라 공지 피드에서 따로 뽑는다.
-                    // 여기서 같이 쏜다: 달력 응답을 기다렸다 보내면 일정 하나 때문에 한 왕복이 더 붙는다.
-                    val wuwaEventsDeferred = async(Dispatchers.IO) { NewsApi.events(Game.WUWA) }
 
                     // 캘린더 · 공지 · 원장/전투는 **서로 기다리지 않는다** — 각자 도착하는 대로 싣는다. 예전엔 한 줄로
                     // 수확해서, 느린 ennead 캘린더 하나가 공지와 원장까지 붙잡았다(타임아웃이면 12초).
@@ -2155,12 +2187,6 @@ class SpendingViewModel : ViewModel() {
                             launch {
                                 val zzz = zzzDeferred.await()
                                 if (zzz == null) partial = true else apply(Game.ZZZ.displayName, zzz.banners, zzz.events, zzz.challenges)
-                            }
-                            launch {
-                                // 명조는 이벤트만 있다(픽업·정기 콘텐츠를 주는 소스가 없다). 실패와 빈 목록은 갈라야 한다 —
-                                // 실패면 싣지 않아 직전 값이 남는다.
-                                val wuwaEvents = wuwaEventsDeferred.await()
-                                if (wuwaEvents == null) partial = true else apply(Game.WUWA.displayName, emptyList(), wuwaEvents, emptyList())
                             }
                         }
                         if (anyLoaded) {
@@ -2694,8 +2720,7 @@ class SpendingViewModel : ViewModel() {
          */
         val SCHEDULE_GAMES: Set<String> =
             GameData.games
-                // 명조는 공지 피드(notice.json)의 startTimeMs·endTimeMs 가 곧 일정표다([NewsApi.events]).
-                .filter { it.enneadKey != null || it == Game.ZZZ || it == Game.WUWA }
+                .filter { it.enneadKey != null || it == Game.ZZZ }
                 .map { it.displayName }.toSet()
 
         /** 미연동 상태에서 출석을 부른 경우의 안내 — 출석으로 기록하지 않는다. */

@@ -5,7 +5,8 @@ import com.gatcha.log.ui.components.GlgLineIcons
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
-import com.gatcha.log.ui.components.GlgCircleIconButton
+import com.gatcha.log.ui.components.GlgHeaderButtonGroup
+import com.gatcha.log.ui.components.GlgHeaderGroupItem
 import com.gatcha.log.ui.components.GlgDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.layout.ContentScale
@@ -17,11 +18,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,7 +110,8 @@ internal fun GiftCodePage(
                     activeCodes.all { it.code in redeemedCodes } && !showRedeemed -> 8 // 「이미 받은 코드」 줄
                     else -> 12                                         // 받은 코드 줄(펼침)
                 }
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = (20 - tail).dp)) {
+                // 위 22 → 8(11/29) — 게임 탭이 헤더 바로 밑 첫 요소다. 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다.
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = (20 - tail).dp)) {
                     // 게임 탭 — 호요랜드 일자 탭과 **같은 세그먼트 규격**이다([GldsTabs]).
                     //
                     // 칩 셋을 나란히 두면 서로 독립된 버튼처럼 보여, 지금 어느 게임의 코드를 보고
@@ -122,16 +122,7 @@ internal fun GiftCodePage(
                         onSelect = { selected = games[it].first },
                     )
                     Spacer(Modifier.height(18.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("활성 코드 (자동 수집)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Box(
-                            Modifier.size(28.dp).clip(CircleShape).clickable(enabled = !codesLoading) { onLoadCodes(selected, true) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (codesLoading) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = accent)
-                            else Icon(Icons.Default.Refresh, "새 코드 새로고침", tint = accent, modifier = Modifier.size(16.dp))
-                        }
-                    }
+                    Text("활성 코드 (자동 수집)", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(8.dp))
                     // 잘못 가려진 코드를 되살리는 유일한 통로 — 가려진 게 있을 때만 보인다.
                     // (unusable_codes 는 로컬 전용이라 클라우드 복원으로도 안 풀린다)
@@ -200,7 +191,11 @@ internal fun GiftCodePage(
         }
         GlgDetailHeaderOverlay("리딤코드", onBack, scrollState = scrollState) {
             // 직접 입력 — 페이지 아래 섹션에서 헤더 + 버튼으로 옮겼다(10/15). UID 있는 게임이 없으면 교환할 곳이 없어 숨긴다.
-            if (games.isNotEmpty()) GlgCircleIconButton(GlgLineIcons.Plus, "코드 직접 입력") { showInput = true }
+            // 새로고침 — 섹션 제목 옆에서 헤더로 옮겼다(2026-12-01). 게임 정보 탭 헤더와 같은 순서(새로고침 → 그 밖), 붙은 둘은 묶음 캡슐.
+            if (games.isNotEmpty()) GlgHeaderButtonGroup {
+                GlgHeaderGroupItem(GlgLineIcons.Refresh, "새로고침", loading = codesLoading, enabled = !codesLoading) { onLoadCodes(selected, true) }
+                GlgHeaderGroupItem(GlgLineIcons.Plus, "코드 직접 입력") { showInput = true }
+            }
         }
     }
     if (showInput) {

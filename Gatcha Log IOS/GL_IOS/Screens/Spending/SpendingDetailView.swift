@@ -25,9 +25,7 @@ struct SpendingDetailView: View {
         inSplitPane || glgIsWideCanvas(width: canvasWidth, sizeClass: hSizeClass)
     }
     @State private var confirmDelete = false
-    /// 히어로 실제 높이 — 스크롤이 이걸 넘어가면 헤더를 밝은 배경 모드로 되돌린다.
-    @State private var heroHeight: CGFloat = 0
-    /// 히어로를 지나쳤는가. 헤더 아이콘 색·바 배경이 여기에 달려 있다.
+    /// 맨 위를 벗어났는가(11/29 결정, 예전엔 히어로 끝). 헤더 아이콘 색·바 배경이 여기에 달려 있다.
     @State private var pastHero = false
     /// 비중 · 평소 대비 · 같은 항목 이력 캐시 — 전체 지출을 세 번 훑으므로 body 에서 매번 세지 않고
     /// 지출 목록이 바뀔 때만 다시 센다(스크롤로 pastHero 가 바뀌어도 그대로).
@@ -55,7 +53,7 @@ struct SpendingDetailView: View {
         // 히어로가 상태바까지 올라가므로 막대에 글자를 얹지 않는다 — 그라데이션 위에 겹친다.
         // 어느 화면인지는 히어로의 게임명·금액이 말해 준다. 다만 제목 자체는 채운다 —
         // 비우면 뒤로가기 길게 누르기 메뉴가 공백 줄이 된다.
-        .glgHiddenTitleWithoutHeader18("지출 내역")
+        .glgHiddenTitle("지출 내역")
         .navigationBarTitleDisplayMode(.inline)
         // 네비게이션 바 배경을 걷어내 히어로 색이 상태바 영역까지 이어지게 한다.
         // iOS 26 은 `toolbarBackground(_:for:)` 가 더 이상 바의 유리를 걷어내지 못한다 —
@@ -65,29 +63,7 @@ struct SpendingDetailView: View {
         // 히어로가 파스텔이라 아이콘은 히어로 위에서도 **기본(어두운) 색**이 읽힌다 —
         // 원색이었을 땐 흰색으로 뒤집어야 했고, 그러면 스크롤 후 흰 배경에서 아이콘이 사라졌다.
         .animation(.easeInOut(duration: 0.18), value: pastHero)
-        // iOS 18 아이폰 GLDS 헤더(10/15, Android 지출 상세와 같다) — 제목 없이 ‹ 원 + [수정 | 삭제] 캡슐.
-        // 히어로 위에서는 면이 흰색 55% · 아이콘이 히어로 글자색이라 파스텔 면과 한 층으로 읽힌다. 히어로를 지나면 흰 면 ·
-        // 본문색으로 돌아오고 상태바 스크림이 켜진다. 삭제도 본문색 — 헤더 아이콘은 강조 · 위험색을 쓰지 않는다(Android 와 같다).
-        // 히어로가 상태바까지 색을 올리므로 본문을 밀지 않고 위에 얹는다(overlay) — 히어로가 헤더만큼 스스로 내려간다.
-        .gldsPageHeader18("", tint: heroTint18, fill: pastHero ? nil : GldsHeader18.heroFill,
-                          scrim: pastHero, overlay: true) {
-            if let s = spending {
-                GldsHeaderGroup(fill: pastHero ? nil : GldsHeader18.heroFill) {
-                    GldsHeaderCellButton(icon: "IconEdit", label: "수정", tint: heroTint18) { onEdit(s) }
-                    GldsHeaderCellButton(icon: "IconDelete", label: "삭제", tint: heroTint18) { confirmDelete = true }
-                }
-            }
-        }
     }
-
-    /// iOS 18 아이폰 GLDS 헤더 아이콘 색 — 히어로 위에서만 히어로 글자색, 지나면 본문색(nil).
-    private var heroTint18: Color? {
-        guard !pastHero, let s = spending else { return nil }
-        return heroInk(s)
-    }
-
-    /// 히어로를 덮는 헤더 높이 — 시스템 바(44) 또는 iOS 18 아이폰 GLDS 헤더(64, 10/15).
-    private var heroHeaderHeight: CGFloat { GldsHeader18.isActive ? GldsHeader18.pageHeight : 44 }
 
     private func content(_ s: Spending, topInset: CGFloat) -> some View {
         ScrollView {
@@ -120,8 +96,9 @@ struct SpendingDetailView: View {
         // 히어로 하단이 네비게이션 바 아래로 사라지는 순간을 경계로 삼는다.
         // 바 높이(44)를 빼는 이유는, 히어로 끝이 바에 **가려지기 시작할 때** 색이 바뀌어야
         // 아이콘이 흰 배경 위에 흰색으로 남는 한 프레임이 생기지 않기 때문이다.
+        // 결정(11/29): 맨 위를 벗어나는 순간(scroll > 0)으로 앞당긴다 — 히어로 위로 본문이 올라오며 헤더 버튼과 겹쳐 보였다(Android 와 같다).
         .onScrollGeometryChange(for: Bool.self) { geo in
-            heroHeight > 0 && geo.contentOffset.y > heroHeight - topInset - heroHeaderHeight
+            geo.contentOffset.y + geo.contentInsets.top > 0
         } action: { _, newValue in
             pastHero = newValue
         }
@@ -167,9 +144,7 @@ struct SpendingDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { onEdit(s) } label: { GLGLineIcon("IconEdit", label: "수정") }
                 }
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) { confirmDelete = true } label: { GLGLineIcon("IconDelete", label: "삭제") }
                         // 삭제만 위험색으로 가른다 — `role: .destructive` 는 툴바에서 색까지 바꿔 주지
@@ -190,14 +165,11 @@ struct SpendingDetailView: View {
      상태바와 겹치므로, 색은 위로 이어지고 텍스트는 안전 영역 안에 남는 구조다.
      네비게이션 바는 배경을 숨기고(`toolbarBackground(.hidden)`) 아이콘만 밝게 뒤집었다.
      */
-    /// 툴바 아이콘 색을 **직접 정해야 하는 구간인가**(iOS 18).
+    /// 툴바 아이콘 색을 **직접 정해야 하는 구간인가** — 늘 false.
     ///
-    /// iOS 26+ 는 툴바 아이콘이 유리 캡슐 위에 앉아 배경과 분리되므로 강조색 그대로도 읽힌다.
-    /// iOS 18 은 캡슐이 없어 아이콘만 파스텔 히어로 위에 덩그러니 놓이고, 그때 대비가 무너진다.
-    private var needsBarTint: Bool {
-        if #available(iOS 26.0, *) { return false }
-        return true
-    }
+    /// 툴바 아이콘이 유리 캡슐 위에 앉아 배경과 분리되므로 강조색 그대로도 읽힌다.
+    /// 캡슐이 없던 iOS 18 갈래는 27.60.0 에 iOS 26 미만 지원 종료로 걷었다.
+    private var needsBarTint: Bool { false }
 
     /// 파스텔 히어로 위에 얹는 색 — 게임색을 검정 쪽으로 눌러 같은 계열을 유지한다.
     /// 순수 검정으로 쓰면 배경과 따로 놀고, 원색 그대로면 옅은 배경에서 뭉갠다.
@@ -247,8 +219,7 @@ struct SpendingDetailView: View {
         // 상태바(topInset) 아래에서 시작한다. 뒤에 더하는 값은 네비게이션 바 높이(44)가 아니라
         // **뒤로가기 버튼과 겹치지 않을 만큼**이다 — 44 를 그대로 주면 아이콘과 게임명 사이가
         // 한 줄 비어 보인다. 좌측 상단이 비는 만큼 히어로가 위로 붙는다.
-        // iOS 18 아이폰은 GLDS 헤더(64)를 위에 얹으므로 그 아래 12 — Android(상태바 + 헤더 + 12)와 같다(10/15).
-        .padding(.top, GldsHeader18.isActive ? topInset + GldsHeader18.pageHeight + 12 : topInset + 26)
+        .padding(.top, topInset + 26)
         .frame(maxWidth: .infinity, alignment: .leading)
         // `padding(.top, -800)` — 스크롤을 아래로 당겼을 때(바운스) 히어로 위가 드러나
         // 흰 배경이 비치던 걸 막는다. 배경만 위로 크게 빼므로 하단 라운드는 그대로다.
@@ -264,7 +235,6 @@ struct SpendingDetailView: View {
                 // 히어로가 그 바 앞에서 끊겨 오른쪽에 흰 띠가 남는다(2026-09-21 지적).
                 .ignoresSafeArea(edges: .horizontal)
         )
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heroHeight = $0 }
     }
 
     // ── 섹션 — 카드 없이 흰 바탕, 사이는 10 띠(마이페이지 3.0 · 지출 리스트 2.0 과 같은 규격) ──

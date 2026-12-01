@@ -53,11 +53,13 @@ object HoyolandMocks {
             // D-16 — 게이지가 절반쯤 찬 자리(발표는 16일 전으로 당겨 둔다).
             PHASE_MOCK_BEFORE -> source.copy(
                 startYmd = ymd(16), endYmd = ymd(19), announceYmd = ymd(-16),
+                entryGroups = mockEntryGroups(source),
             )
             PHASE_MOCK_LIVE -> stageMockEvent(source, nowMillis)
             // 폐막 이틀 뒤 — 히어로가 EVENT ENDED 로 굳고 액션 줄이 사라지는 자리.
             PHASE_MOCK_ENDED -> source.copy(
                 startYmd = ymd(-5), endYmd = ymd(-2), announceYmd = ymd(-40),
+                entryGroups = mockEntryGroups(source),
             )
             else -> null
         }
@@ -81,6 +83,7 @@ object HoyolandMocks {
         return source.copy(
             startYmd = ymd(0),
             endYmd = ymd(3),
+            entryGroups = mockEntryGroups(source),
             days = listOf(
                 // 오늘 — 지금 기준 [지난 2편 · 진행 중 1편 · 남은 3편].
                 HoyolandDay(
@@ -169,4 +172,17 @@ object HoyolandMocks {
             ),
         )
     }
+
+    /**
+     * 목업의 입장 조 편성 — 원본에 조가 있으면 그대로, 없으면 2026 회차 값(A~F · 10:00~12:30, `config/hoyoland/editions/2026.json`).
+     *
+     * 다음 회차(2027)는 아직 일정 미정이라 조 편성이 비어 있다. 날짜만 옮긴 목업에 조가 없으면
+     * 「내 입장권」(헤더 알약 · 히어로 줄 · 시트 · 시간표 입장 줄)이 [HoyolandEvent.hasEntryGroups] 에 걸려
+     * 통째로 안 보여 단계 목업으로 확인할 수 없었다(11/30 제보). 출시 화면은 목업을 부르지 않으므로 실사용 동작은 그대로다.
+     */
+    internal fun mockEntryGroups(source: HoyolandEvent): List<HoyolandEntryGroup> =
+        source.entryGroups.ifEmpty {
+            listOf("A" to "10:00", "B" to "10:30", "C" to "11:00", "D" to "11:30", "E" to "12:00", "F" to "12:30")
+                .map { (name, time) -> HoyolandEntryGroup(name, time) }
+        }
 }

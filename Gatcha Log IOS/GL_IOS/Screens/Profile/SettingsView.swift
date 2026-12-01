@@ -53,11 +53,14 @@ struct SettingsView: View {
         let label = "RELEASE"
         let color = accent.primary
         #endif
+        // 크기는 GldsBadge 틀(높이 20 · 반경 6 · 좌우 7 · 12 Bold), 색은 빌드별 그대로.
         return Text(label)
-            .font(.pretendard(size: 10, weight: .bold))
+            .font(.pretendard(size: 12, weight: .bold))
             .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .frame(height: 20)
             .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
@@ -173,7 +176,7 @@ struct SettingsView: View {
                          isOn: bind(\.spendingCompact, store.setSpendingCompact))
             SetDivider()
             SetToggleRow(symbol: "bolt.fill", tint: .pink, title: "캐릭터 속성 연출",
-                         desc: "캐릭터 상세에 들어갈 때 속성 효과를 한 번 재생",
+                         desc: "캐릭터 상세의 속성 효과와 풀돌파 캐릭터 빛 연출을 재생",
                          isOn: bind(\.charElementFx, store.setCharElementFx))
             SetDivider()
             // 20색이 되어 카드 안 그리드로는 길어져 전용 페이지로 옮겼다.
@@ -287,11 +290,15 @@ struct SettingsView: View {
             // 아이콘 칸(34) 가운데에 맞춘다 — .top 이면 제목이 위로 붙어 보였다(9/29 지적).
             HStack(alignment: .center, spacing: 12) {
                 SetIcon(symbol: "checkmark.seal", tint: .teal)
-                Text("서명 만료").font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                HStack(alignment: .center, spacing: 6) {
+                    Text("서명 만료").font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                    if let installer = SigningInfo.installer { GldsBadge(label: installer) }
+                }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(SigningInfo.absFormatter.string(from: exp))
                         .font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+                        .lineLimit(1)
                     Text(remainingText(exp, now: ctx.date))
                         .font(.pretendard(size: 12, weight: .semibold).monospacedDigit())
                         .foregroundStyle(exp.timeIntervalSince(ctx.date) < 86_400 ? .red : accent.primary)
@@ -473,6 +480,18 @@ enum SigningInfo {
         return plist["ExpirationDate"] as? Date
     }()
 
+    /// 설치 앱 — AltStore · SideStore 는 재서명 때 `altstore-{번들ID}` · `sidestore-{번들ID}` URL 스킴을 넣는다.
+    /// 둘 다 없으면(Xcode · Sideloadly 등) nil.
+    static let installer: String? = detectInstaller(
+        urlTypes: Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] ?? [])
+
+    static func detectInstaller(urlTypes: [[String: Any]]) -> String? {
+        let schemes = urlTypes.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        if schemes.contains(where: { $0.hasPrefix("sidestore-") }) { return "SideStore" }
+        if schemes.contains(where: { $0.hasPrefix("altstore-") }) { return "AltStore" }
+        return nil
+    }
+
     static let absFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -531,17 +550,13 @@ struct BudgetSettingsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("월 예산 끄기") { save(0) } }
             // iOS 26 은 붙은 아이템을 한 캡슐로 묶는다 — 끄기 · 저장은 성격이 달라 떼어 둔다(지출 헤더와 같은 처리).
-            if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) { Button("저장") { save(amount) }.fontWeight(.bold) }
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Color.white.ignoresSafeArea())
-        // iOS 18 아이폰 GLDS 헤더(10/15) — 「월 예산 끄기」 · 「저장」 글자 알약. 성격이 달라 캡슐 하나로 묶지 않고 떼어 둔다(툴바와 같다).
-        .glgPageTitle("예산 관리") {
-            GldsHeaderTextButton(title: "월 예산 끄기") { save(0) }
-            GldsHeaderTextButton(title: "저장") { save(amount) }
-        }
+        .glgPageTitle("예산 관리")
         .navigationBarTitleDisplayMode(.inline)
         // 입력 페이지라 하단 탭바를 숨긴다(업데이트 로그와 같은 처리).
         .glgHidesTabBar()

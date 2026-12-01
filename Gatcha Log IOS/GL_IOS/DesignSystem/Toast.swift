@@ -145,7 +145,7 @@ final class GldsToastCenter: ObservableObject {
 
     static let showSeconds: Double = 2.2
     /// 가리는 것 위 — 떠 있는 것끼리 간격(캡슐과 + 원 사이 7.3, 10/15). Android 는 8.
-    private static let obstacleGap: CGFloat = GLGFloatingTabBar.gap
+    private static let obstacleGap: CGFloat = 22.0 / 3
     private static let safeGap: CGFloat = 16
     private static let sideGap: CGFloat = 20
     /// 토스트 최대 폭 — 넓은 화면에서는 이 폭으로 가운데에 선다. Android 와 같다.
@@ -280,8 +280,8 @@ final class GldsToastCenter: ObservableObject {
         return true
     }
 
-    /// 시스템 탭바(iOS 26 떠 있는 탭바 · iOS 18 아이패드) — 수정자를 붙일 수 없어 UIKit 에서 직접 찾는다.
-    /// 화면 아래에 서 있고 보일 때만. iOS 18 아이폰은 시스템 탭바를 숨기고 [GLGFloatingTabBar] 를 그린다(그쪽은 탐지 뷰).
+    /// 시스템 탭바(떠 있는 탭바) — 수정자를 붙일 수 없어 UIKit 에서 직접 찾는다.
+    /// 화면 아래에 서 있고 보일 때만.
     private func visibleTabBar(under top: UIViewController?, in app: UIWindow) -> UITabBar? {
         guard let top, let bar = tabController(under: top)?.tabBar, bar.window === app, isVisible(bar, in: app, under: top) else { return nil }
         return bar

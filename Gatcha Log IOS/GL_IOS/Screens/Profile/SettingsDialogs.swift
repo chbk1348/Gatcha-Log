@@ -137,7 +137,8 @@ struct UpdateLogPage: View {
             set: { i in let k = ["", "new", "imp", "fix", "sec"][i]; filter = k.isEmpty ? nil : k }
         ))
         .padding(.horizontal, 20)
-        .padding(.top, 4).padding(.bottom, 10)
+        // 위 4 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, Android 와 같다.
+        .padding(.top, 8).padding(.bottom, 10)
         // 흰 면을 **위로 넉넉히** 늘린다(9/30) — 제목 바를 걷은 듀오에서는 붙어 있는 탭 줄 위가 비어,
         // 스크롤한 내용이 탭 위로 비쳐 보였다.
         .background(Color.white.padding(.top, -400))

@@ -29,9 +29,18 @@ data class ScheduleEntry(
     val pickups: List<GachaBanner> = emptyList(),
     /** 이벤트·콘텐츠 줄의 보상 목록 항목. 비면 [sub] 글자로 보여 준다. 픽업 줄은 늘 빈 목록. */
     val rewardItems: List<RewardItem> = emptyList(),
+    /** 이벤트 · 콘텐츠의 시작 시각(0 = 모름). 상세 시트 기간 · 「기간 미정」 줄의 「… 시작」. 픽업 줄은 0. */
+    val startMillis: Long = 0L,
+    /** 상세 시트 설명([GameEvent.description]). 콘텐츠 · 픽업은 빈 값. */
+    val description: String = "",
+    /** 상세 시트 이미지([GameEvent.imageUrl]). 콘텐츠 · 픽업은 빈 값. */
+    val imageUrl: String = "",
 ) {
     /** 남은 달력 날 수([DateUtil.daysLeft]). 음수면 지남. */
     fun dDay(nowMillis: Long = currentTimeMillis()): Int = DateUtil.daysLeft(target, nowMillis)
+
+    /** 종료 미정(target 0) — 「기간 미정」 섹션 줄([ScheduleLogic.undatedEntries]). */
+    val isEndUnknown: Boolean get() = target <= 0L
 }
 
 /**
@@ -71,13 +80,25 @@ data class GameScheduleLine(
     val urgent: Boolean,
     /** 콜라보 픽업이 진행 중이면 true — 한 줄에 콜라보 뱃지를 붙인다. */
     val hasCollab: Boolean,
-)
+    /** 대표 픽업 그룹의 버전("6.7") — 없으면 빈 값(일정 건수 줄 · 버전 없는 배너). 12/1 C안 부제용. */
+    val version: String = "",
+) {
+    /** 게임 줄 부제 — "원신 v7.2", 버전이 없으면 게임 이름만(12/1 C안). */
+    val subLabel: String get() = if (version.isBlank()) shortName else "$shortName v$version"
+}
 
 /** 상세 페이지 상단 요약 3칸. */
 data class ScheduleSummary(
     val weekDeadlines: Int,
     val activePickups: Int,
     val extras: Int,
+)
+
+/** 일정 원천 3종 묶음 — 게임 드롭다운으로 거른 결과([ScheduleLogic.sourcesFor]). */
+data class ScheduleSources(
+    val banners: List<GachaBanner>,
+    val events: List<GameEvent>,
+    val challenges: List<GameChallenge>,
 )
 
 /** 버전 단위 묶음 — (게임, 버전) 하나당 카드 한 장. */
@@ -141,17 +162,42 @@ object ScheduleLogic {
                 )
             }
         }
+        // 종료 미정(0)은 뺀다 — 0 이 정렬 맨 앞 · 요약 · 게임 줄을 흐린다([undatedEntries] 로 따로, 12/01).
         // ② 진행 중인 이벤트
-        for (ev in events) {
-            val g = GameData.byNameOrNull(ev.game)
-            out += ScheduleEntry(g?.key ?: ev.game, g?.shortName ?: ev.game, ev.gameColor, "이벤트", ev.name, ev.reward, ev.endMillis, false, rewardItems = ev.rewardItems)
-        }
+        for (ev in events) if (ev.endMillis > 0L) out += eventEntry(ev)
         // ③ 정기 콘텐츠
-        for (ch in challenges) {
-            val g = GameData.byNameOrNull(ch.game)
-            out += ScheduleEntry(g?.key ?: ch.game, g?.shortName ?: ch.game, ch.gameColor, "콘텐츠", ch.name, ch.reward, ch.endMillis, false, rewardItems = ch.rewardItems)
-        }
+        for (ch in challenges) if (ch.endMillis > 0L) out += challengeEntry(ch)
         return out.sortedBy { it.target }
+    }
+
+    private fun eventEntry(ev: GameEvent): ScheduleEntry {
+        val g = GameData.byNameOrNull(ev.game)
+        return ScheduleEntry(
+            g?.key ?: ev.game, g?.shortName ?: ev.game, ev.gameColor, "이벤트", ev.name, ev.reward, ev.endMillis, false,
+            rewardItems = ev.rewardItems, startMillis = ev.startMillis, description = ev.description, imageUrl = ev.imageUrl,
+        )
+    }
+
+    private fun challengeEntry(ch: GameChallenge): ScheduleEntry {
+        val g = GameData.byNameOrNull(ch.game)
+        return ScheduleEntry(
+            g?.key ?: ch.game, g?.shortName ?: ch.game, ch.gameColor, "콘텐츠", ch.name, ch.reward, ch.endMillis, false,
+            rewardItems = ch.rewardItems, startMillis = ch.startMillis,
+        )
+    }
+
+    /**
+     * 종료 미정(end 0) 이벤트 · 콘텐츠 — 주간 보드에 못 올려 「기간 미정」 섹션에 따로 둔다(12/01). [undatedPickups] 와 같은 자리의 함수.
+     * 정렬: [GameData.games] 게임 순 → 같은 게임 안에서는 시작 최근 순, 시작 0 은 뒤. 요약 · 주 건수 · 홈에는 넣지 않는다.
+     */
+    fun undatedEntries(events: List<GameEvent>, challenges: List<GameChallenge>): List<ScheduleEntry> {
+        val order = GameData.games.map { it.key }
+        return (events.filter { it.endMillis <= 0L }.map(::eventEntry) + challenges.filter { it.endMillis <= 0L }.map(::challengeEntry))
+            .sortedWith(
+                compareBy<ScheduleEntry>({ order.indexOf(it.gameKey).let { i -> if (i < 0) order.size else i } })
+                    .thenBy { it.startMillis <= 0L }
+                    .thenByDescending { it.startMillis },
+            )
     }
 
     // ── 상세 페이지: 마감 날짜 타임라인 ──────────────────────────────────────
@@ -181,6 +227,66 @@ object ScheduleLogic {
     /** 종료 시각이 미공지라 타임라인에 올릴 수 없는 픽업(콜라보 등). 상단 고정 카드용. */
     fun undatedPickups(banners: List<GachaBanner>): List<GachaBanner> =
         banners.filter { it.isEndUnknown }
+
+    // ── 상세 페이지: 게임 드롭다운 ──────────────────────────────────────────
+    // 요약 3칸 · 주간 보드 · 콜라보가 **같은 거른 원천**에서 나오도록 거르기를 여기 한 곳에 둔다.
+
+    /**
+     * 원천 3종을 [gameKey] 게임 것만 남긴다. "all" 이면 그대로.
+     * 이벤트 · 콘텐츠의 게임 키는 [buildSchedule] 과 같은 규칙(모르는 이름은 이름 그대로)으로 잡는다.
+     */
+    fun sourcesFor(
+        banners: List<GachaBanner>,
+        events: List<GameEvent>,
+        challenges: List<GameChallenge>,
+        gameKey: String,
+    ): ScheduleSources {
+        if (gameKey == "all") return ScheduleSources(banners, events, challenges)
+        val name = GameData.games.firstOrNull { it.key == gameKey }?.displayName
+        return ScheduleSources(
+            banners.filter { it.game == name },
+            events.filter { gameKeyOf(it.game) == gameKey },
+            challenges.filter { gameKeyOf(it.game) == gameKey },
+        )
+    }
+
+    private fun gameKeyOf(game: String): String = GameData.byNameOrNull(game)?.key ?: game
+
+    /**
+     * 드롭다운에 올릴 게임 — 일정이 있는 게임만, [GameData.games] 순서. 맨 앞 「전체」는 화면이 붙인다.
+     *
+     * 「일정이 있다」 = 주간 보드([buildWeeks]) 안에 줄이 있거나(시작 줄 포함) 종료 미정 픽업이 있다.
+     * 주 수는 화면과 같은 [scheduleWeekCount](앞 4주 + 그 뒤 일정이 있는 주만), 종료 미정 이벤트 · 콘텐츠([undatedEntries])도 든다(12/01).
+     * [selected] 게임은 새로고침 뒤 0건이 돼도 남긴다 — 고른 항목이 메뉴에서 사라지면 지금 무엇에 걸려 있는지 못 읽는다.
+     * 일정 있는 게임이 둘 미만이고 「전체」를 보고 있으면 **빈 목록** — 화면은 알약을 숨긴다.
+     */
+    fun scheduleGames(
+        banners: List<GachaBanner>,
+        events: List<GameEvent>,
+        challenges: List<GameChallenge>,
+        selected: String,
+        nowMillis: Long = currentTimeMillis(),
+    ): List<Game> {
+        val entries = buildSchedule(banners, events, challenges) + buildStartEntries(banners, nowMillis)
+        val keys = buildWeeks(entries, nowMillis, scheduleWeekCount(entries, nowMillis)).flatMap { w -> w.entries.map { it.gameKey } }.toSet() +
+            undatedPickups(banners).mapNotNull { GameData.byNameOrNull(it.game)?.key } +
+            undatedEntries(events, challenges).map { it.gameKey }
+        if (keys.size < 2 && selected == "all") return emptyList()
+        return GameData.games.filter { it.key in keys || it.key == selected }
+    }
+
+    /**
+     * 고른 게임의 일정이 0건인가 — 그때 화면은 4주 빈 주 대신 안내 한 줄 + 「전체 보기」를 둔다.
+     * 「전체」는 늘 false 다(빈 주를 그대로 보여 준다 — [buildWeeks]).
+     * [undatedEntries] 는 종료 미정 이벤트 · 콘텐츠 — 있으면 「기간 미정」 섹션이 서므로 0건이 아니다(12/01).
+     */
+    fun isSelectedEmpty(
+        gameKey: String,
+        weeks: List<ScheduleWeek>,
+        undated: List<GachaBanner>,
+        undatedEntries: List<ScheduleEntry> = emptyList(),
+    ): Boolean =
+        gameKey != "all" && undated.isEmpty() && undatedEntries.isEmpty() && weeks.all { it.entries.isEmpty() }
 
     /** 상세 페이지 상단 요약 3칸 — 이번 주 마감 / 진행 중 픽업 / 이벤트·콘텐츠. */
     fun summarize(
@@ -219,8 +325,8 @@ object ScheduleLogic {
             val named = lead?.pickups?.filter { it.type != "weapon" }?.ifEmpty { lead.pickups }
             val head = named?.firstOrNull()?.name
             // 픽업이 없는 게임은 **일정 건수로 요약한다** — 예전엔 여기서 걸러내 행 자체가 없었다.
-            // 젠존제는 픽업 배너 기능을 뺐고(27.30.x), 명조는 애초에 배너 정보를 안 준다.
-            // 그런데 둘 다 이벤트·도전은 있어서, 일정이 있는데도 목록에서 게임이 통째로 빠져 보였다.
+            // 젠존제는 픽업 배너 기능을 뺐다(27.30.x).
+            // 그런데 이벤트·도전은 있어서, 일정이 있는데도 목록에서 게임이 통째로 빠져 보였다.
             if (lead == null || head == null) return@mapNotNull scheduleOnlyLine(game, entries, nowMillis)
             val more = named.size - 1
             val who = if (more > 0) "$head 외 $more" else head
@@ -234,6 +340,7 @@ object ScheduleLogic {
                 remainLabel = if (lead.isEndUnknown) "종료 미정" else remainLabelOf(lead.nearestEnd, nowMillis),
                 urgent = !lead.isEndUnknown && dDayOf(lead.nearestEnd, nowMillis) in 0..3,
                 hasCollab = groups.any { g -> g.pickups.any { isCollabBanner(it) } },
+                version = lead.version,
             )
         }
 
@@ -453,7 +560,7 @@ data class WeekDay(
 
 /** 한 주 묶음 — 7칸 그리드 + 그 주 항목 목록. */
 data class ScheduleWeek(
-    /** "이번 주" · "다음 주" · "8월 25일 주". */
+    /** "이번 주" · "다음 주" · "8월 25일 주" · 올해가 아니면 "2099년 1월 4일 주". */
     val label: String,
     val rangeLabel: String,
     val startMillis: Long,
@@ -552,11 +659,38 @@ fun scheduleMarkOf(entry: ScheduleEntry): ScheduleMark =
 /** Kotlin 호출부용 짧은 형태. */
 fun ScheduleEntry.mark(): ScheduleMark = scheduleMarkOf(this)
 
+/** 주간 보드에서 **빈 주도 그리는** 앞쪽 주 수 — 그 뒤로는 일정이 있는 주만 잇는다(12/01). */
+private const val FIXED_WEEKS = 4
+
+/**
+ * 주간 보드 주 수 — **앞 4주 + 그 뒤 일정이 있는 주 수**(12/01). [buildWeeks] 에 그대로 넘긴다.
+ * 지난 항목과 종료 미정(0)은 세지 않는다. 먼 종료일(예 2099)이 와도 빈 주를 세지 않아 계산량이 일정 개수에 비례한다.
+ */
+fun scheduleWeekCount(entries: List<ScheduleEntry>, nowMillis: Long = currentTimeMillis()): Int =
+    FIXED_WEEKS + laterWeekStarts(entries, nowMillis).size
+
+/** 앞 [FIXED_WEEKS] 주 뒤에서 일정이 있는 주의 시작(일요일 자정), 오름차순. */
+private fun laterWeekStarts(entries: List<ScheduleEntry>, nowMillis: Long): List<Long> {
+    val from = DateUtil.startOfDayPlus(DateUtil.startOfWeek(nowMillis), FIXED_WEEKS * 7)
+    return entries.filter { it.target >= from }.map { DateUtil.startOfWeek(it.target) }.distinct().sorted()
+}
+
+/**
+ * 일정 상세 시트의 게임 · 기간 줄 — "원신 · 11/27 04:00 ~ 12/07 03:59"(12/01).
+ * 한쪽만 0 이면 그쪽 「미정」, **둘 다 0 이면 기간을 빼고 게임 이름만**.
+ */
+fun scheduleSheetMeta(entry: ScheduleEntry): String {
+    if (entry.startMillis <= 0L && entry.target <= 0L) return entry.gameShort
+    fun at(millis: Long) = if (millis > 0L) DateUtil.shortDateTime(millis) else "미정"
+    return "${entry.gameShort} · ${at(entry.startMillis)} ~ ${at(entry.target)}"
+}
+
 /**
  * 일정을 **주 단위**로 끊는다. 일~토, 오늘이 든 주부터 [weeks] 주.
  *
- * 지난 항목은 버리되 **주 자체는 남긴다** — 이번 주에 아무것도 없다는 사실도 정보다
- * (빈 주가 안 보이면 "언제 한가한가"를 알 수 없다).
+ * 앞 4주([FIXED_WEEKS])는 지난 항목을 버리되 **주 자체는 남긴다** — 이번 주에 아무것도 없다는 사실도 정보다
+ * (빈 주가 안 보이면 "언제 한가한가"를 알 수 없다). 그 뒤 `weeks - 4` 주는 **일정이 있는 주만** 이어 붙인다 —
+ * 사이 빈 주는 그리지 않는다(12/01). 주 수는 [scheduleWeekCount] 로 구한다.
  */
 fun buildWeeks(
     entries: List<ScheduleEntry>,
@@ -565,18 +699,21 @@ fun buildWeeks(
 ): List<ScheduleWeek> {
     val today = DateUtil.startOfDay(nowMillis)
     val first = DateUtil.startOfWeek(nowMillis)
+    val n = weeks.coerceAtLeast(1)
     // 주 · 날의 경계는 날짜로 더한다([DateUtil.startOfDayPlus]) — 24시간을 더하면 서머타임 주에 칸이 겹친다.
-    return (0 until weeks.coerceAtLeast(1)).map { w ->
-        val ws = DateUtil.startOfDayPlus(first, w * 7)
-        val we = DateUtil.startOfDayPlus(ws, 7)
+    val starts = (0 until minOf(n, FIXED_WEEKS)).map { DateUtil.startOfDayPlus(first, it * 7) } +
+        laterWeekStarts(entries, nowMillis).take((n - FIXED_WEEKS).coerceAtLeast(0))
+    val byWeek = entries.filter { it.target >= today }.groupBy { DateUtil.startOfWeek(it.target) }
+    return starts.mapIndexed { w, ws ->
         val lastDay = DateUtil.startOfDayPlus(ws, 6)
-        val inWeek = entries.filter { it.target in ws until we && it.target >= today }
-            .sortedBy { it.target }
+        val inWeek = byWeek[ws].orEmpty().sortedBy { it.target }
         ScheduleWeek(
             label = when (w) {
                 0 -> "이번 주"
                 1 -> "다음 주"
-                else -> "${DateUtil.month(ws)}월 ${DateUtil.dayOfMonth(ws)}일 주"
+                // 올해가 아닌 주(주 시작일 기준)는 연도를 붙인다 — 「2099년 1월 4일 주」(12/01).
+                else -> (if (DateUtil.year(ws) != DateUtil.year(nowMillis)) "${DateUtil.year(ws)}년 " else "") +
+                    "${DateUtil.month(ws)}월 ${DateUtil.dayOfMonth(ws)}일 주"
             },
             rangeLabel = "${DateUtil.month(ws)}/${DateUtil.dayOfMonth(ws)} – " +
                 "${DateUtil.month(lastDay)}/${DateUtil.dayOfMonth(lastDay)}",

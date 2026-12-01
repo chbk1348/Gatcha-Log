@@ -8,6 +8,8 @@ import com.gatcha.log.data.CombatMode
 import com.gatcha.log.data.CombatRoom
 import com.gatcha.log.data.DateUtil
 import com.gatcha.log.data.Game
+import com.gatcha.log.data.HoyoGachaFailure
+import com.gatcha.log.data.HoyoGachaLogic
 import com.gatcha.log.data.LedgerEntry
 import com.gatcha.log.data.LiveNote
 import com.gatcha.log.data.MonthlyLedger
@@ -18,6 +20,7 @@ import com.gatcha.log.util.currentTimeMillis
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.gatcha.log.util.md5Hex
@@ -74,7 +77,7 @@ object HoyolabApi {
     private const val DS_SALT = "okr4obncj8bw5a65hbnn5oo6ixjc3l9w"
 
     /** 혼돈의 기억 스타라이즈 모드 층 이름에 들어가는 말 — 이 층은 만점 1별이다. */
-    private const val STARRISE = "스타라이즈"
+    internal const val STARRISE = "스타라이즈"
 
     /** 혼돈의 기억 시즌 만점 — 일반 층 9별 + 스타라이즈 1별(스타라이즈 도입 이후). */
     private const val MOC_MAX_STARS = 10
@@ -109,6 +112,8 @@ object HoyolabApi {
         const val NETWORK = "네트워크 오류"
         const val PARSE = "응답 파싱 실패"
         const val UNSUPPORTED = "지원하지 않는 게임"
+        /** retcode -100(범용 거절) — 출석 · 노트 · 로스터가 같은 문구를 쓴다. */
+        const val NO_GAME = "이 HoYoLAB 계정에서 찾을 수 없는 게임이에요"
     }
 
     /**
@@ -310,7 +315,7 @@ object HoyolabApi {
         },
     )
 
-    private fun parseNote(gameKey: String, data: JSONObject): LiveNote {
+    internal fun parseNote(gameKey: String, data: JSONObject): LiveNote {
         val parser = NOTE_PARSERS[gameKey] ?: NOTE_PARSERS.getValue("genshin")
         return parser(gameFor(gameKey).displayName, data)
     }
@@ -396,25 +401,28 @@ object HoyolabApi {
         return Net.post(url, headers, "{}", timeoutMs = 30_000).parse(
             onNetwork = { CheckInResult(false, false, Err.NETWORK, reason = CheckInResult.Reason.NETWORK) },
             onParse = { CheckInResult(false, false, Err.PARSE, reason = CheckInResult.Reason.OTHER) },
-        ) { retcode, msg, json ->
-            // retcode 0 인데 서명이 안 된 경우 — 보안 인증(지오테스트)을 요구했다. 이걸 성공으로 치면 출석 기록 ·
-            // "출석 대신 해 뒀어요" 알림까지 나가고, 그날은 다시 시도하지 않아 보상을 놓친다.
-            val gt = json.optJSONObject("data")
-            val risky = gt?.optJSONObject("gt_result")?.let { it.optBoolean("is_risk") || it.optInt("risk_code") != 0 } == true ||
-                (gt?.optInt("risk_code", 0) ?: 0) != 0
-            if (retcode == 0 && risky) {
-                return@parse CheckInResult(false, false, "HoYoLAB 보안 인증이 필요해요 — HoYoLAB 에서 직접 출석해 주세요", retcode, CheckInResult.Reason.CAPTCHA)
-            }
-            when (retcode) {
-                0 -> CheckInResult(true, false, "출석 완료", retcode)
-                -5003 -> CheckInResult(true, true, "이미 출석했어요", retcode)
-                // 쿠키 인증 만료 — 재연동 필요
-                in AUTH_RETCODES -> CheckInResult(false, false, "쿠키 인증 만료", retcode, CheckInResult.Reason.AUTH)
-                // -100 은 만료가 아니라 범용 거절이다(위 AUTH_RETCODES 주석) — 이걸 AUTH 로 두면 계정에 없는
-                // 게임을 추적할 때 연동이 멀쩡해도 매일 "로그인이 풀렸어요" 알림 · 만료 배너가 떴다.
-                -100 -> CheckInResult(false, false, "이 HoYoLAB 계정에서 찾을 수 없는 게임이에요", retcode, CheckInResult.Reason.OTHER)
-                else -> CheckInResult(false, false, msg.ifBlank { "출석 실패 ($retcode)" }, retcode, CheckInResult.Reason.OTHER)
-            }
+        ) { retcode, msg, json -> signResult(retcode, msg, json) }
+    }
+
+    /** 출석 서명 응답 판정 — 서버 요청과 떼어 둔 순수 함수(테스트용). */
+    internal fun signResult(retcode: Int, msg: String, json: JSONObject): CheckInResult {
+        // retcode 0 인데 서명이 안 된 경우 — 보안 인증(지오테스트)을 요구했다. 이걸 성공으로 치면 출석 기록 ·
+        // "출석 대신 해 뒀어요" 알림까지 나가고, 그날은 다시 시도하지 않아 보상을 놓친다.
+        val gt = json.optJSONObject("data")
+        val risky = gt?.optJSONObject("gt_result")?.let { it.optBoolean("is_risk") || it.optInt("risk_code") != 0 } == true ||
+            (gt?.optInt("risk_code", 0) ?: 0) != 0
+        if (retcode == 0 && risky) {
+            return CheckInResult(false, false, "HoYoLAB 보안 인증이 필요해요 — HoYoLAB 에서 직접 출석해 주세요", retcode, CheckInResult.Reason.CAPTCHA)
+        }
+        return when (retcode) {
+            0 -> CheckInResult(true, false, "출석 완료", retcode)
+            -5003 -> CheckInResult(true, true, "이미 출석했어요", retcode)
+            // 쿠키 인증 만료 — 재연동 필요
+            in AUTH_RETCODES -> CheckInResult(false, false, "쿠키 인증 만료", retcode, CheckInResult.Reason.AUTH)
+            // -100 은 만료가 아니라 범용 거절이다(위 AUTH_RETCODES 주석) — 이걸 AUTH 로 두면 계정에 없는
+            // 게임을 추적할 때 연동이 멀쩡해도 매일 "로그인이 풀렸어요" 알림 · 만료 배너가 떴다.
+            -100 -> CheckInResult(false, false, Err.NO_GAME, retcode, CheckInResult.Reason.OTHER)
+            else -> CheckInResult(false, false, msg.ifBlank { "출석 실패 ($retcode)" }, retcode, CheckInResult.Reason.OTHER)
         }
     }
 
@@ -462,31 +470,34 @@ object HoyolabApi {
             reportAuth = false,
             onNetwork = { CodeResult(false, Err.NETWORK) },
             onParse = { CodeResult(false, Err.PARSE) },
-        ) { retcode, msg, _ ->
-            val r = when (retcode) {
-                0 -> CodeResult(true, "교환 완료 — 게임 우편함을 확인하세요")
-                -2017, -2018 -> CodeResult(false, "이미 사용한 코드예요", alreadyRedeemed = true)
-                // ── 코드 자체가 죽은 경우만 영구 차단한다 ──
-                -2001 -> CodeResult(false, "만료된 코드예요", unusable = true)
-                -2003, -2004, -2014 -> CodeResult(false, "유효하지 않은 코드예요", unusable = true)
-                // 재시도 가치가 있는 실패 — 절대 unusable 로 두지 않는다.
-                -2016 -> CodeResult(false, "교환이 너무 잦아요. 잠시 후 다시 시도하세요")
-                -1071, -100 -> CodeResult(false, "쿠키 인증 필요 — HoYoLAB 재연동(쿠키 갱신)")
-                // **모르는 retcode 는 살려 둔다.**
-                //
-                // 예전엔 `unusable = retcode != -1` 이라 여기 떨어지는 값을 전부 영구 차단했다.
-                // 그런데 교환 거절에는 코드가 아니라 **계정 상태** 때문인 것들이 섞여 있다
-                // (모험 등급 미달·해당 게임 미연동 등). 그런 코드는 조건을 채우면 받을 수 있는데
-                // 목록에서 영영 사라졌고, unusable_codes 는 제거 경로도 초기화 UI 도 없어
-                // 재설치 말고는 되돌릴 방법이 없었다. 게다가 '모두 교환'은 활성 코드를 전부 도는지라
-                // 계정 사유로 거절되면 그 게임 코드가 **한 번에 통째로** 탔다.
-                //
-                // 죽은 코드가 목록에 남는 쪽이 멀쩡한 코드가 사라지는 쪽보다 낫다 — 전자는 눈에 보이고
-                // 다시 눌러볼 수 있지만, 후자는 사라진 줄도 모른다.
-                else -> CodeResult(false, redeemFallbackMessage(retcode, msg))
-            }
-            r.copy(retcode = retcode)
+        ) { retcode, msg, _ -> redeemResult(retcode, msg) }
+    }
+
+    /** 교환 응답 판정 — 서버 요청과 떼어 둔 순수 함수(테스트용). */
+    internal fun redeemResult(retcode: Int, msg: String): CodeResult {
+        val r = when (retcode) {
+            0 -> CodeResult(true, "교환 완료 — 게임 우편함을 확인하세요")
+            -2017, -2018 -> CodeResult(false, "이미 사용한 코드예요", alreadyRedeemed = true)
+            // ── 코드 자체가 죽은 경우만 영구 차단한다 ──
+            -2001 -> CodeResult(false, "만료된 코드예요", unusable = true)
+            -2003, -2004, -2014 -> CodeResult(false, "유효하지 않은 코드예요", unusable = true)
+            // 재시도 가치가 있는 실패 — 절대 unusable 로 두지 않는다.
+            -2016 -> CodeResult(false, "교환이 너무 잦아요. 잠시 후 다시 시도하세요")
+            -1071, -100 -> CodeResult(false, "쿠키 인증 필요 — HoYoLAB 재연동(쿠키 갱신)")
+            // **모르는 retcode 는 살려 둔다.**
+            //
+            // 예전엔 `unusable = retcode != -1` 이라 여기 떨어지는 값을 전부 영구 차단했다.
+            // 그런데 교환 거절에는 코드가 아니라 **계정 상태** 때문인 것들이 섞여 있다
+            // (모험 등급 미달·해당 게임 미연동 등). 그런 코드는 조건을 채우면 받을 수 있는데
+            // 목록에서 영영 사라졌고, unusable_codes 는 제거 경로도 초기화 UI 도 없어
+            // 재설치 말고는 되돌릴 방법이 없었다. 게다가 '모두 교환'은 활성 코드를 전부 도는지라
+            // 계정 사유로 거절되면 그 게임 코드가 **한 번에 통째로** 탔다.
+            //
+            // 죽은 코드가 목록에 남는 쪽이 멀쩡한 코드가 사라지는 쪽보다 낫다 — 전자는 눈에 보이고
+            // 다시 눌러볼 수 있지만, 후자는 사라진 줄도 모른다.
+            else -> CodeResult(false, redeemFallbackMessage(retcode, msg))
         }
+        return r.copy(retcode = retcode)
     }
 
     /** 한글이 한 글자라도 있으면 서버가 실제로 한국어화해 준 메시지로 본다. */
@@ -523,46 +534,26 @@ object HoyolabApi {
         // 예전엔 오프라인 연동도 빈 맵이라 "토큰이 만료됐을 수 있어요" 가 떠서 멀쩡한 토큰을 다시 뽑게 했다.
         var reached = false
 
+        // 요청은 runCatching 밖에서 보낸다 — 안에 두면 취소(CancellationException)까지 삼켜 "못 닿음"(null)으로 답한다.
         // 1) 바인딩 API — game_biz 로 모든 게임 역할(ZZZ 포함)
+        val bindingHeaders = HoyoHeaders()
+            .withCookie(cookie)
+            .withRpc(2)
+            .withUserAgent(UA_BBS)
+            .put("Referer", ACT_REFERER)
+            .build()
+        val binding = Net.get("https://api-account-os.hoyoverse.com/account/binding/api/getUserGameRolesByLtoken?game_biz=", bindingHeaders)
+        if (binding.code != -1) reached = true
         runCatching {
-            val h = HoyoHeaders()
-                .withCookie(cookie)
-                .withRpc(2)
-                .withUserAgent(UA_BBS)
-                .put("Referer", ACT_REFERER)
-                .build()
-            val res = Net.get("https://api-account-os.hoyoverse.com/account/binding/api/getUserGameRolesByLtoken?game_biz=", h)
-            if (res.code != -1) reached = true
-            JSONObject(res.body).optJSONObject("data")?.optJSONArray("list")?.let { list ->
-                // 한 게임에 여러 역할(지역/부계정)이 올 수 있다 → 게임별 후보를 모은 뒤 대표 1개만 선택
-                data class Role(val uid: String, val chosen: Boolean, val level: Int)
-                val byKey = linkedMapOf<String, MutableList<Role>>()
-                for (i in 0 until list.length()) {
-                    val o = list.optJSONObject(i) ?: continue
-                    val key = when (o.optString("game_biz")) {
-                        "hk4e_global" -> "genshin"; "hkrpg_global" -> "hsr"; "nap_global" -> "zzz"; else -> null
-                    } ?: continue
-                    val uid = o.optString("game_uid")
-                    if (uid.isBlank()) continue
-                    byKey.getOrPut(key) { mutableListOf() }
-                        .add(Role(uid, o.optBoolean("is_chosen"), o.optInt("level")))
-                }
-                // HoYoLAB 대표 계정(is_chosen) 우선, 그다음 레벨 높은 순으로 대표 UID 결정
-                byKey.forEach { (key, roles) ->
-                    out[key] = roles.sortedWith(
-                        compareByDescending<Role> { it.chosen }.thenByDescending { it.level },
-                    ).first().uid
-                }
-            }
+            JSONObject(binding.body).optJSONObject("data")?.optJSONArray("list")?.let { out.putAll(pickRoleUids(it)) }
         }
 
         // 2) getGameRecordCard — 바인딩에 없는 게임 보강
-        if (out.size < 3) runCatching {
+        if (out.size < 3) {
             val query = "uid=$ltuid"
-            val h = recordHeaders(cookie, query).build()
-            val res = Net.get("https://bbs-api-os.hoyolab.com/game_record/card/wapi/getGameRecordCard?$query", h)
+            val res = Net.get("https://bbs-api-os.hoyolab.com/game_record/card/wapi/getGameRecordCard?$query", recordHeaders(cookie, query).build())
             if (res.code != -1) reached = true
-            JSONObject(res.body).optJSONObject("data")?.optJSONArray("list")?.let { list ->
+            runCatching { JSONObject(res.body).optJSONObject("data")?.optJSONArray("list")?.let { list ->
                 for (i in 0 until list.length()) {
                     val o = list.optJSONObject(i) ?: continue
                     val key = when (o.optInt("game_id")) {
@@ -572,9 +563,30 @@ object HoyolabApi {
                     // putIfAbsent 는 JVM 전용 → KMP 호환 방식으로 동일 동작
                     if (roleId.isNotBlank() && key !in out) out[key] = roleId
                 }
-            }
+            } }
         }
         return if (out.isEmpty() && !reached) null else out
+    }
+
+    /** 바인딩 목록 → 게임별 대표 UID. 서버 요청과 떼어 둔 순수 함수(테스트용). */
+    internal fun pickRoleUids(list: JSONArray): Map<String, String> {
+        // 한 게임에 여러 역할(지역/부계정)이 올 수 있다 → 게임별 후보를 모은 뒤 대표 1개만 선택
+        data class Role(val uid: String, val chosen: Boolean, val level: Int)
+        val byKey = linkedMapOf<String, MutableList<Role>>()
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val key = when (o.optString("game_biz")) {
+                "hk4e_global" -> "genshin"; "hkrpg_global" -> "hsr"; "nap_global" -> "zzz"; else -> null
+            } ?: continue
+            val uid = o.optString("game_uid")
+            if (uid.isBlank()) continue
+            byKey.getOrPut(key) { mutableListOf() }
+                .add(Role(uid, o.optBoolean("is_chosen"), o.optInt("level")))
+        }
+        // HoYoLAB 대표 계정(is_chosen) 우선, 그다음 레벨 높은 순으로 대표 UID 결정
+        return byKey.mapValues { (_, roles) ->
+            roles.sortedWith(compareByDescending<Role> { it.chosen }.thenByDescending { it.level }).first().uid
+        }
     }
 
     // ----------------------------------------------------------------- HSR 보유 캐릭터(avatar/info)
@@ -607,12 +619,12 @@ object HoyolabApi {
      * ZZZ 보유 에이전트 전체 상세(avatar/info). basic 으로 id 수집 → info(id_list) 로 W-엔진·디스크·스탯.
      * 본인 계정(ltuid/ltoken) 한정. 비연동/실패 시 null.
      */
-    /** ZZZ 로드 실패 시 사용자 메시지(성공 시 null). 호출부가 그대로 노출. */
-    var zzzLastError: String? = null
-
-    /** 직전 [fetchZzzAvatars] 에서 **상세를 못 받아 기본 정보로 남긴** 에이전트 id. 비어 있으면 전원 상세가 왔다. */
-    var zzzLastMissing: Set<Int> = emptySet()
-        private set
+    /**
+     * [fetchZzzAvatars] 결과. 예전엔 오류 · 누락을 공용 변수에 담아, 조회 두 건이 겹치면 다른 건의 값이 섞일 수 있었다.
+     * @property agents 실패면 null. @property error 실패 시 사용자 메시지(호출부가 그대로 노출).
+     * @property missing **상세를 못 받아 기본 정보로 남긴** 에이전트 id. 비어 있으면 전원 상세가 왔다.
+     */
+    data class ZzzAvatars(val agents: List<JSONObject>?, val error: String? = null, val missing: Set<Int> = emptySet())
 
     /** HoYoLAB retcode/HTTP → 사용자 메시지 분기. */
     private fun zzzMsg(http: Int, rc: Int): String =
@@ -629,7 +641,7 @@ object HoyolabApi {
         rc in AUTH_RETCODES -> "HoYoLAB 토큰이 만료됐어요 — 재연동이 필요해요"
         rc == 1034 || rc == 10035 || rc == 5003 -> "HoYoLAB 보안 인증이 필요해요 — HoYoLAB 앱에서 전적을 한 번 열어 주세요"
         rc == 10102 || rc == 10103 || rc == 10104 -> "전적이 비공개예요 — HoYoLAB ▸ 전적 설정에서 공개로 바꿔 주세요"
-        rc == -100 -> "이 HoYoLAB 계정에서 찾을 수 없는 게임이에요"
+        rc == -100 -> Err.NO_GAME
         else -> null
     }
 
@@ -689,6 +701,166 @@ object HoyolabApi {
             json.optJSONObject("data")?.let { out += "  data: ${describeKeys(it, maxDepth = 2)}" }
         }
         return out
+    }
+
+    // ----------------------------------------------------------------- 뽑기 기록(스타레일 도약 · 젠레스 변조)
+    //
+    // 2026-11-29 실측(디버그 프로브): 스타레일 `rpg_gacha_record` 는 HoYoLAB 쿠키만으론 -100 — 먼저 배지 로그인으로
+    // 게임 전용 쿠키(`e_hkrpg_token` 등)를 받아 합쳐야 한다(genshin.py badge.py 기준). 젠레스 `nap_gacha_record` 는
+    // webCookie 그대로 된다. 둘 다 `x-rpc-device_id` 를 붙이면 거절된다(genshin.py 주석). 요청은 순차 · 사이 300ms.
+
+    /** 뽑기 기록 한 게임치 — 성공이면 [raw]([HoyoGachaLogic] 이 읽는 모양), 실패면 [failure]. 토큰 · 쿠키는 싣지 않는다. */
+    data class GachaFetch(val raw: JSONObject?, val failure: HoyoGachaFailure?)
+
+    private const val GACHA_HOST = "https://sg-act-public-api.hoyolab.com"
+    private const val GACHA_GAP_MS = 300L
+
+    /** 조회를 멈출 사유 — 아래 두 조회 함수 안에서만 던지고 받는다. */
+    private class GachaStop(val failure: HoyoGachaFailure) : Exception()
+
+    private fun gachaHeaders(cookie: String) = HoyoHeaders().withCookie(cookie).withActOrigin()
+        .put("x-rpc-lang", LANG).put("x-rpc-language", LANG).withUserAgent(UA_WEB).build()
+
+    /** 요청 하나 — (HTTP, retcode, 성공이면 data). 로그는 경로 끝과 코드만 남긴다(쿠키 · 쿼리 없음). */
+    private suspend fun gachaGet(url: String, cookie: String): Triple<Int, Int, JSONObject?> {
+        val res = Net.get(url, gachaHeaders(cookie))
+        val json = if (res.code == -1) null else runCatching { JSONObject(res.body) }.getOrNull()
+        val rc = json?.optInt("retcode", -1) ?: -1
+        if (rc != 0) println("GatchaHoyo: 뽑기 기록 ${url.substringBefore('?').substringAfterLast('/')} HTTP ${res.code} retcode=$rc")
+        return Triple(res.code, rc, if (rc == 0) json?.optJSONObject("data") else null)
+    }
+
+    /** -100 은 다시 연동, 429 · 10101 은 「요청이 많아요」, 나머지는 실패. */
+    private fun gachaFailure(http: Int, retcode: Int): HoyoGachaFailure = when {
+        retcode == -100 -> HoyoGachaFailure.RELINK
+        http == 429 || retcode == 10101 -> HoyoGachaFailure.RATE_LIMITED
+        else -> HoyoGachaFailure.FAILED
+    }
+
+    /**
+     * 배지 로그인 — 받은 게임 전용 쿠키(`이름=값`). 쿠키는 **메모리에만** 둔다(부른 쪽이 이 조회 동안만 들고 있다).
+     * 쿠키는 cookie_token 계열 — [webCookie] 에 cookie_token_v2 가 있으면 그것과 account_id_v2 만, 없으면 전체.
+     * 실패해도 홈 「토큰 만료」 배너를 켜지 않는다(ErrorBus 로 올리지 않는다).
+     */
+    private suspend fun gachaBadge(webCookie: String, gameBiz: String, region: String, uid: String): List<String> {
+        val pairs = cookiePairs(webCookie)
+        val loginCookie = if (pairs.containsKey("cookie_token_v2")) {
+            pairs.filterKeys { it == "cookie_token_v2" || it == "account_id_v2" }.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        } else webCookie
+        val body = JSONObject().put("game_biz", gameBiz).put("lang", LANG).put("region", region).put("uid", uid).toString()
+        val (res, setCookies) = Net.postWithSetCookies("$GACHA_HOST/common/badge/v1/login/account", gachaHeaders(loginCookie), body)
+        val rc = runCatching { JSONObject(res.body).optInt("retcode", -1) }.getOrDefault(-1)
+        if (res.code == 429 || rc == 10101) throw GachaStop(HoyoGachaFailure.RATE_LIMITED)
+        if (!res.isOk) throw GachaStop(HoyoGachaFailure.FAILED)
+        val badge = setCookies.map { it.substringBefore(';').trim() }.filter { '=' in it }
+        if (rc != 0 || badge.isEmpty()) {
+            println("GatchaHoyo: 배지 로그인 실패 HTTP ${res.code} retcode=$rc")
+            throw GachaStop(HoyoGachaFailure.RELINK)
+        }
+        return badge
+    }
+
+    /**
+     * 스타레일 도약 기록 — 배지 로그인 → 11 · 12 · 21 · 22 · 1 · 2 마다 pool_stat + five_star_list(쪽 넘김).
+     * -100 이면 배지를 한 번만 다시 받아 그 요청을 다시 보내고, 또 -100 이면 다시 연동.
+     * 필수 필드(cards · list)가 없으면 빈 기록이 아니라 실패다. 하나라도 실패하면 raw 없이 돌려준다(캐시 교체 안 함).
+     */
+    suspend fun fetchHsrGachaRecord(webCookie: String, uid: String): GachaFetch {
+        if (webCookie.isBlank()) return GachaFetch(null, HoyoGachaFailure.RELINK)
+        if (uid.isBlank()) return GachaFetch(null, HoyoGachaFailure.FAILED)
+        val region = inferServer("hsr", uid)
+        val base = "$GACHA_HOST/event/rpg_gacha_record/"
+        // gacha_type 을 빼면 retcode 0 에 빈 목록이 온다 — 요청마다 반드시 붙인다.
+        val q = "game_biz=hkrpg_global&badge_region=$region&badge_uid=$uid&region=$region&uid=$uid&lang=$LANG"
+        return try {
+            var cookie = mergeCookies(webCookie, gachaBadge(webCookie, "hkrpg_global", region, uid))
+            var badgeRetried = false
+            suspend fun call(path: String, extra: String): JSONObject {
+                delay(GACHA_GAP_MS)
+                var res = gachaGet("$base$path?$q$extra", cookie)
+                if (res.second == -100 && !badgeRetried) {
+                    badgeRetried = true
+                    delay(GACHA_GAP_MS)
+                    cookie = mergeCookies(webCookie, gachaBadge(webCookie, "hkrpg_global", region, uid))
+                    delay(GACHA_GAP_MS)
+                    res = gachaGet("$base$path?$q$extra", cookie)
+                }
+                return res.third ?: throw GachaStop(gachaFailure(res.first, res.second))
+            }
+            val pools = JSONArray()
+            for (type in HoyoGachaLogic.HSR_TYPES) {
+                val cards = call("pool_stat", "&gacha_type=$type").optJSONArray("cards") ?: throw GachaStop(HoyoGachaFailure.FAILED)
+                val list = JSONArray()
+                val seenIds = mutableSetOf<String>()
+                var sent: String? = null
+                var page = 1
+                var extra = "&gacha_type=$type"
+                var truncated: Boolean
+                while (true) {
+                    val d = call("five_star_list", extra)
+                    val items = d.optJSONArray("list") ?: throw GachaStop(HoyoGachaFailure.FAILED)
+                    // 쪽 경계에서 같은 기록이 되풀이돼 오면 한 번만 싣는다(id 없는 줄 — 진행 중 천장 — 은 그대로).
+                    for (i in 0 until items.length()) items.optJSONObject(i)?.takeIf { it.optString("id").let { id -> id.isEmpty() || seenIds.add(id) } }?.let { list.put(it) }
+                    val step = HoyoGachaLogic.pageStep(d, sent, page)
+                    truncated = step.truncated
+                    val next = step.nextMaxId ?: break
+                    extra = "&gacha_type=$type&version_id=${d.optString("version_id")}&max_id=$next"
+                    sent = next
+                    page++
+                }
+                pools.put(JSONObject().put("type", type).put("cards", cards).put("list", list).put("truncated", truncated))
+            }
+            GachaFetch(JSONObject().put("pools", pools), null)
+        } catch (e: GachaStop) {
+            GachaFetch(null, e.failure)
+        }
+    }
+
+    /**
+     * 젠레스 변조 기록 — index 1 + cur_pool_stat 2 · 102 · 3 · 103 · 1 · 5(7회 고정). 배지 없이 webCookie 그대로.
+     * -100 은 재시도 없이 다시 연동. 필수 필드(type_stats · list)가 없으면 실패. 지난 배너(hist_pool_stat)는 받지 않는다.
+     */
+    suspend fun fetchZzzGachaRecord(webCookie: String, uid: String): GachaFetch {
+        if (webCookie.isBlank()) return GachaFetch(null, HoyoGachaFailure.RELINK)
+        if (uid.isBlank()) return GachaFetch(null, HoyoGachaFailure.FAILED)
+        val region = inferServer("zzz", uid)
+        val base = "$GACHA_HOST/event/nap_gacha_record/api/zzz/"
+        val q = "uid=$uid&region=$region&lang=$LANG"
+        suspend fun call(path: String, extra: String): JSONObject {
+            val res = gachaGet("$base$path?$q$extra", webCookie)
+            return res.third ?: throw GachaStop(gachaFailure(res.first, res.second))
+        }
+        return try {
+            val index = call("index", "")
+            if (index.optJSONArray("type_stats") == null) throw GachaStop(HoyoGachaFailure.FAILED)
+            val pools = JSONArray()
+            for (type in HoyoGachaLogic.ZZZ_TYPES) {
+                delay(GACHA_GAP_MS)
+                val list = call("cur_pool_stat", "&gacha_type=$type").optJSONArray("list") ?: throw GachaStop(HoyoGachaFailure.FAILED)
+                pools.put(JSONObject().put("type", type).put("list", list))
+            }
+            GachaFetch(JSONObject().put("index", index).put("pools", pools), null)
+        } catch (e: GachaStop) {
+            GachaFetch(null, e.failure)
+        }
+    }
+
+    /** 쿠키 문자열을 이름 → 값으로 — 같은 이름은 뒤의 것이 이긴다. */
+    private fun cookiePairs(cookie: String): LinkedHashMap<String, String> {
+        val map = linkedMapOf<String, String>()
+        for (part in cookie.split(';')) {
+            val p = part.trim()
+            if ('=' !in p) continue
+            map[p.substringBefore('=').trim()] = p.substringAfter('=')
+        }
+        return map
+    }
+
+    /** [cookie] 에 `이름=값` 들을 합친다 — 같은 이름은 [extra] 쪽으로 갈아끼운다. */
+    internal fun mergeCookies(cookie: String, extra: List<String>): String {
+        val map = cookiePairs(cookie)
+        map.putAll(cookiePairs(extra.joinToString(";")))
+        return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     // ----------------------------------------------------------------- 젠레스 전투(시유 방어전 · 위험 구역)
@@ -880,7 +1052,7 @@ object HoyolabApi {
         val b = h.optJSONObject("brief")
         val score = b?.optInt("score") ?: 0
         val scoreLabel = if (score > 0) {
-            listOfNotNull(b?.optString("rating")?.ifBlank { null }, "${thousands(score)} / ${thousands(b?.optInt("max_score") ?: 0)}")
+            listOfNotNull(b?.optString("rating")?.ifBlank { null }, "${thousands(score)} / ${thousands(b?.optInt("max_score") ?: 0)}점")
                 .joinToString(" · ")
         } else ""
         // 1~3층은 API 가 편성을 주지 않는다(통과 층 수만) — 말없이 빠져 있으면 누락처럼 보여 한 줄로 밝힌다.
@@ -978,23 +1150,19 @@ object HoyolabApi {
      */
     suspend fun fetchZzzAvatars(
         ltuid: String, ltoken: String, uid: String, onBasic: ((List<JSONObject>) -> Unit)? = null,
-    ): List<JSONObject>? {
-        zzzLastError = null
-        zzzLastMissing = emptySet()
-        if (ltuid.isBlank() || ltoken.isBlank() || uid.isBlank()) {
-            zzzLastError = "HoYoLAB 연동이 필요해요"
-            return null
-        }
+    ): ZzzAvatars {
+        if (ltuid.isBlank() || ltoken.isBlank() || uid.isBlank()) return ZzzAvatars(null, "HoYoLAB 연동이 필요해요")
         val server = inferServer("zzz", uid)
         // 1) basic → 보유 에이전트 id (실패 retcode 로 사유 분기)
         val ids = mutableListOf<Int>()
         val basicById = HashMap<Int, JSONObject>()
         var basicHttp = -1
         var basicRc = -999
+        // 요청은 runCatching 밖 — 취소까지 삼키면 "연결 실패" 문구로 답한다.
+        val q = "lang=ko-kr&role_id=$uid&server=$server"
+        val r = Net.get("https://sg-public-api.hoyolab.com/event/game_record_zzz/api/zzz/avatar/basic?$q", zzzHeaders(ltuid, ltoken, q, "avatar/basic"))
+        basicHttp = r.code
         runCatching {
-            val q = "lang=ko-kr&role_id=$uid&server=$server"
-            val r = Net.get("https://sg-public-api.hoyolab.com/event/game_record_zzz/api/zzz/avatar/basic?$q", zzzHeaders(ltuid, ltoken, q, "avatar/basic"))
-            basicHttp = r.code
             val j = JSONObject(r.body)
             basicRc = j.optInt("retcode", -999)
             if (basicRc == 0) j.optJSONObject("data")?.optJSONArray("avatar_list")?.let { l ->
@@ -1003,10 +1171,7 @@ object HoyolabApi {
                 if (items.isNotEmpty()) runCatching { onBasic?.invoke(items) }
             }
         }
-        if (ids.isEmpty()) {
-            zzzLastError = zzzMsg(basicHttp, basicRc)
-            return null
-        }
+        if (ids.isEmpty()) return ZzzAvatars(null, zzzMsg(basicHttp, basicRc))
         // 2) info — id_list 다건은 -400005 → 에이전트별 단건 병합. 호출량 제어: **동시 4건**.
         //
         // ⚠️ 예전엔 `ids.chunked(4)` 를 for 로 돌며 청크마다 `awaitAll` 했다. 동시 4건이라는 목표는
@@ -1019,22 +1184,19 @@ object HoyolabApi {
         val details = coroutineScope {
             ids.map { id -> async { gate.withPermit { fetchZzzOne(ltuid, ltoken, uid, server, id) } } }.awaitAll()
         }
-        if (details.all { it == null }) {
-            zzzLastError = "젠레스 상세를 불러오지 못했어요. 잠시 후 다시 시도해주세요"
-            return null
-        }
+        if (details.all { it == null }) return ZzzAvatars(null, "젠레스 상세를 불러오지 못했어요. 잠시 후 다시 시도해주세요")
         // **상세를 못 받은 에이전트는 기본 정보로 남긴다**(27.52.0). 예전엔 버렸다 — 50명 중 10건이 실패하면 먼저 그려진
-        // 50명이 40명으로 줄고 그대로 캐시됐다. 누가 빠졌는지는 [zzzLastMissing] 으로 알린다.
+        // 50명이 40명으로 줄고 그대로 캐시됐다. 누가 빠졌는지는 [ZzzAvatars.missing] 으로 알린다.
         val missing = HashSet<Int>()
         val agents = ids.mapIndexedNotNull { i, id -> details[i] ?: basicById[id]?.also { missing += id } }
-        zzzLastMissing = missing
-        return agents
+        return ZzzAvatars(agents, missing = missing)
     }
 
     private suspend fun fetchZzzOne(ltuid: String, ltoken: String, uid: String, server: String, id: Int): JSONObject? {
         val q = "id_list[]=$id&lang=ko-kr&role_id=$uid&server=$server"
+        val body = Net.get("https://sg-public-api.hoyolab.com/event/game_record_zzz/api/zzz/avatar/info?$q", zzzHeaders(ltuid, ltoken, q, "avatar/info")).body
         return runCatching {
-            val j = JSONObject(Net.get("https://sg-public-api.hoyolab.com/event/game_record_zzz/api/zzz/avatar/info?$q", zzzHeaders(ltuid, ltoken, q, "avatar/info")).body)
+            val j = JSONObject(body)
             if (j.optInt("retcode", -1) == 0) j.optJSONObject("data")?.optJSONArray("avatar_list")?.optJSONObject(0) else null
         }.getOrNull()
     }
@@ -1059,8 +1221,10 @@ object HoyolabApi {
         // 1) 보유 캐릭터 id 목록
         val listBody = "{\"role_id\":\"$uid\",\"server\":\"$server\"}"
         val ids = mutableListOf<Int>()
+        // 요청은 runCatching 밖 — 취소까지 삼키면 실패(null)로 답한다.
+        val listRes = Net.post("https://bbs-api-os.hoyolab.com/game_record/app/genshin/api/character/list", headersFor(listBody), listBody).body
         runCatching {
-            val j = JSONObject(Net.post("https://bbs-api-os.hoyolab.com/game_record/app/genshin/api/character/list", headersFor(listBody), listBody).body)
+            val j = JSONObject(listRes)
             if (j.optInt("retcode", -1) == 0) j.optJSONObject("data")?.optJSONArray("list")?.let { l ->
                 for (i in 0 until l.length()) {
                     val id = l.optJSONObject(i)?.optInt("id") ?: 0
@@ -1072,8 +1236,9 @@ object HoyolabApi {
         if (ids.isEmpty()) return null
         // 2) 상세(스탯·무기·성유물 + property_map)
         val detailBody = "{\"character_ids\":[${ids.joinToString(",")}],\"role_id\":\"$uid\",\"server\":\"$server\"}"
+        val detailRes = Net.post("https://bbs-api-os.hoyolab.com/game_record/app/genshin/api/character/detail", headersFor(detailBody), detailBody).body
         return runCatching {
-            val j = JSONObject(Net.post("https://bbs-api-os.hoyolab.com/game_record/app/genshin/api/character/detail", headersFor(detailBody), detailBody).body)
+            val j = JSONObject(detailRes)
             if (j.optInt("retcode", -1) == 0) j.optJSONObject("data") else null
         }.getOrNull()
     }
@@ -1275,7 +1440,6 @@ object HoyolabApi {
                 fetch("https://bbs-api-os.hoyolab.com/game_record/app/hkrpg/api/challenge_story", "need_all=true&role_id=$uid&schedule_type=1&server=$server")?.let { add(hsrMode(game, "허구 이야기", it, 12, server)) }
                 fetch("https://bbs-api-os.hoyolab.com/game_record/app/hkrpg/api/challenge_boss", "need_all=true&role_id=$uid&schedule_type=1&server=$server")?.let { add(hsrMode(game, "종말의 환영", it, 12, server)) }
                 fetch("https://bbs-api-os.hoyolab.com/game_record/app/hkrpg/api/challenge_peak", "need_all=true&role_id=$uid&schedule_type=1&server=$server")?.let { add(peakMode(game, it, server)) }
-                fetch(ROGUE_URL, "need_detail=true&role_id=$uid&schedule_type=3&server=$server")?.let { add(rogueMode(game, it, server)) }
                 fetch(GRID_FIGHT_URL, "need_all=true&role_id=$uid&schedule_type=1&server=$server")?.let { add(gridFightMode(game, it)) }
             }
             else -> emptyList()
@@ -1373,8 +1537,6 @@ object HoyolabApi {
                     "https://bbs-api-os.hoyolab.com/game_record/app/hkrpg/api/challenge_peak",
                     "need_all=true&role_id=$uid&schedule_type=3&server=$server",
                 )?.let { addAll(peakClears(game, it)) }
-                // 시뮬레이션 우주는 이번 · 지난 기간이 한 응답(current_record · last_record)에 온다.
-                fetch(ROGUE_URL, "need_detail=true&role_id=$uid&schedule_type=3&server=$server")?.let { addAll(rogueClears(game, it)) }
                 // 화폐전쟁은 시즌으로 나뉘지 않은 최근 판 기록만 온다 — 카드 하나.
                 fetch(GRID_FIGHT_URL, "need_all=true&role_id=$uid&schedule_type=1&server=$server")?.let { add(gridFightClear(game, it)) }
             }
@@ -1385,6 +1547,7 @@ object HoyolabApi {
     /** 나선 비경: floors[] → levels[] → battles[](1=상반, 2=하반). */
     private fun abyssClear(game: String, d: JSONObject, current: Boolean): CombatClear {
         val rooms = mutableListOf<CombatRoom>()
+        var last = 0L   // 히어로 「마지막 기록」 — 간마다 받은 시각의 최댓값
         val floors = d.optJSONArray("floors")
         for (fi in 0 until (floors?.length() ?: 0)) {
             val floor = floors?.optJSONObject(fi) ?: continue
@@ -1412,10 +1575,10 @@ object HoyolabApi {
                     firstHalf = first,
                     secondHalf = second,
                 )
-                if (!room.isEmpty) rooms += room
+                if (!room.isEmpty) { rooms += room; last = maxOf(last, stamp) }
             }
         }
-        return CombatClear(game, "나선 비경", d.optString("start_time").seasonLabel(), current, rooms)
+        return CombatClear(game, "나선 비경", d.optString("start_time").seasonLabel(), current, rooms, lastMillis = last * 1000)
     }
 
     /** 현실 속 환상극: detail.rounds_data[] — 막마다 편성 하나. */
@@ -1583,51 +1746,6 @@ object HoyolabApi {
     }
 
     /**
-     * 스타레일 시뮬레이션 우주(`rogue`). 별 · 주간 점수 만점이 없어 **기간 안 클리어 횟수**를 값으로 싣고,
-     * 판마다 이름 · 난이도 · 점수 · 최종 편성(`final_lineup`)을 한 칸으로 둔다.
-     * 필드 이름은 genshin.py `StarRailRogue` 모델 기준(2026-11-20). `schedule_type=3` 은 genshin.py 기본값이다.
-     * shortcut: 실응답으로 확인하지 않았다. 실제 응답을 받으면 픽스처로 바꾼다.
-     */
-    private const val ROGUE_URL = "https://bbs-api-os.hoyolab.com/game_record/app/hkrpg/api/rogue"
-    private const val ROGUE = "시뮬레이션 우주"
-
-    private fun rogueMode(game: String, d: JSONObject, server: String): CombatMode {
-        val cur = d.optJSONObject("current_record")
-        val basic = cur?.optJSONObject("basic")
-        val has = cur?.optBoolean("has_data") == true
-        return CombatMode(
-            game, ROGUE,
-            detail = dayRange(basic?.optJSONObject("schedule_begin"), basic?.optJSONObject("schedule_end")).ifBlank { "기록 없음" },
-            endMillis = basic?.optJSONObject("schedule_end")?.let { hsrTimeMillis(it, server) } ?: 0L,
-            hasData = has,
-            badge = if (has) "${basic?.optInt("finish_cnt") ?: 0}회 클리어" else "",
-        )
-    }
-
-    internal fun rogueClears(game: String, d: JSONObject): List<CombatClear> =
-        listOfNotNull(
-            d.optJSONObject("current_record")?.let { rogueClear(game, it, true) },
-            d.optJSONObject("last_record")?.let { rogueClear(game, it, false) },
-        )
-
-    private fun rogueClear(game: String, rec: JSONObject, current: Boolean): CombatClear {
-        val list = rec.optJSONArray("records")
-        val rooms = buildList {
-            for (i in 0 until (list?.length() ?: 0)) {
-                val r = list?.optJSONObject(i) ?: continue
-                add(CombatRoom(
-                    name = r.optString("name"),
-                    rating = r.optInt("difficulty").takeIf { it > 0 }?.let { "난이도 $it" }.orEmpty(),
-                    detail = r.optInt("score").takeIf { it > 0 }?.let { "${thousands(it)}점" }.orEmpty(),
-                    firstHalf = avatars(r.optJSONArray("final_lineup")),
-                ))
-            }
-        }.filterNot { it.isEmpty }
-        val basic = rec.optJSONObject("basic")
-        return CombatClear(game, ROGUE, dayRange(basic?.optJSONObject("schedule_begin"), basic?.optJSONObject("schedule_end")), current, rooms)
-    }
-
-    /**
      * 스타레일 화폐전쟁(`grid_fight`). 2026-11-20 실측(개발자 메뉴 후보 확인 — 공개 라이브러리에는 없다).
      * `grid_fight_brief` 에 주간 점수(`weekly_score_cur/max`) · 등급(`division`) · 시즌 레벨, `grid_fight_archive_list`
      * 에 최근 판(시각 · 평가 · 앞줄 3 / 뒷줄 5 편성)이 온다. 숫자는 전부 문자열로 온다(optInt 가 읽는다).
@@ -1749,7 +1867,7 @@ object HoyolabApi {
     private fun gameFor(key: String): Game =
         Game.entries.firstOrNull { it.key == key } ?: Game.GENSHIN
 
-    private fun inferServer(game: String, uid: String): String {
+    internal fun inferServer(game: String, uid: String): String {
         val first = uid.firstOrNull()?.toString() ?: ""
         return when (game) {
             "genshin" -> when (first) {

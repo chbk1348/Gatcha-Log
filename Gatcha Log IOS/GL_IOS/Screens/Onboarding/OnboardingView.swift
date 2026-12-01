@@ -955,17 +955,12 @@ private struct HoyolabPage: View {
                 HoyolabLoginWebView { u, t, c, raw in
                     showLogin = false
                     working = true
-                    Task { @MainActor in
-                        // nil = 서버에 못 닿음 · 빈 사전 = 계정에 게임 없음. `?? [:]` 로 바로 뭉개면 둘을 가를 수 없어
-                        // 먼저 받아 두고 판정한다(던진 오류도 nil 로 온다 — 못 닿은 것으로 친다).
-                        let fetched = try? await HoyolabApi.shared.fetchGameUids(ltuid: u, ltoken: t)
-                        uidsChecked = fetched != nil
-                        let uids = fetched ?? [:]
-                        _ = store.updateHoyolabConfig(HoyolabConfig(
-                            ltuid: u, ltoken: t,
-                            genshinUid: uids["genshin"] ?? "", hsrUid: uids["hsr"] ?? "", zzzUid: uids["zzz"] ?? "",
-                            cookieToken: c, webCookie: raw
-                        ))
+                    // UID 조회 · 저장은 VM 이 한 번에 한다 — 결과는 서버에 닿았는지(못 닿음 = "연결되면 다시 가져올게요").
+                    store.linkHoyolab(HoyolabConfig(
+                        ltuid: u, ltoken: t, genshinUid: "", hsrUid: "", zzzUid: "",
+                        cookieToken: c, webCookie: raw
+                    )) { reached in
+                        uidsChecked = reached
                         working = false
                     }
                 }

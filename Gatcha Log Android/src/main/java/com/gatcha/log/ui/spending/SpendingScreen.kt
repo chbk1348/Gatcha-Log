@@ -1,11 +1,11 @@
 package com.gatcha.log.ui.spending
 
+import com.gatcha.log.ui.components.GldsBottomSheet
 import com.gatcha.log.ui.components.GlgHeaderGroupItem
 import com.gatcha.log.ui.components.GlgHeaderButtonGroup
 import com.gatcha.log.ui.components.GldsHairline
-import com.gatcha.log.ui.components.LightSystemBarsInWindow
-import com.gatcha.log.ui.components.GldsToastLayer
 import com.gatcha.log.ui.components.gldsToastObstacle
+import com.gatcha.log.ui.components.glgHeaderSurface
 import com.gatcha.log.data.PickupTag
 import com.gatcha.log.data.SpendingViewModel
 
@@ -23,13 +23,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
@@ -41,30 +41,30 @@ import com.gatcha.log.ui.components.GlgDropdownItem
 import com.gatcha.log.ui.components.GlgDropdownMark
 import com.gatcha.log.ui.components.GlgDropdownMenu
 import com.gatcha.log.ui.components.GldsChip
-import com.gatcha.log.ui.components.GlgCircleIconButton
 import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GlgTabBarCircleButton
 import com.gatcha.log.ui.components.glgAboveTabBarFabBottom
+import com.gatcha.log.ui.components.glgTabContentBottom
 import com.gatcha.log.ui.components.glgAboveTabBarFabEnd
 import com.gatcha.log.ui.components.GlgDatePickerDialog
 import com.gatcha.log.ui.components.GlgDialog
 import com.gatcha.log.ui.components.GlgPullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +80,6 @@ import com.gatcha.log.ui.components.GldsSize
 import com.gatcha.log.ui.components.GldsVariant
 import com.gatcha.log.ui.components.GlgTabHeader
 import com.gatcha.log.ui.components.GlgTabHeaderHeight
-import com.gatcha.log.ui.components.glgTabContentBottom
 import com.gatcha.log.ui.components.GlgTopScrimFadeExtra as ScrimFadeExtra
 import com.gatcha.log.ui.theme.*
 import com.gatcha.log.util.won
@@ -122,17 +121,22 @@ fun SpendingScreen(
     // 기간 지정(직접 범위) — 기본값 '최근 한 달'. 시작>끝이면 판정에서 뒤집어 쓴다.
     var customStart by rememberSaveable { mutableStateOf(System.currentTimeMillis() - 30 * DAY_MS) }
     var customEnd by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
-    // 퀵필터에서 연 날짜 선택 대상 — null=닫힘, 0=시작, 1=종료.
+    // 기간 지정 줄에서 연 날짜 선택 대상 — null=닫힘, 0=시작, 1=종료.
     var quickPickTarget by remember { mutableStateOf<Int?>(null) }
     var paymentFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOrder by rememberSaveable { mutableStateOf(SortOrder.DATE_DESC) }
     // 선택 모드(다중 선택) — 일괄 편집/삭제용.
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 아래 필터 바 — 기본 닫힘, 헤더 필터 버튼으로만 열고 닫는다. remember 라 탭을 떠나면(컴포지션에서 빠지면) 닫힌다.
+    // 회전은 액티비티가 configChanges 로 받아 remember 가 그대로 산다 — rememberSaveable 은 탭의 SaveableStateProvider 가 살려 둬 쓰지 않는다.
+    var filterBarOpen by remember { mutableStateOf(false) }
     val showBulkEdit = remember { mutableStateOf(false) }
     // 일괄 삭제 확인 — 예전엔 누르는 즉시 지워졌다(단건 삭제는 묻는데 여기만 빠져 있었다).
     val confirmBulkDelete = remember { mutableStateOf(false) }
     fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
+    // 걸린 조건을 모두 푼다(정렬 포함) — 결과 줄 「초기화」와 빈 상태 「필터 초기화」가 같이 쓴다.
+    fun resetFilters() { selectedGames = emptySet(); period = PeriodFilter.ALL; paymentFilter = null; sortOrder = SortOrder.DATE_DESC }
     // 지출 추가/수정 에디터는 루트 페이지 전환이라 이 화면이 컴포지션에서 빠진다 → 상세 진입 후
     // 에디터를 그냥 닫으면 nav 가 List 로 초기화돼 리스트로 튕기던 문제. 열린 상세 id 를
     // rememberSaveable 로 보존해, 재진입(에디터 닫힘·탭 복귀) 시 상세로 복원한다(iOS 내비 스택과 동일).
@@ -243,11 +247,24 @@ fun SpendingScreen(
         }
     }
 
+    // 결과 줄 — 건수 · 합계 · 걸린 필터 수(정렬은 세지 않는다).
+    val filteredTotal = remember(filtered) { filtered.sumOf { it.amount } }
+    val filterCount = (if (period != PeriodFilter.ALL) 1 else 0) + (if (selectedGames.isNotEmpty()) 1 else 0) + (if (paymentFilter != null) 1 else 0)
+    // 선택 중엔 필터를 바꾸지 않는다(필터 바도 숨는다). 0건이면 결과 줄 자체가 숨는다.
+    val showReset = (filterCount > 0 || sortOrder != SortOrder.DATE_DESC) && !selectionMode
+
     // 상단 스크림 — 리스트가 액션 바 아래로 스크롤될 때만 배경색 그라데이션으로 페이드(최상단에선 숨김).
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
     val topScrimAlpha by animateFloatAsState(if (scrolled) 0.88f else 0f, label = "topScrim")
+    // 아래 떠 있는 바(필터 바 48 · 선택 바 52)가 보일 때만 큰 쪽(52) 윗변에서 8 까지 비킨다(필터 바와는 12, iOS 와 같다) — 두 바를 오가도 목록이 튀지 않는다.
+    // 둘 다 없으면 다른 탭과 같은 기본 여백(11/30 필터 바 없이 여백이 남던 것). 켜고 끌 때는 모션 토큰으로 줄고 는다.
+    val listBottomPadding by animateDpAsState(
+        if (filterBarOpen || selectionMode) glgAboveTabBarFabBottom() + 52.dp + 8.dp else glgTabContentBottom(),
+        glgStandardSpec(),
+        label = "listBottom",
+    )
 
     // 지출 리스트 2.0 — 카드를 걷어 흰 바탕에 날짜 묶음을 띠로 가른다(마이페이지 3.0 과 같은 규격).
     Box(Modifier.fillMaxSize().background(Color.White)) {
@@ -259,32 +276,33 @@ fun SpendingScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = glgTabContentBottom() + if (selectionMode) 60.dp else 0.dp), // 선택 바(탭바 위 80 + 높이 ~56)가 겹치는 만큼 더 비킨다
+                contentPadding = PaddingValues(bottom = listBottomPadding),
             ) {
                 // 히어로 자리(고정) — 위에 히어로 오버레이가 뜬다.
                 item(contentType = "heroSpacer") { Spacer(Modifier.height(heroSpacerDp)) }
 
-                // 퀵필터 — 시트를 열지 않고 기간을 바꾸고, 걸린 필터를 바로 뗄 수 있게.
-                // 리스트와 함께 스크롤된다(고정하면 상단 두 줄을 영구히 먹는다).
-                // 선택 모드에서도 치우지 않는다 — 사라지면 리스트가 위로 밀려 올라가 화면이 튄다(iOS 파리티).
-                run {
-                    item(contentType = "quickFilters") {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
-                        SpendingQuickFilters(
-                            period = period,
-                            onPeriod = { period = it },
-                            customStart = customStart,
-                            customEnd = customEnd,
-                            onPickStart = { quickPickTarget = 0 },
-                            onPickEnd = { quickPickTarget = 1 },
-                            selectedGames = selectedGames,
-                            onGameToggle = { g -> selectedGames = if (g in selectedGames) selectedGames - g else selectedGames + g },
-                            onGamesClear = { selectedGames = emptySet() },
-                            sortOrder = sortOrder,
-                            onSort = { sortOrder = it },
-                            paymentFilter = paymentFilter,
-                            onPayment = { paymentFilter = it },
+                // 결과 줄 — 리스트와 함께 스크롤된다. 조건은 아래 떠 있는 필터 바에서 건다(11/30 시안 F).
+                // 기간 지정 날짜 두 칸은 결과 줄 바로 아래로 펼친다. 선택 모드에서도 치우지 않는다(리스트가 튀지 않게).
+                // 0건이면(기록 없음 · 필터 탓 모두) 결과 줄과 띠를 숨겨 빈 상태가 바로 온다. 날짜 줄은 날짜를 바꿔야 하니 남긴다.
+                item(contentType = "resultRow") {
+                    val empty = filtered.isEmpty()
+                    Column {
+                        if (!empty) {
+                            SpendingResultRow(
+                                count = filtered.size, total = filteredTotal, filterCount = filterCount,
+                                showReset = showReset, onReset = { resetFilters() },
+                            )
+                        }
+                        SpendingCustomRange(
+                            visible = period == PeriodFilter.CUSTOM,
+                            customStart = customStart, customEnd = customEnd,
+                            onPickStart = { quickPickTarget = 0 }, onPickEnd = { quickPickTarget = 1 },
+                            // 결과 줄이 없으면 결과 줄 자리의 위 8 에서 시작한다.
+                            top = if (empty) 8.dp else 6.dp,
                         )
+                        if (!empty) {
+                            Spacer(Modifier.height(12.dp))
+                            Box(Modifier.fillMaxWidth().height(10.dp).background(SpendingBandColor))
                         }
                     }
                 }
@@ -298,9 +316,7 @@ fun SpendingScreen(
                 // 기록은 있는데 필터에 다 걸렸으면 "없어요" 가 아니라 필터를 풀 길을 준다.
                 item(contentType = "empty") {
                     Box(Modifier.padding(horizontal = 16.dp)) {
-                        EmptyState(filteredOut = spendings.isNotEmpty()) {
-                            selectedGames = emptySet(); period = PeriodFilter.ALL; paymentFilter = null; sortOrder = SortOrder.DATE_DESC
-                        }
+                        EmptyState(filteredOut = spendings.isNotEmpty()) { resetFilters() }
                     }
                 }
             } else {
@@ -367,30 +383,65 @@ fun SpendingScreen(
                         }
                     },
                 ) {
-                    // 필터 버튼은 없앴다(10/14 「상세 필터 버튼 제거 후 퀵필터로 기능 이관」) — 조건은 모두 목록 위 퀵필터에 있다.
-                    GlgCircleIconButton(GlgLineIcons.Select, "선택") { selectionMode = true; selectedIds = emptySet() }
+                    // [필터 | 선택] — 붙어 있는 둘은 묶음 캡슐(보유 캐릭터 헤더와 같은 부품 · 같은 필터 아이콘, 11/30).
+                    // 필터는 아래 필터 바를 열고 닫는다. 열려 있으면 짙은 강조색, 걸린 필터 수(정렬 제외)는 닫혀 있을 때만 배지 — 열려 있으면 바가 값을 보여 준다(11/30 사용자 결정).
+                    // 선택 모드에선 묶음을 통째로 숨긴다 — 끝내기는 아래 선택 바의 「취소」가 맡는다(iOS 와 같다, 11/30).
+                    if (!selectionMode) {
+                        GlgHeaderButtonGroup {
+                            GlgHeaderGroupItem(
+                                GlgLineIcons.Filter,
+                                if (filterBarOpen) "필터 닫기" else "필터",
+                                badgeCount = if (filterBarOpen) 0 else filterCount,
+                                tint = if (filterBarOpen) LocalAccentDeep.current else null,
+                            ) { filterBarOpen = !filterBarOpen }
+                            // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.
+                            GlgHeaderGroupItem(GlgLineIcons.Select, "선택") { filterBarOpen = false; selectionMode = true; selectedIds = emptySet() }
+                        }
+                    }
                 }
             }
         }
         // 맨 위로 — 한참 내려간 뒤에만 뜬다. 우하단(탭바 FAB 바로 위).
         // 지출은 날짜 카드가 길어 아래로 많이 내려가는데, 되돌아오려면 계속 쓸어올려야 했다.
         val scrollScope = rememberCoroutineScope()
-        // 히어로 자리(0) · 퀵필터(1) 를 지나 실제 내역까지 내려왔을 때 뜬다.
+        // 히어로 자리(0) · 결과 줄(1) 을 지나 실제 내역까지 내려왔을 때 뜬다.
         // 예전엔 `>= 5` 였는데, 그건 날짜 카드가 5장 이상 있어야 한다는 뜻이라 **기록이 적으면
         // 끝까지 내려도 안 떴다**. 되돌아갈 거리가 생겼는지로 판단해야 한다.
         val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 2 } }
+        // 선택 모드에선 이 버튼이 숨으니 비킬 바는 필터 바뿐 — 닫혀 있으면 기본 자리(11/30 필터 바 없이 떠 보이던 것).
+        val scrollTopBarClearance by animateDpAsState(if (filterBarOpen) 48.dp + 8.dp else 0.dp, glgStandardSpec(), label = "scrollTopBar")
         AnimatedVisibility(
             visible = showScrollTop && !selectionMode,
             enter = fadeIn(glgStandardSpec()) + scaleIn(glgStandardSpec(), initialScale = 0.8f),
             exit = fadeOut(glgShortSpec()) + scaleOut(glgShortSpec(), targetScale = 0.8f),
-            // + 원 바로 위, 가운데를 맞춰 선다 — 모양 · 크기 · 자리를 iOS 와 통일(10/14).
+            // + 원과 가운데를 맞추고, 필터 바가 열려 있으면 필터 바(48) 윗변에서 8 위에 선다(11/30).
+            // 탭바 ↔ 필터 바(8)와 같은 간격이다. iOS 와 통일(iOS 는 탭바 모양이 달라 12).
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = glgAboveTabBarFabEnd, bottom = glgAboveTabBarFabBottom()),
+                .padding(end = glgAboveTabBarFabEnd, bottom = glgAboveTabBarFabBottom() + scrollTopBarClearance),
         ) {
             GlgTabBarCircleButton(Icons.Default.KeyboardArrowUp, "맨 위로") {
                 scrollScope.launch { listState.animateScrollToItem(0) }
             }
+        }
+        // 필터 바 — 목록에서만, 헤더 필터 버튼으로 열렸을 때만. 선택 모드에선 숨고 선택 바가 같은 자리에 들어온다(같은 들고 나는 움직임).
+        AnimatedVisibility(
+            visible = filterBarOpen && !selectionMode,
+            enter = slideInVertically(glgStandardSpec()) { it } + fadeIn(glgStandardSpec()),
+            exit = slideOutVertically(glgShortSpec()) { it } + fadeOut(glgShortSpec()),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+        ) {
+            SpendingFilterBar(
+                period = period,
+                onPeriod = { period = it },
+                selectedGames = selectedGames,
+                onGameToggle = { g -> selectedGames = if (g in selectedGames) selectedGames - g else selectedGames + g },
+                onGamesClear = { selectedGames = emptySet() },
+                sortOrder = sortOrder,
+                onSort = { sortOrder = it },
+                paymentFilter = paymentFilter,
+                onPayment = { paymentFilter = it },
+            )
         }
         AnimatedVisibility(
             visible = selectionMode,
@@ -426,7 +477,7 @@ fun SpendingScreen(
         }
     }
 
-    // 퀵필터의 기간 지정 날짜 선택 — 시트를 거치지 않고 리스트에서 바로 연다.
+    // 기간 지정 줄의 날짜 선택 — 시트를 거치지 않고 리스트에서 바로 연다.
     quickPickTarget?.let { target ->
         GlgDatePickerDialog(
             initialMillis = if (target == 0) customStart else customEnd,
@@ -457,21 +508,59 @@ internal fun FilterPill(label: String, selected: Boolean, accent: Color, onClick
 }
 
 /**
- * 지출 리스트 상단 퀵필터 — **드롭다운 4개**(기간·게임·결제·정렬). 지출 목록에 거는 조건은 **여기가 전부다**
- * (10/14, 상세 필터 시트를 없애고 옮겼다 — iOS 와 같다).
- *
- * 칩을 축마다 늘어놓으면 기간만 5개라 줄이 금방 넘쳤다. 축 하나당 알약 하나로 접고,
- * 열면 목록에서 고른다. 알약 라벨은 **기본값이면 축 이름, 아니면 고른 값** — 접힌 상태에서도
- * 지금 뭐가 걸렸는지 읽힌다.
+ * 결과 줄 — 「N건 · 합계」 15 Bold + 「필터 N개」 12(0개면 숨김) + 오른쪽 「초기화」(Text · S). 높이 36 고정(11/30 시안 F).
+ * iOS `SpendingView.resultBlock` 과 같은 값.
  */
 @Composable
-private fun SpendingQuickFilters(
+private fun SpendingResultRow(count: Int, total: Long, filterCount: Int, showReset: Boolean, onReset: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp).height(36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${count}건 · ${won(total)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
+        if (filterCount > 0) {
+            Spacer(Modifier.width(8.dp))
+            Text("필터 ${filterCount}개", fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+        }
+        Spacer(Modifier.weight(1f))
+        if (showReset) GldsButton("초기화", onReset, variant = GldsVariant.Text, size = GldsSize.S)
+    }
+}
+
+/** 기간 지정 날짜 두 칸 — '기간 지정'일 때만 결과 줄 아래로 스르륵 펼쳐진다. 평소엔 줄 자체가 없다. */
+@Composable
+private fun SpendingCustomRange(
+    visible: Boolean, customStart: Long, customEnd: Long, onPickStart: () -> Unit, onPickEnd: () -> Unit,
+    top: androidx.compose.ui.unit.Dp,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(glgStandardSpec()) + fadeIn(glgStandardSpec()),
+        exit = shrinkVertically(glgShortSpec()) + fadeOut(glgShortSpec()),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = top),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GldsChip(DateUtil.dayKey(customStart), onPickStart, selected = true)
+            Text("~", fontSize = 12.sp, color = TextSecondary)
+            GldsChip(DateUtil.dayKey(customEnd), onPickEnd, selected = true)
+        }
+    }
+}
+
+/**
+ * 아래 떠 있는 필터 바(11/30 시안 F) — [기간 ▾ | 게임 ▾ | 결제 ▾ | 정렬]. 지출 목록에 거는 조건은 **여기가 전부다**.
+ * 선택 바와 같은 자리(좌우 16 · 탭바 위 8) · 높이 48 캡슐 · 헤더 면([glgHeaderSurface]). iOS `SpendingView.filterBar` 와 같은 값.
+ *
+ * 칸 라벨은 **기본값이면 축 이름, 아니면 고른 값** — 접힌 상태에서도 지금 뭐가 걸렸는지 읽힌다.
+ * 메뉴는 아래 자리가 모자라 바 위로 열린다([GlgDropdownMenu]).
+ */
+@Composable
+private fun SpendingFilterBar(
     period: PeriodFilter,
     onPeriod: (PeriodFilter) -> Unit,
-    customStart: Long,
-    customEnd: Long,
-    onPickStart: () -> Unit,
-    onPickEnd: () -> Unit,
     selectedGames: Set<String>,
     onGameToggle: (String) -> Unit,
     onGamesClear: () -> Unit,
@@ -480,92 +569,109 @@ private fun SpendingQuickFilters(
     paymentFilter: String?,
     onPayment: (String?) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        // ① 축별 드롭다운 — 가로 스크롤(알약이 넘치면 잘리지 않고 밀린다).
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 기간 — 단일 선택.
-            QuickFilterMenu(
-                label = if (period == PeriodFilter.ALL) "기간" else period.label,
-                active = period != PeriodFilter.ALL,
-            ) { close ->
-                PeriodFilter.entries.forEach { p ->
-                    GlgDropdownItem(text = p.label, selected = period == p, mark = GlgDropdownMark.Radio, onClick = { onPeriod(p); close() })
-                }
-            }
-            // 날짜 두 칸은 이 줄에 두지 않는다 — '기간 지정'일 때만 아랫줄로 펼친다.
-            // 게임 — 다중 선택이라 **고를 때마다 닫지 않는다**(여러 개를 연달아 켜는 게 정상 사용).
-            QuickFilterMenu(
-                label = when {
-                    selectedGames.isEmpty() -> "게임"
-                    selectedGames.size == 1 -> GameData.byNameOrNull(selectedGames.first())?.shortName ?: selectedGames.first()
-                    else -> "게임 ${selectedGames.size}"
-                },
-                active = selectedGames.isNotEmpty(),
-            ) { close ->
-                GlgDropdownItem(text = "전체", selected = selectedGames.isEmpty(), mark = GlgDropdownMark.Check, onClick = { onGamesClear(); close() })
-                GameData.games.forEach { g ->
-                    GlgDropdownItem(
-                        text = g.shortName,
-                        selected = g.displayName in selectedGames,
-                        mark = GlgDropdownMark.Check,
-                        onClick = { onGameToggle(g.displayName) },
-                    )
-                }
-            }
-            // 결제 수단 — 단일 선택(10/14 상세 필터에서 옮김).
-            QuickFilterMenu(label = paymentFilter ?: "결제", active = paymentFilter != null) { close ->
-                GlgDropdownItem(text = "전체", selected = paymentFilter == null, mark = GlgDropdownMark.Radio, onClick = { onPayment(null); close() })
-                GameData.paymentMethods.forEach { m ->
-                    GlgDropdownItem(text = m, selected = paymentFilter == m, mark = GlgDropdownMark.Radio, onClick = { onPayment(m); close() })
-                }
-            }
-            // 정렬 — 거르는 게 아니라 늘어놓는 방식이지만, 기간만큼 자주 바꾼다.
-            QuickFilterMenu(
-                label = if (sortOrder == SortOrder.DATE_DESC) "정렬" else sortOrder.label,
-                active = sortOrder != SortOrder.DATE_DESC,
-            ) { close ->
-                SortOrder.entries.forEach { s ->
-                    GlgDropdownItem(text = s.label, selected = sortOrder == s, mark = GlgDropdownMark.Radio, onClick = { onSort(s); close() })
-                }
+    Row(
+        // 토스트는 이 바 위 8 에 선다(가리는 것). 등록은 바깥 여백 뒤, 바 면 자체다.
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = glgAboveTabBarFabBottom()).gldsToastObstacle()
+            // 면이 터치를 받는다 — 안쪽 여백 · 세로선 자리를 누르면 뒤 목록 줄이 눌렸다(M3 Surface 와 같은 차단).
+            .glgHeaderSurface().pointerInput(Unit) {}.height(48.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 기간 — 단일 선택. 날짜 두 칸은 결과 줄 아래에 둔다.
+        FilterBarMenu(
+            label = if (period == PeriodFilter.ALL) "기간" else period.label,
+            active = period != PeriodFilter.ALL,
+            modifier = Modifier.weight(1f),
+        ) { close ->
+            PeriodFilter.entries.forEach { p ->
+                GlgDropdownItem(text = p.label, selected = period == p, mark = GlgDropdownMark.Radio, onClick = { onPeriod(p); close() })
             }
         }
-        // ② '기간 지정'을 고르면 아래로 스르륵 펼쳐진다 — 평소엔 줄 자체가 없다.
-        AnimatedVisibility(
-            visible = period == PeriodFilter.CUSTOM,
-            enter = expandVertically(glgStandardSpec()) + fadeIn(glgStandardSpec()),
-            exit = shrinkVertically(glgShortSpec()) + fadeOut(glgShortSpec()),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        FilterBarDivider()
+        // 게임 — 다중 선택이라 **고를 때마다 닫지 않는다**(여러 개를 연달아 켜는 게 정상 사용).
+        FilterBarMenu(
+            label = when {
+                selectedGames.isEmpty() -> "게임"
+                selectedGames.size == 1 -> GameData.byNameOrNull(selectedGames.first())?.shortName ?: selectedGames.first()
+                else -> "게임 ${selectedGames.size}"
+            },
+            active = selectedGames.isNotEmpty(),
+            modifier = Modifier.weight(1f),
+        ) { close ->
+            GlgDropdownItem(text = "전체", selected = selectedGames.isEmpty(), mark = GlgDropdownMark.Check, onClick = { onGamesClear(); close() })
+            GameData.games.forEach { g ->
+                GlgDropdownItem(
+                    text = g.shortName,
+                    selected = g.displayName in selectedGames,
+                    mark = GlgDropdownMark.Check,
+                    onClick = { onGameToggle(g.displayName) },
+                )
+            }
+        }
+        FilterBarDivider()
+        // 결제 수단 — 단일 선택.
+        FilterBarMenu(label = paymentFilter ?: "결제", active = paymentFilter != null, modifier = Modifier.weight(1f)) { close ->
+            GlgDropdownItem(text = "전체", selected = paymentFilter == null, mark = GlgDropdownMark.Radio, onClick = { onPayment(null); close() })
+            GameData.paymentMethods.forEach { m ->
+                GlgDropdownItem(text = m, selected = paymentFilter == m, mark = GlgDropdownMark.Radio, onClick = { onPayment(m); close() })
+            }
+        }
+        FilterBarDivider()
+        // 정렬 — 48 × 48 아이콘 칸. 최신순이 아니면 짙은 강조색. 읽기 도구엔 지금 값까지 읽힌다.
+        var sortOpen by remember { mutableStateOf(false) }
+        Box {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable { sortOpen = true },
+                contentAlignment = Alignment.Center,
             ) {
-                GldsChip(DateUtil.dayKey(customStart), onPickStart, selected = true)
-                Text("~", fontSize = 12.sp, color = TextSecondary)
-                GldsChip(DateUtil.dayKey(customEnd), onPickEnd, selected = true)
+                Icon(
+                    GlgLineIcons.Sort, "정렬, ${sortOrder.label}",
+                    tint = if (sortOrder != SortOrder.DATE_DESC) LocalAccentDeep.current else TextPrimary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            GlgDropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, alignEnd = true) {
+                SortOrder.entries.forEach { s ->
+                    GlgDropdownItem(text = s.label, selected = sortOrder == s, mark = GlgDropdownMark.Radio, onClick = { onSort(s); sortOpen = false })
+                }
             }
         }
     }
 }
 
+/** 필터 바 칸 사이 세로선 — 1 × 20 #E3E5EA(헤더 묶음 캡슐과 같다). */
+@Composable
+private fun FilterBarDivider() {
+    Box(Modifier.width(1.dp).height(20.dp).background(Color(0xFFE3E5EA)))
+}
+
 /**
- * 퀵필터 알약 하나 + 그 아래 펼쳐지는 드롭다운.
+ * 필터 바 글자 칸 하나(높이 48 · 좌우 8 · 라벨 + 4 + ▾ 18) + 그 칸에서 열리는 드롭다운.
+ * 기본 14 SemiBold 본문색 · ▾ 보조색, 걸리면 14 Bold 짙은 강조색(▾ 도). 라벨은 한 줄 · 끝 말줄임.
  *
  * [content] 는 닫기 콜백을 받는다 — 단일 선택 축은 고르면 닫고, 다중 선택(게임)은 열어 둔다.
  */
 @Composable
-private fun QuickFilterMenu(
+private fun FilterBarMenu(
     label: String,
     active: Boolean,
+    modifier: Modifier,
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        GldsChip(label, { expanded = true }, selected = active, dropdown = true)
+    val fg = if (active) LocalAccentDeep.current else TextPrimary
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).clickable { expanded = true }.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                label, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, color = fg,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Default.KeyboardArrowDown, null, tint = if (active) fg else TextSecondary, modifier = Modifier.size(18.dp))
+        }
         GlgDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             content { expanded = false }
         }
@@ -730,27 +836,21 @@ private fun SelectionActionBar(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        // 하단 탭바 바로 위에 붙도록 띄우고, 좌우 16dp 마진의 넓은 알약. 하단바 스타일(그림자 X, 보더 O).
-        // 탭바와 사이 = 캡슐과 + 원 사이(8) — 「맨 위로」 원과 같은 높이 계산([glgAboveTabBarFabBottom], 10/15). 예전엔 내비 바 위 80 고정이라
-        // 넓었다. 토스트는 이 알약 위 8 에 선다(가리는 것). 등록은 바깥 여백 뒤, 알약 면 자체다.
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = glgAboveTabBarFabBottom()).gldsToastObstacle(),
-        shape = RoundedCornerShape(50),
-        color = Color.White,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, DividerColor),
+    // 하단 탭바 바로 위에 붙도록 띄우고, 좌우 16dp 마진의 넓은 알약. 면은 필터 바와 같은 헤더 면([glgHeaderSurface] — 그림자 · 안쪽 1, 11/30).
+    // 탭바와 사이 = 캡슐과 + 원 사이(8) — 「맨 위로」 원과 같은 높이 계산([glgAboveTabBarFabBottom], 10/15). 예전엔 내비 바 위 80 고정이라
+    // 넓었다. 토스트는 이 알약 위 8 에 선다(가리는 것). 등록은 바깥 여백 뒤, 알약 면 자체다.
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = glgAboveTabBarFabBottom()).gldsToastObstacle()
+            // 면이 터치를 받는다 — Surface 를 걷은 뒤 빈 곳을 누르면 뒤에 가린 목록 줄의 선택이 켜지고 꺼졌다(Grace 11/30).
+            .glgHeaderSurface().pointerInput(Unit) {}.padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("${count}건", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(Modifier.weight(1f))
-            GldsButton("취소", onCancel, variant = GldsVariant.Neutral, size = GldsSize.S)
-            GldsButton("삭제", onDelete, variant = GldsVariant.Danger, size = GldsSize.S)
-            GldsButton("일괄 편집", onEdit, size = GldsSize.S)
-        }
+        Text("${count}건", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Spacer(Modifier.weight(1f))
+        GldsButton("취소", onCancel, variant = GldsVariant.Neutral, size = GldsSize.S)
+        GldsButton("삭제", onDelete, variant = GldsVariant.Danger, size = GldsSize.S)
+        GldsButton("일괄 편집", onEdit, size = GldsSize.S)
     }
 }
 
@@ -765,19 +865,19 @@ private fun BulkEditSheet(count: Int, onApply: (String?, Long?, List<String>) ->
     var tags by remember { mutableStateOf<Set<String>>(emptySet()) }
     val showDate = remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    GldsBottomSheet(
+        onDismiss = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         // 시트는 별도 창 — 토스트도 이 창 위에, 아래 취소 · 적용 줄 위에 선다(GLDS 2.1 토스트, 10/15).
-        GldsToastLayer {
-        LightSystemBarsInWindow()
         Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp).navigationBarsPadding(),
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp).navigationBarsPadding(),
         ) {
-            Text("일괄 편집 · ${count}건", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            // 제목 줄 32 — 위 12 는 시트 틀(GldsBottomSheet)이 둔다(11/30, 필터 시트와 같은 값).
+            Box(Modifier.height(32.dp), contentAlignment = Alignment.CenterStart) {
+                Text("일괄 편집 · ${count}건", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(4.dp))
             Text("선택한 항목만 바뀌고, ‘변경 안 함’으로 둔 항목은 그대로예요.", fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(18.dp))
@@ -801,7 +901,6 @@ private fun BulkEditSheet(count: Int, onApply: (String?, Long?, List<String>) ->
                     enabled = game != null || dateMillis != null || tags.isNotEmpty(),
                 )
             }
-        }
         }
     }
     if (showDate.value) {

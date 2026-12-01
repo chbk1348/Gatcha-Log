@@ -3,7 +3,7 @@ import Shared
 
 // 홈 서브컴포넌트 — (Compose HomeRedesign/HomeScreen 대응)
 
-private let warnText = Color(hex: 0xFFB37400)
+private let warnText = GLGColor.warningText   // GLDS 경고 글자 토큰(Android 홈과 같은 값)
 
 // ── 오늘 할 일 ──
 struct TodayTaskCard: View {
@@ -179,89 +179,202 @@ struct AppNoticeAutoLoad: ViewModifier {
 }
 
 // ── 알림 상세 (push) ──
+/// 알림 아이콘 원 안 그림 색 — 「둘러보기」 줄과 같은 #4A5159. Android `NotiIconInk`.
+private let notiIconInk = Color(hex: 0xFF4A5159)
+/// 예산 막대 트랙 — 홈 예산 막대와 같은 #EDEFF3. Android `NotiBarTrack`.
+private let notiBarTrack = Color(hex: 0xFFEDEFF3)
+
+/**
+ 알림 상세 페이지(12/1 개편) — 흰 바탕 하나에 묶음(지금 할 일 · 예산 · 일정)마다 섹션, 묶음 사이 10 띠.
+ 묶음 · 순서 · 문구는 Shared `HomeLogic.buildAlerts` · `groupAlerts` 가 정한다. 넓은 화면은 가운데 640.
+ 툴바 「모두 지우기」는 확인 창을 거친다. Android `NotificationDetailScreen` 과 같은 값.
+ */
 struct NotificationDetailView: View {
     var store: SpendingStore
     let alerts: [HomeAlert]; let onGameInfo: () -> Void
     let onDismiss: (HomeAlert) -> Void; let onDismissAll: () -> Void
     /// 예산 관리는 **알림의 하위 페이지**로 쌓는다(9/30) — 뒤로 가면 알림으로 돌아온다(시스템 push · pop 애니메이션).
     @State private var showBudget = false
+    @State private var confirmClear = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.glgAccent) private var accent
     var body: some View {
         Group {
             if alerts.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "bell.slash").font(.pretendard(size: 44)).foregroundStyle(Color(.systemGray3))
-                    Text("새로운 알림이 없어요").font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary)
-                    Text("예산·픽업 배너·출석 알림이 여기에 모여요").font(.pretendard(size: 12)).foregroundStyle(Color(.systemGray3))
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 상태 칸 — 제목 없이 위 40 · 아래 20, 가운데 13 보조색 한 줄.
+                Text("새 알림이 없어요").font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40).padding(.bottom, 20)
+                    .frame(maxHeight: .infinity, alignment: .top)
             } else {
-                // GLDS 2.0(10/6) — 흰 바탕, 알림 하나 = 헤어라인으로 나눈 한 줄(카드 없음). Android NotificationDetailScreen 과 같다.
-                // 줄이 위아래 12 를 스스로 가져 위 10 · 아래 8 → 눈에 22 · 20.
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(Array(alerts.enumerated()), id: \.element.id) { i, a in
-                            if i > 0 { GiHairline().padding(.horizontal, 20) }
-                            row(a)
+                        ForEach(Array(sections.enumerated()), id: \.element.group.title) { si, section in
+                            if si > 0 { GldsBand() }
+                            // 위 — 첫 묶음은 내비 바 바로 아래라 12, 띠 다음 묶음은 섹션 규격 22. Android 와 같다.
+                            GldsSection(section.group.title, top: si == 0 ? 12 : 22, bottom: 0, titleGap: 4) { EmptyView() }
+                            // 오른쪽 6 — X 칸(44)의 그림(16) 오른쪽 끝이 화면 끝에서 20 에 오도록 칸을 섹션 밖으로 14 뺀다.
+                            // 아래 8 — 마지막 줄이 위아래 12 를 가진다.
+                            VStack(spacing: 0) {
+                                ForEach(Array(section.alerts.enumerated()), id: \.element.id) { i, a in
+                                    // 헤어라인은 아이콘 뒤부터(40 + 14 = 54), 오른쪽은 섹션 끝(20)까지.
+                                    if i > 0 { GldsHairline().padding(.leading, 54).padding(.trailing, 14) }
+                                    row(a)
+                                }
+                            }
+                            .padding(.leading, 20).padding(.trailing, 6).padding(.bottom, 8)
                         }
                     }
-                    .padding(.top, 10).padding(.bottom, 8)
                     // 넓은 창(iPad)에서는 가운데 640 폭으로 모은다 — 설정 · 마이페이지와 같은 규칙.
                     .glgReadableWidth(640)
                 }
             }
         }
         .background(Color.white)
-        .glgPageTitle("알림") {
-            // iOS 18 아이폰 GLDS 헤더(10/15) — 「모두 지우기」 글자 알약. 툴바 때의 보조 글자색을 그대로 둔다.
-            if !alerts.isEmpty {
-                GldsHeaderTextButton(title: "모두 지우기", color: GLGColor.textSecondary) { onDismissAll() }
-            }
-        }
+        .glgPageTitle("알림")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showBudget) { BudgetSettingsView(store: store) }
         .toolbar {
-            // 모두 지우기 — 한 번에 전체 dismiss
+            // 모두 지우기 — 확인 창을 거쳐 한 번에 전체 dismiss
             if !alerts.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("모두 지우기") { onDismissAll() }
+                    Button("모두 지우기") { glgDialogStill { confirmClear = true } }
                         .font(.pretendard(size: 13, weight: .semibold))
                         .tint(GLGColor.textSecondary)
                 }
             }
         }
-    }
-    private func row(_ a: HomeAlert) -> some View {
-        let (icon, tint, hint): (String, Color, String) = {
-            switch a.kind {
-            case .budgetOver: return ("banknote", GLGColor.urgent, "예산 설정하기")
-            case .budgetNear: return ("banknote", warnText, "예산 설정하기")
-            case .budgetGameOver: return ("banknote", GLGColor.urgent, "예산 설정하기")
-            case .banner: return ("bolt.fill", accent.primary, "게임 정보 보기")
-            case .attendance: return ("checkmark.circle", accent.primary, "출석하러 가기")
-            }
-        }()
-        // 카드 없이 한 줄 — 좌 20 · 위아래 12. 우측은 X 버튼(36) 안쪽 여백이 있어 12(Android 와 같다).
-        return HStack(spacing: 0) {
-            // 본문 탭 → 관련 화면 이동
-            Button { switch a.kind { case .banner, .attendance: onGameInfo(); default: showBudget = true } } label: {
-                HStack(spacing: 12) {
-                    ZStack { Circle().fill(tint.opacity(0.12)).frame(width: 38, height: 38); Image(systemName: icon).font(.pretendard(size: 18)).foregroundStyle(tint) }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(a.message).font(.pretendard(size: 15, weight: .medium)).foregroundStyle(GLGColor.textPrimary)
-                        Text(hint).font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(accent.primary)
-                    }
-                    Spacer(minLength: 0)
+        // 가운데 모달 — Android GlgDialog 와 같은 글. 확인 뒤 토스트는 없다.
+        .glgDialogCover(isPresented: $confirmClear) {
+            GlgDialog(
+                title: "알림 \(alerts.count)개를 모두 지울까요?", confirmText: "모두 지우기",
+                onDismiss: { glgDialogStill { confirmClear = false } },
+                onConfirm: {
+                    glgDialogStill { confirmClear = false }
+                    onDismissAll()
                 }
-                .contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            // 삭제(X) — 이 알림만 지움(다시 안 뜸). 본문 탭(이동)과 분리.
-            Button { onDismiss(a) } label: {
-                Image(systemName: "xmark").font(.pretendard(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(.systemGray3)).frame(width: 36, height: 36)
-            }.buttonStyle(.plain)
+            ) {
+                Text("지운 알림은 같은 기간 동안 다시 뜨지 않아요. 기간이 바뀌면 새로 떠요.")
+                    .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 12)
+    }
+
+    private var sections: [HomeAlertSection] { HomeLogic.shared.groupAlerts(alerts: alerts) }
+
+    /// 줄 본문을 누르면 — 예산은 예산 화면(알림 위에 쌓음), 픽업 · 전투 · 재화는 게임 정보의 그 섹션, 출석은 게임 정보.
+    private func open(_ a: HomeAlert) {
+        switch a.kind {
+        case .budgetOver, .budgetNear, .budgetGameOver: showBudget = true
+        case .banner: openGameInfo(.schedule)
+        case .combat: openGameInfo(.combat)
+        case .resin: openGameInfo(.notes)
+        case .attendance: openGameInfo(nil)
+        }
+    }
+
+    /// 게임 정보로 갈 때는 **알림 push 를 먼저 닫고** 탭을 바꾼다 — 홈에 돌아오면 알림이 아니라 홈이 보이게.
+    /// Android `showNotifications.value = false; onNavigateToGameInfo()` 와 같다.
+    private func openGameInfo(_ anchor: GameInfoAnchor?) {
+        if let anchor { store.requestGameInfoAnchor(anchor) }
+        dismiss()
+        onGameInfo()
+    }
+
+    private func icon(_ kind: HomeAlertKind) -> String {
+        switch kind {
+        case .budgetOver, .budgetNear, .budgetGameOver: return "TabSpending"
+        case .banner: return "IconClock"
+        case .attendance: return "IconAttendance"
+        case .combat: return "IconProgress"
+        case .resin: return "IconBattery"
+        }
+    }
+
+    private func valueColor(_ tone: HomeAlertTone) -> Color {
+        switch tone {
+        case .over: return hoyoReadable(GLGColor.urgent, face: 0.12)
+        case .warn: return GLGColor.warningText
+        case .normal: return GLGColor.textPrimary
+        }
+    }
+
+    /// 값 15 Bold(톤 색) + 「 / 240」 13 Medium 보조색.
+    private func valueText(_ a: HomeAlert) -> Text {
+        let value = Text(a.value).font(.pretendard(size: 15, weight: .bold)).foregroundColor(valueColor(a.tone))
+        if a.valueMax.isEmpty { return value }
+        return value + Text(" " + a.valueMax).font(.pretendard(size: 13, weight: .medium)).foregroundColor(GLGColor.textSecondary)
+    }
+
+    /// 예산 막대 — 높이 6 · 반경 3 · 트랙 #EDEFF3 · 채움 거의 = 경고 글자색 / 넘음 = 급함(넘으면 100%).
+    private func bar(_ ratio: CGFloat, over: Bool) -> some View {
+        notiBarTrack.frame(height: 6)
+            .overlay(alignment: .leading) {
+                GeometryReader { g in
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(over ? GLGColor.urgent : GLGColor.warningText)
+                        .frame(width: g.size.width * min(max(ratio, 0), 1))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+    }
+
+    /// 알림 한 줄 — 아이콘 원 40(그림 20) → 14 → 제목 15 Bold(+ 값 · D-day 알약) / 예산 막대 / 사실 12 → [출석 버튼] → 4 → X.
+    /// 아이콘 · 버튼 · X 는 제목 줄 기준 위 정렬(원 가운데에 맞춘다). X 는 확인 없이 바로 지운다. Android `NotificationRow`.
+    private func row(_ a: HomeAlert) -> some View {
+        let ratio = a.barRatio.map { CGFloat($0.floatValue) }
+        return HStack(alignment: .top, spacing: 0) {
+            Button { open(a) } label: {
+                HStack(alignment: .top, spacing: 14) {
+                    GLGLineIcon(icon(a.kind), size: 20)
+                        .foregroundStyle(notiIconInk)
+                        .frame(width: 40, height: 40)
+                        .background(gldsBandColor, in: Circle())
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            Text(a.title).font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if !a.value.isEmpty {
+                                valueText(a).lineLimit(1).fixedSize()
+                            }
+                            if let label = a.dDayLabel {
+                                DDayPill(label: label, hot: a.dDayHot ? GLGColor.urgent : nil)
+                            }
+                        }
+                        .frame(minHeight: 20)
+                        if let ratio {
+                            bar(ratio, over: a.tone == .over).padding(.top, 10)
+                        }
+                        if !a.sub.isEmpty {
+                            Text(a.sub).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
+                                .lineLimit(1)
+                                .padding(.top, ratio != nil ? 8 : 4)
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if a.kind == .attendance {
+                // 위 18 — 원(위 12 · 40)의 가운데에 XS 28 을 맞춘다. 성공하면 출석 알림이 저절로 빠지고, 실패는 기존 토스트.
+                GldsButton(title: "한 번에 출석", variant: .secondary, size: .xs, fullWidth: false,
+                           loading: store.checkingIn != nil) { store.checkInAll() }
+                    .padding(.leading, 8).padding(.top, 18)
+            }
+            // X 칸 44 — 원 가운데에 맞춰 위 10. 그림 16 보조색.
+            Button { onDismiss(a) } label: {
+                GLGLineIcon("IconClose", size: 16)
+                    .foregroundStyle(GLGColor.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("알림 지우기")
+            .padding(.leading, 4).padding(.top, 10)
+        }
     }
 }
 
@@ -316,7 +429,7 @@ struct DashboardScheduleCard: View {
 struct DashboardNewsCard: View {
     let news: [NewsItem]; let anniversaries: [AnniversaryInfo]; let onTap: () -> Void
     var body: some View {
-        let anni = anniversaries.first { $0.daysUntil <= 60 }
+        let anni = anniversaries.first { $0.isSoon }
         // 홈은 2건뿐이라 최신순으로 자르면 한 게임이 둘 다 먹기 쉽다 — 게임을 번갈아 뽑는다(공용 로직).
         let topNews = NewsLogic.shared.previewTop(news: news, max: 2)
         return Group {

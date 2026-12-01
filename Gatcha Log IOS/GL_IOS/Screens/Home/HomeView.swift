@@ -86,20 +86,9 @@ struct HomeView: View {
                 .simultaneousGesture(TapGesture().onEnded { store.markAlertsRead(alerts.map { $0.key }) })
             }
         }
-        // iOS 18 아이폰 — 시스템 바 대신 GLDS 탭 헤더(10/15, Android `HomeHeader` 와 같은 구성). 위 툴바는 iOS 26 · iPad 몫이다.
-        // 프로필과 알림을 **캡슐 하나**로 묶고 사이에 세로선 — 둘 다 '나'에 관한 것이라 붙여 둔다. 캡슐은 왼쪽, 오른쪽은 비운다.
-        .gldsTabHeader18 {
-            homeHeaderCapsule(shownAlerts, unread: unread)
-        } trailing: {
-            EmptyView()
-        }
         .navigationDestination(isPresented: $showHoyoland) { HoyolandDetailView(store: store) }
-        // 호요랜드가 열려 있는 동안 iOS 18 의 '+' 를 감춘다 — 행사 페이지에서 지출 추가는 할 일이 아니고,
-        // 떠 있는 버튼이 목록 · 배치도를 가렸다(2026-09-28 지적).
-        .onChange(of: showHoyoland) { _, _ in store.homeSubpageOpen = showHoyoland || showBudget }
         // 예산 — 설정 ▸ 예산 관리와 같은 페이지를 홈의 하위 페이지로 push(9/30). 알림에서 열 때는 알림의 하위(NotificationDetailView).
         .navigationDestination(isPresented: $showBudget) { BudgetSettingsView(store: store) }
-        .onChange(of: showBudget) { _, _ in store.homeSubpageOpen = showHoyoland || showBudget }
         .fileImporter(isPresented: $importingGacha, allowedContentTypes: [.json], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result {
                 let contents = urls.compactMap { url -> String? in
@@ -120,7 +109,7 @@ struct HomeView: View {
         }
     }
 
-    /// 프로필 메뉴 — 게스트면 로그인, 아니면 로그아웃. 툴바(iOS 26) · GLDS 헤더(iOS 18) 가 같이 쓴다.
+    /// 프로필 메뉴 — 게스트면 로그인, 아니면 로그아웃. 툴바가 쓴다.
     @ViewBuilder private var profileMenuItems: some View {
         if store.account.isGuest {
             Button { store.signIn() } label: {
@@ -139,41 +128,6 @@ struct HomeView: View {
                                onGameInfo: { onSwitchTab(2) },
                                onDismiss: { store.dismissAlert($0.key) },
                                onDismissAll: { store.dismissAlerts(alerts.map { $0.key }) })
-    }
-
-    /// iOS 18 아이폰 홈 헤더 캡슐 [프로필 | 알림](10/15, Android `HomeHeader`).
-    /// 안쪽 여백 0 — 프로필 칸이 왼쪽 4 · 오른쪽 14 를, 알림 칸(52)이 오른쪽 둥근 끝을 스스로 갖는다. 사진(36)은 48 가운데 — 위아래 6.
-    /// 알림 배지는 지금 iOS 그대로 종 아이콘의 점(IconBellBadge)이다 — Android 의 숫자 원은 iOS 에 없던 모양이라 들이지 않았다.
-    private func homeHeaderCapsule(_ shownAlerts: [HomeAlert], unread: Int) -> some View {
-        GldsHeaderGroup(inset: 0) {
-            Menu {
-                profileMenuItems
-            } label: {
-                HStack(spacing: 8) {
-                    ProfileAvatarView(photoUrl: store.account.isGuest ? nil : store.account.photoUrl, size: 36)
-                    Text(nickname)
-                        .font(.pretendard(size: 16, weight: .bold))
-                        .foregroundStyle(GLGColor.textPrimary)
-                        .lineLimit(1)
-                }
-                .padding(.leading, 4).padding(.trailing, 14)
-                .frame(height: GldsHeader18.element)
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(GldsHeaderButtonStyle())
-            .tint(GLGColor.textPrimary)
-            NavigationLink {
-                notificationPage(shownAlerts)
-            } label: {
-                // 52 — 둥근 오른쪽 끝을 더 받는다(시안 48 + 칸 커진 만큼, Android 와 같다).
-                GldsHeaderIcon(name: unread > 0 ? "IconBellBadge" : "IconBell", label: "알림")
-                    .gldsHeaderCell(width: GldsHeader18.element + 4)
-            }
-            .buttonStyle(GldsHeaderButtonStyle())
-            .foregroundStyle(GLGColor.textPrimary)
-            .simultaneousGesture(TapGesture().onEnded { store.markAlertsRead(alerts.map { $0.key }) })
-        }
     }
 
     /// 홈 3.0 — 「지출」 묶음 → 10 띠 → 「게임」 묶음. 묶음 안 섹션 사이는 좌우 20 헤어라인(Android HomeContent 와 같다).
@@ -200,10 +154,10 @@ struct HomeView: View {
             GldsBand()
             // ── 게임 ──
             groupHeader("게임", "오늘 · 이번 주", top: 26)
-            // 호요랜드 — 개막 D-60 이내에만 끼어드는 한시 배너(끝나면 스스로 빠진다). 위 18 · 양옆 12 · 아래 4 는
-            // 카드 안에서 준다(숨은 날 빈 여백이 남지 않게). 스켈레톤을 두지 않는 건 폴백이 늘 유효해서다.
+            // 호요랜드 — 개막 D-60 이내에만 끼어드는 한시 섹션(끝나면 스스로 빠진다). 섹션 여백(위 18 · 좌우 20 · 아래 20)과
+            // 아래 헤어라인은 섹션 안에서 준다(숨은 날 빈 여백 · 선이 남지 않게). 스켈레톤을 두지 않는 건 폴백이 늘 유효해서다.
             HoyolandHomeCard(onTap: { showHoyoland = true })
-            // 헤어라인은 앞에 섹션이 있을 때만 — 묶음 머리 · 입장권 바로 다음엔 긋지 않는다(빠진 섹션이 선을 남기지 않게).
+            // 헤어라인은 앞에 섹션이 있을 때만 — 묶음 머리 · 호요랜드(아래 선을 스스로 갖는다) 바로 다음엔 긋지 않는다(빠진 섹션이 선을 남기지 않게).
             // 오늘 할 일도 한 번만 만든다(27.52.0) — 예전엔 "보일까"를 물을 때와 카드를 그릴 때 각각 만들어
             // HomeLogic 계산 넷이 두 벌씩 돌았다. 준비 전에는 스켈레톤만 서므로 만들지 않는다(예전에도 `||` 가 건너뛰었다).
             let today = store.gameInfoReady ? todayTasks : []
@@ -263,7 +217,7 @@ struct HomeView: View {
         }
         // 소식이 하나도 없으면 DashboardNewsCard 가 아무것도 안 그리므로 섹션 · 헤어라인째 뺀다.
         let anniversaries = GameAnniversary.shared.upcoming(nowMillis: nowMs())
-        if !store.newsReady || !store.gameNews.isEmpty || anniversaries.contains(where: { $0.daysUntil <= 60 }) {
+        if !store.newsReady || !store.gameNews.isEmpty || anniversaries.contains(where: { $0.isSoon }) {
             sectionLine
             homeSection(bottom: 8) {
                 if store.newsReady {
@@ -318,7 +272,11 @@ struct HomeView: View {
                                      banners: store.activeBanners, attendanceToday: store.attendanceToday,
                                      monthKey: "\(store.displayYear)-\(store.displayMonth)", nowMillis: nowMs(),
                                      // 미연동이면 출석 알림을 내지 않는다 — 오늘 할 일과 같은 규칙. Android 와 같다.
-                                     attendanceGames: store.hoyolabConfig.isLinked ? store.trackedAttendanceGames : [])
+                                     attendanceGames: store.hoyolabConfig.isLinked ? store.trackedAttendanceGames : [],
+                                     // 재화 · 전투는 오늘 할 일과 같은 입력, 게임별 한도 줄의 금액은 게임별 지출과 같은 값. Android 와 같다.
+                                     resins: HomeLogic.shared.resinAlerts(liveNotes: store.liveNotes),
+                                     combats: HomeLogic.shared.combatDeadlines(combats: store.combat, nowMillis: nowMs()),
+                                     gameSpends: perGameSpend)
             .filter { !store.dismissedAlerts.contains($0.key) }
     }
     private var todayTasks: [TodayItem] {

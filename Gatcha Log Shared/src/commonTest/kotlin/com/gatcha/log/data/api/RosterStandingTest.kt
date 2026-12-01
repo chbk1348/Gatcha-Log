@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  */
 class RosterStandingTest {
 
-    // 치확/치피만 있는 유물 한 장 — 원신 CV = 치확×2 + 치피.
+    // 치확/치피만 있는 유물 한 장 — 원신도 유효 롤(11/30). 기본 규칙 캐릭터는 치명이 유효라 값이 클수록 점수가 높다.
     private fun artifact(slot: String, critRate: Double, critDmg: Double) = EnkaArtifact(
         slot = slot,
         setName = "테스트 세트",

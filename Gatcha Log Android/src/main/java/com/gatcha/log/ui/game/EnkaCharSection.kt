@@ -1,14 +1,28 @@
 package com.gatcha.log.ui.game
 
-import com.gatcha.log.ui.components.GldsToastLayer
+import com.gatcha.log.ui.components.GldsBottomSheet
+import com.gatcha.log.ui.components.GldsBadge
+import com.gatcha.log.ui.components.GldsTabs
+import com.gatcha.log.data.api.CharTab
+import com.gatcha.log.data.api.charTabLabel
+import com.gatcha.log.data.api.noRelicText
+import com.gatcha.log.data.api.noWeaponText
+import com.gatcha.log.data.api.rankOpenLabel
+import com.gatcha.log.data.api.rankTicks
+import com.gatcha.log.data.api.setSummary
+import com.gatcha.log.data.api.artifactSetGroups
 import com.gatcha.log.ui.components.GldsHairline
-import com.gatcha.log.ui.components.LightSystemBarsInWindow
+import com.gatcha.log.ui.components.GldsBand
 import android.app.Activity
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.gatcha.log.data.api.usesArtifactScore
 import com.gatcha.log.data.api.rarityShort
+import com.gatcha.log.data.api.RosterSort
+import com.gatcha.log.data.api.rosterFilter
+import com.gatcha.log.data.api.rosterSections
+import com.gatcha.log.data.api.rosterSortLabel
 import com.gatcha.log.data.api.RANK_STEPS
 import com.gatcha.log.data.api.enkaGameLabel
 import com.gatcha.log.data.api.rankTitle
@@ -22,10 +36,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,7 +48,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -49,11 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import com.gatcha.log.data.api.ScoreMetric
 import com.gatcha.log.data.api.RosterStanding
 import com.gatcha.log.data.api.RosterStandings
@@ -62,11 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.gatcha.log.ui.components.GlgDropdownMenu
-import com.gatcha.log.ui.components.GlgDropdownItem
 import com.gatcha.log.ui.components.GlgHeaderExtensionHeight
-import com.gatcha.log.ui.components.GlgDropdownMark
-import com.gatcha.log.ui.components.GlgDropdownSectionHeader
 import com.gatcha.log.ui.components.GlgHeaderGroupItem
 import com.gatcha.log.ui.components.GlgHeaderButtonGroup
 import com.gatcha.log.data.SpendingViewModel
@@ -87,29 +92,30 @@ import com.gatcha.log.data.api.statLabel
 import com.gatcha.log.data.api.StatTok
 import com.gatcha.log.ui.components.GameTagSize
 import com.gatcha.log.ui.components.GlgGameTag
-import com.gatcha.log.ui.components.GlassCard
 import com.gatcha.log.ui.components.GlgBackButton
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.gatcha.log.ui.components.GlgDetailHeaderOverlay
 import com.gatcha.log.ui.components.glgDetailContentTop
-import com.gatcha.log.ui.components.GlgChip
 import com.gatcha.log.ui.components.GlgCircleIconButton
 import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GldsButton
+import com.gatcha.log.ui.components.GldsChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import com.gatcha.log.ui.components.GldsSize
 import com.gatcha.log.ui.components.GldsIcon
 import com.gatcha.log.ui.components.GldsFieldSize
 import com.gatcha.log.ui.components.GldsTextField
 import com.gatcha.log.ui.components.GldsVariant
 import com.gatcha.log.ui.components.RosterSkeleton
+import com.gatcha.log.ui.components.RosterListSkeleton
 import com.gatcha.log.ui.theme.DividerColor
 import com.gatcha.log.ui.theme.LocalAccent
 import com.gatcha.log.ui.theme.TextPrimary
 import com.gatcha.log.ui.theme.TextSecondary
 
 internal val CardOutline = Color.Black.copy(alpha = 0.08f)
-
-internal val CritColor = Color(0xFFE0533D)
 
 internal fun elementColor(el: String): Color = when (el) {
     "불", "화염" -> Color(0xFFE0533D)
@@ -249,9 +255,15 @@ fun EnkaRosterPage(
     val loadingGames by viewModel.enkaLoadingGames.collectAsStateWithLifecycle()
     val result = results[game]
     val loading = game in loadingGames
+    // 풀돌파 빛(12/1) — 속성 연출 설정이 켜지고 동작 줄이기가 꺼졌을 때만. 시계는 화면에 하나, 줄이 나눠 쓴다.
+    val elementFxOn by viewModel.charElementFx.collectAsStateWithLifecycle()
+    val shineClock = rememberFullRankShineClock()
+    val shine = if (elementFxOn && !com.gatcha.log.ui.theme.LocalReduceMotion.current) shineClock else null
     var rarityFilter by rememberSaveable { mutableStateOf(0) } // 0=전체, 5, 4
     var elementFilter by rememberSaveable { mutableStateOf("") } // ""=전체
     var pathFilter by rememberSaveable { mutableStateOf("") } // ""=전체 (HSR)
+    // 정렬은 세 게임 공통으로 기기에 남는다(11/30, Shared AppSettings.rosterSort) — 필터는 남기지 않는다.
+    var sort by rememberSaveable { mutableStateOf(viewModel.rosterSort) }
     var query by rememberSaveable { mutableStateOf("") }
     // 검색은 **부를 때만 나온다.** 늘 펼쳐 두면 목록보다 먼저 눈에 들어오는데, 정작 이름으로
     // 찾는 일은 드물다(대개 등급·속성으로 좁힌다). 검색어가 남아 있으면 접지 않는다 —
@@ -261,77 +273,71 @@ fun EnkaRosterPage(
     val elements = all.mapNotNull { it.element.ifBlank { null } }.distinct()
     val paths = all.mapNotNull { it.path.ifBlank { null } }.distinct()
     val q = query.trim()
-    val chars = all.filter {
-        (rarityFilter == 0 || it.rarity == rarityFilter) &&
-            (elementFilter.isBlank() || it.element == elementFilter) &&
-            (pathFilter.isBlank() || it.path == pathFilter) &&
-            (q.isBlank() || it.name.contains(q, ignoreCase = true))
-    }
+    // 거르기 · 묶기는 조건이 바뀔 때만 — 리컴포지션마다 다시 하지 않는다.
+    val chars = remember(all, rarityFilter, elementFilter, pathFilter, q) { rosterFilter(all, rarityFilter, elementFilter, pathFilter, q) }
+    // 등급순이면 등급 섹션(시안 F), 돌파순 · 기본순은 머리 없는 묶음 하나(필터 시트 B, 11/30). 걸러진 목록에 건다.
+    val groups = remember(chars, sort) { rosterSections(chars, sort) }
+    val headed = sort == RosterSort.RARITY
     val title = "보유 캐릭터 · " + if (game == "genshin") "원신" else if (game == "zzz") "젠레스" else "스타레일"
     // 캐릭터 줄은 보유 수에 비례한다(원신은 100명을 넘기는 계정도 있다).
     // Column+verticalScroll 은 **화면 밖 카드까지 전부 즉시 구성**하므로 진입 비용이 보유 수만큼
     // 커진다. LazyColumn 으로 화면에 보이는 줄만 만든다.
     // (헤더·검색·필터는 개수가 고정이라 item 하나로 묶는다 — 스크롤 동작·여백은 그대로)
-    // 열 수 — 60명 넘는 계정은 3열이 훨씬 덜 스크롤한다(59명 기준 7.5 → 5.0화면).
-    // 기본은 2열: 신규 유저에겐 넓은 카드가 낫고, 3열은 이름이 잘린다.
-    var cols by rememberSaveable { mutableIntStateOf(2) }
-    val rows = remember(chars, cols) { chars.chunked(cols) }
+    // 시안 F(11/30) — 한 줄에 한 명, 등급 섹션(5성 · 4성 / 젠레스 S급 · A급)으로 묶는다. 격자(2열 · 3열)와 열 전환은 걷었다.
     // 탭 페이지와 같은 구조 — 콘텐츠는 상태바 뒤까지 스크롤되고, 헤더는 그 위에 고정된다.
     val listState = rememberLazyListState()
     val scrolled by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
-    // 카드형 페이지 규격 정리(10/1) — 바탕 흰색 · 좌우 20. 캐릭터 타일은 객체라 그대로.
+    // 카드형 페이지 규격 정리(10/1) — 바탕 흰색. 줄은 화면 폭이고 좌우 20 은 줄이 안에 둔다(누름 면 · 헤어라인 끝까지).
     Box(Modifier.fillMaxSize().background(Color.White)) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        // 아래 — 마지막 줄 뒤 간격(8|10)과 합쳐 20, 그리고 제스처 바를 비키는 만큼(GLDS 2.0, 10/1).
+        // 아래 — 마지막 줄 아래 12 와 합쳐 20, 그리고 제스처 바를 비키는 만큼(GLDS 2.0, 10/1).
         contentPadding = PaddingValues(
-            // 위 12 — 헤더 바로 아래 첫 줄(GLDS 「첫 섹션 위 12~18」). 퀵필터 줄이 헤더로 올라가며(10/15) 카드가 헤더에 붙었다.
-            start = 20.dp, end = 20.dp, top = glgDetailContentTop() + (if (searchOpen) GlgHeaderExtensionHeight else 0.dp) + 12.dp,
-            bottom = (if (cols >= 3) 12.dp else 10.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            // 위 — 헤더 바로 아래. 첫 섹션 머리가 제 위 12 를 갖는다(GLDS 「첫 섹션 위 12~18」 · 시안 F).
+            top = glgDetailContentTop() + (if (searchOpen) GlgHeaderExtensionHeight else 0.dp),
+            bottom = 8.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
         item {
             Column {
-                // 열 전환 · 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — iOS 18 과 같은 [열 | 필터 | 검색]).
+                // 등급 · 속성 · 운명의 길은 헤더로 옮겼다(10/15 지시 — [필터 | 검색] · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
                 when {
                     // 아직 받아오는 중 — 빈 목록을 '없음'으로 보여주면 안 된다.
-                    all.isEmpty() && (loading || result == null) -> RosterSkeleton()
-                    all.isEmpty() -> Hint("표시할 캐릭터가 없어요")
-                    chars.isEmpty() -> Hint(if (q.isNotBlank()) "‘$q’ 검색 결과가 없어요" else "조건에 맞는 캐릭터가 없어요")
+                    all.isEmpty() && (loading || result == null) -> RosterListSkeleton(showHead = headed)
+                    // 조회 실패 — 사유와 함께 재시도를 준다(캐시 무시 재조회). 글만 두면 '캐릭터 없음'처럼 읽혔다.
+                    all.isEmpty() && result?.error != null ->
+                        RosterPageState(result.error.orEmpty()) { viewModel.autoLoadEnka(game, force = true) }
+                    // 프로필도 에러도 없으면 조회할 UID 가 없던 것(VM 이 빈 결과로 채운다) — '캐릭터 없음'이 아니다.
+                    all.isEmpty() && result?.profile == null -> RosterPageState("게임 UID 가 없어요 — HoYoLAB 연동 또는 UID 입력")
+                    all.isEmpty() -> RosterPageState("표시할 캐릭터가 없어요 (인게임 쇼케이스 공개 확인)")
+                    chars.isEmpty() -> RosterPageState(if (q.isNotBlank()) "‘$q’ 검색 결과가 없어요" else "조건에 맞는 캐릭터가 없어요")
                 }
             }
         }
-        // 키는 줄 첫 캐릭터 id — 검색·필터로 목록이 바뀌어도 같은 줄을 재사용한다.
-        items(rows, key = { it.first().id }) { row ->
-            // ⚠️ `IntrinsicSize.Max` 를 쓰지 않는다. 줄 높이를 맞추려고 넣었지만 그건 자식을
-            // **두 번 측정**하게 만들어 스크롤이 끊겼다. 카드 내용(링·이름·막대)이 모두 고정
-            // 높이라 그냥 두어도 줄 안에서 높이가 같다.
-            // ⚠️ 카드 높이는 **고정**이다. 이름이 두 줄인 카드가 하나라도 있으면 그 카드만 길어져
-            // 줄이 들쭉날쭉해진다(2026-09-09 제보).
-            //
-            // `IntrinsicSize` 로 맞추지 않는다 — 그건 자식을 **두 번 측정**하고, 예전에 그것 때문에
-            // 이 목록의 스크롤이 끊겼다. 카드 안은 링·이름·막대로 구성이 고정이라 높이를 미리
-            // 정해 둘 수 있다. 이름이 한 줄이면 아래가 조금 비지만, 줄이 어긋나는 것보다 낫다.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (cols >= 3) 8.dp else 10.dp)) {
-                row.forEach { c ->
-                    Box(Modifier.weight(1f)) {
-                        // 소속은 도감에서 오느라 늦다. **목록에서 미리** 받아 두면 상세에 들어설 때
-                        // 이미 손에 있다(캐시가 있으면 요청은 나가지 않는다).
-                        LaunchedEffect(c.id) { viewModel.loadCharCamp(game, c.id) }
-                        RosterCard(
-                            c, game,
-                            compact = cols >= 3,
-                            modifier = Modifier.height(rosterCardHeight(cols >= 3)),
-                        ) { onOpenStats(c, game) }
-                    }
+        groups.forEachIndexed { gi, g ->
+            // 섹션 사이 띠 10 — 위 8(줄 아래 12 와 합쳐 20).
+            if (gi > 0) item(key = "band-${g.rarity}") { GldsBand(Modifier.padding(top = 8.dp)) }
+            // 섹션 머리 — 위 22(첫 섹션 12) · 아래 2(줄 위 12 와 합쳐 첫 줄 글자까지 14). 인원은 오른쪽 끝, 글자 기준선 맞춤.
+            // 섹션 없는 목록(돌파순 · 기본순)은 머리 · 띠 없이 첫 줄 위 12 만(첫 머리 위 12 와 같은 자리).
+            item(key = "head-${g.rarity}") {
+                if (!headed) Spacer(Modifier.height(12.dp)) else Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (gi == 0) 12.dp else 22.dp, bottom = 2.dp)) {
+                    Text(rarityShort(game, g.rarity), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.alignByBaseline())
+                    Spacer(Modifier.weight(1f))
+                    Text("${g.chars.size}명", fontSize = 12.sp, color = TextSecondary, modifier = Modifier.alignByBaseline())
                 }
-                // 마지막 줄이 덜 찼을 때 칸을 채워 카드 폭을 유지한다.
-                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(if (cols >= 3) 8.dp else 10.dp))
+            // 키는 캐릭터 id — 검색·필터로 목록이 바뀌어도 같은 줄을 재사용한다.
+            itemsIndexed(g.chars, key = { _, c -> c.id }) { i, c ->
+                // 줄 사이 헤어라인 — 글자 시작선(20 + 초상 48 + 12)부터 오른쪽 20 까지.
+                if (i > 0) GldsHairline(Modifier.padding(start = 80.dp, end = 20.dp))
+                // 소속은 도감에서 오느라 늦다. **목록에서 미리** 받아 두면 상세에 들어설 때
+                // 이미 손에 있다(캐시가 있으면 요청은 나가지 않는다).
+                LaunchedEffect(c.id) { viewModel.loadCharCamp(game, c.id) }
+                RosterListRow(c, game, shine) { onOpenStats(c, game) }
+            }
         }
     }
     // 걸린 필터 수 — 칩이 헤더로 들어가 화면에서 조건이 안 보이므로 필터 칸에 숫자 배지로 알린다(10/15).
@@ -354,43 +360,10 @@ fun EnkaRosterPage(
         }
     }
     GlgDetailHeaderOverlay(title, onBack, scrolled, extension = searchField) {
-        // 붙어 있는 셋 [열 전환 | 필터 | 검색] — 캡슐 하나(iOS 18 과 같다).
+        // 붙어 있는 둘 [필터 | 검색] — 캡슐 하나(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). 열 전환은 격자와 함께 걷었다(11/30).
         GlgHeaderButtonGroup {
-            GlgHeaderGroupItem(
-                if (cols >= 3) GlgLineIcons.Grid3 else GlgLineIcons.Grid2,
-                if (cols >= 3) "2열로 보기" else "3열로 보기",
-            ) { cols = if (cols >= 3) 2 else 3 }
-            Box {
-                GlgHeaderGroupItem(GlgLineIcons.Filter, "필터", badgeCount = activeFilters) { filterOpen = true }
-                // 메뉴 하나에 축마다 묶음 머리 — 골라도 닫지 않는다(등급과 속성을 이어서 바꾸는 게 보통이다).
-                GlgDropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }, alignEnd = true) {
-                    // 등급 표기는 게임이 쓰는 말을 따른다 — 젠레스는 성급이 아니라 S급/A급이다.
-                    GlgDropdownSectionHeader("등급")
-                    listOf(0, 5, 4).forEach { r ->
-                        GlgDropdownItem(
-                            text = if (r == 0) "전체" else rarityShort(game, r),
-                            selected = rarityFilter == r, mark = GlgDropdownMark.Radio,
-                            onClick = { rarityFilter = r },
-                        )
-                    }
-                    GlgDropdownSectionHeader("속성")
-                    (listOf("") + elements).forEach { e ->
-                        GlgDropdownItem(
-                            text = e.ifBlank { "전체" }, selected = elementFilter == e, mark = GlgDropdownMark.Radio,
-                            onClick = { elementFilter = e },
-                        )
-                    }
-                    if (game == "hsr" && paths.isNotEmpty()) {
-                        GlgDropdownSectionHeader("운명의 길")
-                        (listOf("") + paths).forEach { pth ->
-                            GlgDropdownItem(
-                                text = pth.ifBlank { "전체" }, selected = pathFilter == pth, mark = GlgDropdownMark.Radio,
-                                onClick = { pathFilter = pth },
-                            )
-                        }
-                    }
-                }
-            }
+            // 누르면 필터 시트(시안 B, 11/30) — 정렬 · 등급 · 속성 · 운명의 길. 배지는 걸린 필터 축 수(정렬은 세지 않는다).
+            GlgHeaderGroupItem(GlgLineIcons.Filter, "필터", badgeCount = activeFilters) { filterOpen = true }
             GlgHeaderGroupItem(
                 if (searchOpen) GlgLineIcons.Close else GlgLineIcons.Search,
                 if (searchOpen) "검색 닫기" else "이름으로 검색",
@@ -401,12 +374,126 @@ fun EnkaRosterPage(
             }
         }
     }
+    if (filterOpen) {
+        RosterFilterSheet(
+            game = game, all = all, query = q, elements = elements, paths = paths,
+            sort = sort, rarity = rarityFilter, element = elementFilter, path = pathFilter,
+            onApply = { s, r, e, pth ->
+                sort = s; rarityFilter = r; elementFilter = e; pathFilter = pth
+                viewModel.rosterSort = s
+                filterOpen = false
+            },
+            onDismiss = { filterOpen = false },
+        )
     }
+    }
+}
+
+/**
+ * 보유 캐릭터 필터 시트(시안 B 「확인 후 적용」, 11/30) — iOS `RosterFilterSheet` 와 같은 값.
+ * 흰 시트 · 위 반경 24 · 손잡이 36×4 #E3E5EA(위 8 · 아래 4, 공용 [GldsBottomSheet]) · 제목 「필터」 17 Bold(좌우 20 · 위 12 · 줄 32) ·
+ * 축 라벨 13 SemiBold #6C727A(위 20 · 아래 10) · GLDS 칩(사이 6 · 줄 사이 6, 속성은 앞 점 8) ·
+ * 아래 [초기화 Neutral | N명 보기 Primary] 1 : 1.4 · L 50(위 24 · 좌우 20 · 사이 10 · 아래 안전영역 + 28).
+ * 고른 값은 시트 안에서만 바뀐다 — 「N명 보기」에서 적용하고 닫는다. 「초기화」는 필터만(정렬 유지, 11/30). 끌어내리기 · 바깥 탭은 적용 없이 닫힌다.
+ * N 은 지금 검색어까지 건 결과 수(목록에 보일 줄 수). 0명이면 버튼을 막는다.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun RosterFilterSheet(
+    game: String,
+    all: List<EnkaChar>,
+    query: String,
+    elements: List<String>,
+    paths: List<String>,
+    sort: RosterSort,
+    rarity: Int,
+    element: String,
+    path: String,
+    onApply: (RosterSort, Int, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var dSort by remember { mutableStateOf(sort) }
+    var dRarity by remember { mutableStateOf(rarity) }
+    var dElement by remember { mutableStateOf(element) }
+    var dPath by remember { mutableStateOf(path) }
+    val count = remember(all, query, dRarity, dElement, dPath) { rosterFilter(all, dRarity, dElement, dPath, query).size }
+    // 흰 면 · 위 반경 24 · 손잡이 · 토스트 층은 공용 틀([GldsBottomSheet])이 깐다.
+    GldsBottomSheet(onDismiss = onDismiss) {
+        // 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(버튼까지 함께).
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+            // 제목 위 12 는 시트 틀([GldsBottomSheet])이 둔다.
+            Box(Modifier.padding(horizontal = 20.dp).height(32.dp), contentAlignment = Alignment.CenterStart) {
+                Text("필터", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            }
+            RosterSheetAxis("정렬") {
+                RosterSort.entries.forEach { s -> GldsChip(rosterSortLabel(game, s), { dSort = s }, selected = dSort == s) }
+            }
+            // 등급 표기는 게임이 쓰는 말을 따른다 — 젠레스는 성급이 아니라 S급/A급이다.
+            RosterSheetAxis("등급") {
+                listOf(0, 5, 4).forEach { r -> GldsChip(if (r == 0) "전체" else rarityShort(game, r), { dRarity = r }, selected = dRarity == r) }
+            }
+            RosterSheetAxis("속성") {
+                (listOf("") + elements).forEach { e ->
+                    GldsChip(e.ifBlank { "전체" }, { dElement = e }, selected = dElement == e, dot = if (e.isBlank()) null else elementColor(e))
+                }
+            }
+            if (game == "hsr" && paths.isNotEmpty()) {
+                RosterSheetAxis("운명의 길") {
+                    (listOf("") + paths).forEach { pth -> GldsChip(pth.ifBlank { "전체" }, { dPath = pth }, selected = dPath == pth) }
+                }
+            }
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 초기화는 시트 안 고른 **필터만** 되돌린다 — 정렬은 그대로(11/30), 닫지 않는다.
+                GldsButton(
+                    "초기화", { dRarity = 0; dElement = ""; dPath = "" }, Modifier.weight(1f),
+                    variant = GldsVariant.Neutral, size = GldsSize.L,
+                )
+                GldsButton(
+                    if (count == 0) "0명" else "${count}명 보기", { onApply(dSort, dRarity, dElement, dPath) }, Modifier.weight(1.4f),
+                    size = GldsSize.L, enabled = count > 0,
+                )
+            }
+        }
+    }
+}
+
+/** 필터 시트의 축 하나 — 라벨 13 SemiBold #6C727A(위 20 · 아래 10) + 칩 줄(좌우 20 · 사이 6 · 줄 사이 6). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RosterSheetAxis(title: String, chips: @Composable FlowRowScope.() -> Unit) {
+    Text(
+        title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
+    )
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = chips,
+    )
 }
 
 @Composable
 private fun Hint(text: String) {
     Text(text, fontSize = 12.sp, color = TextSecondary, modifier = Modifier.padding(vertical = 12.dp))
+}
+
+/**
+ * 보유 캐릭터 페이지 상태 칸(GLDS 「하위 페이지 틀 ▸ 상태 칸」) — 안내 13 #6C727A · 가운데 · 위 40 · 아래 20.
+ * [onRetry] 가 있으면 안내 → 10 → 「다시 시도」(S Secondary). iOS EnkaRosterPage 와 같은 값.
+ */
+@Composable
+private fun RosterPageState(text: String, onRetry: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, fontSize = 13.sp, color = TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (onRetry != null) {
+            Spacer(Modifier.height(10.dp))
+            GldsButton("다시 시도", onClick = onRetry, variant = GldsVariant.Secondary, size = GldsSize.S)
+        }
+    }
 }
 
 /**
@@ -416,6 +503,7 @@ private fun Hint(text: String) {
  * 스타레일·젠레스는 운명의 길·직업을 못 읽으면 판정 자체가 불가하다. 그 오차가 유효 점수로
  * 그대로 드러나므로, 무엇을 기준으로 쟀는지 보여주고 사용자가 덮어쓸 수 있어야 한다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KeyStatEditor(
     game: String,
@@ -431,8 +519,9 @@ private fun KeyStatEditor(
     // 편집 중 선택 상태 — 판정 불가면 빈 집합에서 시작.
     var picked by remember(char.id, verdict) { mutableStateOf(verdict.stats) }
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
+    // 감싸던 GlassCard 는 걷었다(상세 B안, 11/30) — 시트 자체가 면이다.
+    run {
+        Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when (verdict.source) {
@@ -444,12 +533,11 @@ private fun KeyStatEditor(
                     color = if (verdict.source == KeyStatSource.USER) accent else TextSecondary,
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
+                // 직접 그린 글자 버튼 대신 GLDS 버튼 S Text(11/30).
+                GldsButton(
                     if (editing) "취소" else "바꾸기",
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                        .clickable { if (editing) { picked = verdict.stats; editing = false } else editing = true }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    { if (editing) { picked = verdict.stats; editing = false } else editing = true },
+                    variant = GldsVariant.Text, size = GldsSize.S,
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -459,7 +547,7 @@ private fun KeyStatEditor(
                     KeyStatSource.RULE -> "역할을 추정한 값이에요. 다르면 바꿔 주세요."
                     KeyStatSource.NONE -> "이 캐릭터의 역할 정보가 없어 점수를 낼 수 없어요. 직접 골라 주세요."
                 },
-                fontSize = 11.sp, color = TextSecondary,
+                fontSize = 12.sp, color = TextSecondary,
             )
 
             if (editing) {
@@ -519,13 +607,15 @@ private fun KeyStatEditor(
                     }
                 }
             } else if (verdict.stats.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
                 // 표시 순서는 공유 모듈이 정한다 — iOS 는 Set 이 Swift Set 으로 브리지되며 순서가
                 // 사라져 칩이 매번 뒤죽박죽이었다. 양 플랫폼이 같은 배열을 쓰도록 맞춘다.
-                orderedKeyStats(game, verdict.stats).chunked(3).forEach { row ->
-                    Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { tok -> GlgChip(statLabel(tok, game), selected = true, color = CritColor) }
-                    }
+                // 읽기 전용이라 누르는 칩이 아니라 GLDS 뱃지 Neutral 을 흘려 놓는다(사이 6 · 줄 사이 6, 11/30).
+                FlowRow(
+                    Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    orderedKeyStats(game, verdict.stats).forEach { tok -> GldsBadge(statLabel(tok, game)) }
                 }
             }
         }
@@ -533,23 +623,13 @@ private fun KeyStatEditor(
 }
 
 /**
- * 풀 스탯 페이지(랜딩) — 히어로 + 무기 + 핵심 스탯 + 유물 + 세트 + 명좌.
- * 자체 뒤로가기 헤더 포함.
+ * 캐릭터 상세(상세 B안 「히어로 + 탭」, 11/30) — 히어로 아래 24 → 흰 면 16 → GLDS 탭 [스탯 | 장비 | 돌파] → 고른 탭 본문.
+ * 자체 뒤로가기 헤더 포함. iOS `EnkaStatPageBody` 와 같은 구성.
  *
- * ## 히어로는 지출 상세의 문법을 따른다
- *
- * `SpendingDetailScreen.Hero` 와 같은 규칙이다 — **파스텔 배경**(원색을 그대로 깔면 아래 흰
- * 카드와 대비가 세서 배너처럼 읽힌다), 글자는 바탕색을 검정 쪽으로 눌러 같은 계열을 유지,
- * 하단만 둥근 모서리, 그리고 **사실 3칸**. 다른 상세와 나란히 놓았을 때 같은 앱으로 읽혀야 한다.
- *
- * 조형만 캐릭터에 맞췄다. 지출은 금액이 주인공이지만 여기서는 **캐릭터 자신**이라 초상이 크고,
- * 등급 별과 명좌 점이 붙는다 — 둘 다 '끝난 거래'가 아니라 **키우는 중인 대상**이라야 뜻이 있다.
- *
- * ## 값을 못 구할 때 칸을 감추지 않는다
- *
- * 순위는 모수 조건([RosterStanding])을 못 채우면 낼 수 없고, 그런 사용자가 오히려 많다
- * (HoYoLAB 미연동이면 인게임 공개분만 읽힌다). 이때 **칸을 비우는 대신 내용을 바꾼다** —
- * `HeroFacts` 가 재화 개수를 못 구할 때 쓰는 방식 그대로다. 판이 사라지면 고장난 화면으로 보인다.
+ * - 열 때마다 스탯 탭(12/1 — 고른 탭을 기억하지 않는다).
+ * - 탭은 본문과 함께 흐른다(sticky 아님). 탭을 바꿔도 스크롤 위치는 그대로, 캐릭터에 들어올 때마다 히어로 맨 위부터.
+ * - 미공개(detailed=false)는 히어로 + 상태 칸만 — 탭 · 점수 기준 버튼이 없다.
+ * - 효과 · 정련 · 소속 조회는 탭 안이 아니라 **이 페이지**에서 건다 — 탭을 오가도 다시 부르지 않는다.
  */
 @Composable
 fun EnkaStatPage(
@@ -562,102 +642,98 @@ fun EnkaStatPage(
     /** 캐릭터별 유효옵션 사용자 설정(키=keyStatOverrideKey). 앱 룰보다 우선. */
     overrides: Map<String, Set<String>> = emptyMap(),
     onSetOverride: (String, Set<String>) -> Unit = { _, _ -> },
-    /** 장착 무기 정련 효과 — 없으면 그 줄을 그리지 않는다. */
+    /** 장착 무기 정련 효과 — 없으면 「특성 보기」를 그리지 않는다. */
     refinement: WeaponRefinement? = null,
     onNeedRefinement: (Int, Int) -> Unit = { _, _ -> },
     /**
      * 캐릭터 소속 — 원신은 **국가**, 스타레일은 진영. 젠레스는 응답이 직접 주므로 여기 없다.
-     * 도감에서 받아 오는 값이라 늦게 도착한다 — 없으면 그 줄을 그리지 않는다.
+     * 도감에서 받아 오는 값이라 늦게 도착한다 — 없으면 뱃지가 빠졌다가 오면 붙는다.
      */
     camp: String? = null,
     onNeedCamp: (Int) -> Unit = {},
     onBack: () -> Unit,
 ) {
-    // ⚠️ BackHandler 는 여기서 걸지 않는다. 좌우 스와이프용 페이저가 **인접 페이지까지 함께
-    // 구성**하므로 이 화면이 3개 살아 있고, 그만큼 핸들러가 중복 등록된다. 뒤로가기는
-    // 호출부(GameInfoScreen)에서 페이저 바깥에 한 번만 건다.
+    // ⚠️ BackHandler 는 여기서 걸지 않는다 — 호출부(GameInfoScreen)가 한 번만 건다.
     val accent = LocalAccent.current
     // 유효옵션 — 사용자가 고른 값이 있으면 그것, 없으면 앱 룰 추정, 둘 다 없으면 판정 불가.
     val verdict = remember(c.id, game, overrides) { resolveKeyStats(game, c, overrides) }
     // 점수를 안 쓰는 게임(젠레스)은 **유효옵션도 쓰지 않는다.** 점수가 없으면 "무엇이 유효한가"를
-    // 말할 근거도 없다 — 빈 집합이면 강조·배지·기준 시트가 자연히 사라진다.
+    // 말할 근거도 없다 — 빈 집합이면 강조·뱃지·범례가 자연히 사라진다.
     val keySet = if (usesArtifactScore(game)) verdict.stats else emptySet()
-    val wepLabel = weaponTerm(game)
-    val artLabel = relicTerm(game)
 
     val artScore = remember(c.artifacts, keySet, game) { ArtifactScoring.scoreChar(c.artifacts, keySet, game) }
     val standing = remember(c.id, roster, game, overrides) { RosterStandings.of(c, roster, game, overrides) }
 
-    // 유효옵션 편집은 시트로 뺐다. 대부분 한 번 맞추면 안 건드리는 설정인데 본문 한가운데를
-    // 늘 차지하고 있었다 — 자리는 '핵심 스탯' 헤더의 기준 버튼 하나로 줄인다.
     var basisOpen by remember(c.id) { mutableStateOf(false) }
+    // 캐릭터마다 스탯 탭에서 시작한다(12/1) — 고른 탭을 기억하지 않는다.
+    var tab by remember(c.id) { mutableStateOf(CharTab.STATS) }
 
     // ⚠️ `rememberScrollState()` 를 쓰면 안 된다. 그건 `rememberSaveable` 기반이라
     // 호출부의 `SaveableStateProvider` 가 위치를 저장해, **다시 들어와도 보던 자리에서 시작**한다.
     // 캐릭터 상세는 매번 히어로부터 봐야 하므로 캐릭터 키로 새로 만든다.
     val scrollState = remember(c.id) { ScrollState(0) }
-    // 히어로를 지나면 헤더가 불투명해진다 — 지출 상세와 같은 전환.
-    var heroHeightPx by remember { mutableIntStateOf(0) }
-    val headerPx = with(LocalDensity.current) { glgDetailContentTop().roundToPx() }
-    val pastHero by remember {
-        derivedStateOf { heroHeightPx > 0 && scrollState.value > heroHeightPx - headerPx }
+    // 맨 위를 벗어나면 헤더가 불투명해진다 — 지출 상세와 같은 전환(결정 11/29: 히어로 끝 → scroll > 0).
+    val pastHero by remember { derivedStateOf { scrollState.value > 0 } }
+
+    // 페이지 수준 조회 — 소속(뱃지) · 정련 효과(특성 보기) · 돌파 효과(돌파 탭).
+    LaunchedEffect(c.id, game) { onNeedCamp(c.id) }
+    val w = c.weapon
+    LaunchedEffect(w?.id, w?.refinement) {
+        val id = w?.id ?: 0
+        if (id > 0) onNeedRefinement(id, w?.refinement ?: 1)
+    }
+    var effectsRetry by remember(c.id, game) { mutableIntStateOf(0) }
+    var effects by remember(c.id, game) { mutableStateOf<List<CharEffect>>(emptyList()) }
+    var effectsLoading by remember(c.id, game) { mutableStateOf(true) }
+    LaunchedEffect(c.id, game, effectsRetry) {
+        effectsLoading = true
+        effects = CharEffectsApi.fetch(game, c.id)
+        effectsLoading = false
     }
 
     // 카드 없이 화면 폭 섹션 + 10 띠(10/1) — 바탕은 흰색. 히어로 바로 아래엔 띠를 두지 않는다.
     Box(Modifier.fillMaxSize().background(Color.White)) {
         Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+            CharHero(c, game, artScore, standing, keySet, elementFxEnabled, camp, Modifier)
 
-            // 소속은 도감에서 온다 — 상세에 들어설 때 한 캐릭터만 부른다.
-            LaunchedEffect(c.id, game) { onNeedCamp(c.id) }
-            CharHero(c, game, artScore, standing, elementFxEnabled, camp, Modifier.onSizeChanged { heroHeightPx = it.height })
-
-            // '이 캐릭터는' 카드(진단 백분위 + 다음 한 걸음)는 여기 있었다. 히어로의 요약 줄이
-            // 이미 같은 값을 말하고 있어(점수·순위·치명 효율) 바로 아래에서 두 번 반복됐다.
-
-            // ① 현재 스탯 — 점수의 기준(유효옵션)은 헤더의 버튼으로 연다.
-            // '기준'(점수 기준) 버튼은 여기 있었다. 섹션 머리말에 두면 그 섹션에 딸린 것으로
-            // 읽히는데, 실제로는 **화면 전체의 점수 규칙**이다. 페이지 헤더로 옮겼다.
-            EnkaPageSection {
-                SectionHead(1, "현재 스탯")
-                StatList(c.stats, keySet)
-            }
-            GiBand()
-
-            // ② 장비 — 무기/광추/W-엔진 + 장비 특성(정련 효과).
-            EnkaPageSection {
-                SectionHead(2, "장비", wepLabel)
-                val w = c.weapon
-                LaunchedEffect(w?.id, w?.refinement) {
-                    val id = w?.id ?: 0
-                    if (id > 0) onNeedRefinement(id, w?.refinement ?: 1)
+            if (!c.detailed) {
+                // 미공개 — 상태 칸(GLDS 「하위 페이지 틀 ▸ 상태 칸」, 목록과 같은 값).
+                RosterPageState("상세가 비공개예요 — 인게임 쇼케이스 공개 확인")
+            } else {
+                Spacer(Modifier.height(16.dp))
+                GldsTabs(
+                    labels = CharTab.entries.map { charTabLabel(game, it) },
+                    selected = tab.ordinal,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) { i ->
+                    tab = CharTab.entries[i]
                 }
-                if (w != null) EquipCard(w, game, refinement)
-                else EmptyEquipNote(if (game == "genshin") "무기가 장착되지 않았습니다." else if (game == "zzz") "W-엔진이 장착되지 않았습니다." else "광추가 장착되지 않았습니다.")
-            }
-            GiBand()
-
-            // ③ 성유물 — 슬롯 한 줄로 압축하고 고른 것만 아래에 편다. 세트 효과도 여기 안에.
-            EnkaPageSection {
-                SectionHead(
-                    3, artLabel,
-                    when {
-                        c.artifacts.isEmpty() -> null
-                        !usesArtifactScore(game) -> "${c.artifacts.size}칸"
-                        else -> "${c.artifacts.size}칸 · ${artScore.metric.label} ${ArtifactScoring.scoreLabel(artScore.total)}"
-                    },
-                )
-                if (c.artifacts.isEmpty()) {
-                    EmptyEquipNote(if (game == "genshin") "성유물이 장착되지 않았습니다." else if (game == "zzz") "드라이브 디스크가 장착되지 않았습니다." else "유물이 장착되지 않았습니다.")
-                } else {
-                    ArtifactSection(c, game, artScore, keySet, accent)
+                // 선택된 탭 내용만 구성한다.
+                when (tab) {
+                    CharTab.STATS -> EnkaPageSection(top = 20.dp) {
+                        SectionHead("현재 스탯")
+                        StatList(c.stats, keySet)
+                    }
+                    CharTab.EQUIP -> {
+                        EnkaPageSection(top = 20.dp) {
+                            SectionHead(weaponTerm(game))
+                            if (w != null) EquipCard(w, game, refinement) else EmptyEquipNote(noWeaponText(game))
+                        }
+                        GiBand()
+                        EnkaPageSection {
+                            // 세트별로 묶을 수 있으면 세트가 묶음 머리에 서니 섹션 머리 요약은 뺀다(12/1). 못 묶으면 예전 모양.
+                            val groups = remember(c.artifacts, c.sets) { artifactSetGroups(c.artifacts, c.sets) }
+                            SectionHead(relicTerm(game), if (groups == null) setSummary(c.sets) else null)
+                            if (c.artifacts.isEmpty()) EmptyEquipNote(noRelicText(game))
+                            else if (groups != null) ArtifactGroupSection(groups, keySet)
+                            else ArtifactSection(c, keySet)
+                        }
+                    }
+                    CharTab.RANK -> EnkaPageSection(top = 20.dp) {
+                        SectionHead(rankTitle(game), rankOpenLabel(c.rank))
+                        CharEffectsSection(c, game, effects, effectsLoading) { effectsRetry++ }
+                    }
                 }
-            }
-            GiBand()
-
-            // ④ 돌파 정보 — 명좌/성혼/형상. 외부 메타 API 비동기 로드.
-            EnkaPageSection {
-                SectionHead(4, "돌파 정보", rankTitle(game))
-                CharEffectsSection(c, game)
             }
             // 섹션 아래 20 뒤엔 제스처 바를 비키는 만큼만(GLDS 2.0, 10/1). 예전 +10 은 걷었다.
             Spacer(Modifier.navigationBarsPadding())
@@ -676,8 +752,8 @@ fun EnkaStatPage(
             buttonBackground = heroBg,
         ) {
             // 점수 기준 — 이 화면의 점수 전체가 무엇을 세는지 여는 곳이라 헤더에 둔다.
-            // 점수를 안 쓰는 게임(젠레스)에는 없다.
-            if (usesArtifactScore(game)) {
+            // 점수를 안 쓰는 게임(젠레스)과 미공개에는 없다.
+            if (usesArtifactScore(game) && c.detailed) {
                 GlgCircleIconButton(
                     icon = GlgLineIcons.Adjust,
                     contentDescription = "점수 기준",
@@ -701,7 +777,7 @@ fun EnkaStatPage(
     }
 }
 
-/** 유효옵션 기준 시트 — 본문에 상주하던 편집 카드를 여기로 옮겼다. */
+/** 유효옵션 기준 시트 — 본문에 상주하던 편집 카드를 여기로 옮겼다. 저장하면 링 · 라벨 · 강조가 곧바로 바뀐다(overrides 가 키). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KeyStatSheet(
@@ -713,129 +789,62 @@ private fun KeyStatSheet(
     onSet: (Set<StatTok>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
-        // 시트는 별도 창 — 토스트도 이 창 위에 그린다(GLDS 2.1 토스트, 10/15).
-        GldsToastLayer {
-        LightSystemBarsInWindow()
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("점수 기준", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+    GldsBottomSheet(onDismiss = onDismiss) {
+        // 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(저장 버튼까지 함께 — 필터 시트 · iOS EnkaSheetFrame 과 같다).
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            // 제목 17 Bold · 줄 32(위 12 는 시트 틀) — 필터 시트와 같은 값. iOS 도 같은 틀(11/30).
+            Box(Modifier.height(32.dp), contentAlignment = Alignment.CenterStart) {
+                Text("점수 기준", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            }
             Spacer(Modifier.height(4.dp))
-            Text("${metric.label} · ${metric.hint}", fontSize = 11.5.sp, color = TextSecondary)
+            Text("${metric.label} · ${metric.hint}", fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(14.dp))
             KeyStatEditor(game, char, verdict, accent, startEditing = true) { stats ->
                 onSet(stats)
                 onDismiss()
             }
         }
-        }
     }
 }
 
 /**
- * 단계별 효과 섹션 — index ≤ rank=활성(게임색 강조), index > rank=비활성(흐림/잠금).
- * 노드 탭 시 효과 설명 펼침(게임 인게임 명좌/성혼 화면 UX). 로딩 중 스피너, 빈 결과면 섹션 숨김.
- */
-/**
- * ④ 돌파 정보 — 명좌/성혼/형상 시네마.
- *
- * 맨 위에 **개방 요약**(노드 체인 + N/6)을 두고, 아래에 단계별 이름·효과를 편다.
- * 예전엔 탭해야 설명이 보였는데, 이 화면에 들어온 사람은 대개 **뭘 얻는지**가 궁금하다.
- * 미개방은 자물쇠와 흐림으로 갈라 활성 여부가 한눈에 들어오게 했다.
+ * 돌파 탭 — 원신 운명의 자리 · 스타레일 성혼 · 젠레스 형상 시네마, 6줄 늘 펼침.
+ * 번호 원 24(개방 #1A1C1E 바탕 흰 글자 / 미개방 #F2F4F6 바탕 #4A5159) · 이름 14 Bold · 설명 14 #4A5159(미개방 이름 · 설명 #6C727A, 12/1).
  *
  * 설명은 외부 메타([CharEffectsApi])라 못 받을 수 있다. 그때도 **번호 단계는 그린다** —
- * 몇 단계를 열었는지는 응답 없이도 아는 사실이다.
+ * 몇 단계를 열었는지는 응답 없이도 아는 사실이다. 아래에 안내 + 「다시 시도」.
  */
 @Composable
-private fun CharEffectsSection(c: EnkaChar, game: String) {
-    var effects by remember(c.id, game) { mutableStateOf<List<CharEffect>>(emptyList()) }
-    var loading by remember(c.id, game) { mutableStateOf(true) }
-    LaunchedEffect(c.id, game) {
-        loading = true
-        effects = CharEffectsApi.fetch(game, c.id)
-        loading = false
-    }
+private fun CharEffectsSection(c: EnkaChar, game: String, effects: List<CharEffect>, loading: Boolean, onRetry: () -> Unit) {
     if (loading) {
         Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = LocalAccent.current)
+            // iOS GldsSpinner 기본값과 같은 20 · 두께 2.5(11/30).
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp, color = LocalAccent.current)
         }
         return
     }
-
     // rank: 원신 명함=0(돌파 없음), 비공개 rank=-1 → 활성 0개 처리.
-    val active = c.rank.coerceAtLeast(0)
-    val el = elementColor(c.element)
-    // 설명을 못 받아도(예: ZZZ 의식 소스 미도달) 1~6 단계 노드는 항상 표시한다.
-    val nodes = if (effects.isNotEmpty()) effects else (1..RANK_STEPS).map { CharEffect(it, "", "") }
-
-    // 카드·줄 바탕(속성색 띠)을 걷고 헤어라인 줄로(10/1). 개방 여부는 번호 원 색 · 자물쇠가 말한다.
-    run {
-        Column {
-            // 개방 요약 — 히어로의 노드 체인과 같은 문법.
-            Row(
-                Modifier.padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val active = rankTicks(c.rank)
+    val failed = effects.isEmpty()
+    val nodes = if (failed) (1..RANK_STEPS).map { CharEffect(it, "", "") } else effects
+    Column {
+        nodes.forEachIndexed { i, e ->
+            val on = e.index <= active
+            if (i > 0) GldsHairline()
+            // 번호 원은 「3 미개방」처럼 한 번만 읽힌다(iOS 와 같다).
+            StepRow(
+                num = "${e.index}", on = on, title = e.name.ifBlank { "${rankTitle(game)} ${e.index}단계" }, desc = e.desc,
+                numLabel = if (on) "${e.index}" else "${e.index} 미개방",
+            )
+        }
+        if (failed) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                repeat(RANK_STEPS) { i ->
-                    if (i > 0) {
-                        Box(
-                            Modifier.width(11.dp).height(1.5.dp)
-                                .background(if (i < active) el else Color.Black.copy(alpha = 0.12f)),
-                        )
-                    }
-                    Box(
-                        Modifier.size(9.dp).clip(CircleShape)
-                            .background(if (i < active) el else Color.Black.copy(alpha = 0.12f)),
-                    )
-                }
-                Spacer(Modifier.width(7.dp))
-                Text("$active / $RANK_STEPS 개방", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            }
-
-            nodes.forEachIndexed { i, e ->
-                val on = e.index <= active
-                if (i > 0) GldsHairline()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Box(
-                        Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(if (on) el else Color.Black.copy(alpha = 0.06f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "${e.index}",
-                            fontSize = 11.sp, fontWeight = FontWeight.Black,
-                            color = if (on) Color.White else Color(0xFF98A0AB),
-                        )
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            e.name.ifBlank { "${rankTitle(game)} ${e.index}단계" },
-                            fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            color = if (on) TextPrimary else Color(0xFF98A0AB),
-                        )
-                        if (e.desc.isNotBlank()) {
-                            Spacer(Modifier.height(3.dp))
-                            Text(e.desc, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
-                        }
-                    }
-                    if (!on) {
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Icons.Outlined.Lock,
-                            contentDescription = "미개방",
-                            tint = Color(0xFFC3C8CF),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
+                Text("효과 설명을 불러오지 못했어요", fontSize = 12.sp, color = TextSecondary)
+                GldsButton("다시 시도", onClick = onRetry, variant = GldsVariant.Secondary, size = GldsSize.S)
             }
         }
     }

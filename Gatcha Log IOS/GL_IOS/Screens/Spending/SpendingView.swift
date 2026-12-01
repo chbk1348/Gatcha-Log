@@ -30,6 +30,8 @@ struct SpendingView: View {
     /// 그 버튼은 TabView 오버레이라 이 화면의 로컬 @State 를 볼 수 없다. 실제로 겹쳐서
     /// '일괄 편집'이 '+' 에 가려 눌리지 않았다.
     @Binding var selectionMode: Bool
+    /// 아래 필터 바 — 기본 닫힘, 헤더 필터 버튼으로만 열고 닫는다. ContentView 가 들고 지출 탭을 떠나면 닫는다.
+    @Binding var filterBarOpen: Bool
     @Environment(\.glgAccent) private var accent
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.glgCanvasWidth) private var canvasWidth
@@ -57,6 +59,9 @@ struct SpendingView: View {
     // 다시 필터·정렬·그룹하지 않는다. 데이터/필터/정렬이 바뀔 때만 recompute 로 갱신.
     @State private var displayGroups: [DayGroup] = []
     @State private var listIsEmpty = true
+    /// 결과 줄 — 지금 보이는 건수 · 합계(recompute 가 같이 채운다).
+    @State private var resultCount = 0
+    @State private var resultTotal: Int64 = 0
 
     /// iPad = 좌 목록 / 우 상세. iPhone = 기존 단일 목록(누르면 push).
     var body: some View {
@@ -88,41 +93,29 @@ struct SpendingView: View {
         }
     }
 
-    /// 두 하위 화면은 뜨고 사라질 때 `store.spendingSubpageOpen` 을 세운다(27.52.0) — iOS 18 의 탭바 위 '+' 가 그동안 숨는다.
-    /// 툴바(iOS 26) · GLDS 헤더(iOS 18) 가 같은 목적지를 쓴다.
     private var calendarPage: some View {
         CalendarView(store: store)
-            .onAppear { store.spendingSubpageOpen = true }
-            .onDisappear { store.spendingSubpageOpen = false }
     }
 
     private var insightPage: some View {
         SpendingInsightView(store: store)
-            .onAppear { store.spendingSubpageOpen = true }
-            .onDisappear { store.spendingSubpageOpen = false }
     }
 
-    private var listContent: some View {
-        ScrollViewReader { proxy in
+    /// 목록 스크롤뷰 + 데이터 갱신 수정자 — listContent 한 식이 길어 타입 검사가 시간 초과돼(iOS 27.1 SDK · Xcode 27.1) 갈랐다. 수정자 순서는 그대로.
+    private var listScroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // 맨 위로 버튼이 되돌아올 지점.
                 Color.clear.frame(height: 0).id(Self.topAnchor)
-                // 퀵필터 — 시트를 열지 않고 기간을 바꾸고, 걸린 필터를 바로 뗀다.
-                // 리스트가 비어도 **먼저** 그린다 — 필터 때문에 비었을 때 되돌릴 손잡이가 있어야 한다.
-                //
-                // 선택 모드에서도 **치우지 않는다.** 예전엔 숨겼는데, 선택을 켜는 순간 이 줄이 사라지며
-                // 리스트 전체가 위로 훅 밀려 올라가 화면이 튀었다(선택하려던 항목이 손가락 아래에서 이동).
-                // 내비 바를 걷은 넓은 창에서는 그 자리를 **여백 한 줄**로 대신한다 —
-                // 바를 지우고 나니 필터 칩이 화면 맨 위에 딱 붙었다(2026-09-21 지적).
+                // 결과 줄 — 리스트와 함께 스크롤된다. 조건은 아래 떠 있는 필터 바에서 건다(11/30 시안 F, Android 와 같다).
+                // 선택 모드에서도 치우지 않는다 — 사라지면 리스트가 위로 밀려 올라가 화면이 튄다.
                 //
                 // iPhone Duo 는 제목을 **어디에도 두지 않는다**(2026-09-28 지시). 바 제목은 걷고(아래
-                // `toolbar(removing:)`), 위쪽 안전 영역이 없어(상태 표시는 옆 레일) 칩이 화면 모서리 곡선에
+                // `toolbar(removing:)`), 위쪽 안전 영역이 없어(상태 표시는 옆 레일) 결과 줄이 화면 모서리 곡선에
                 // 닿지 않게 직접 띄운다.
                 // 선택 모드의 「취소」는 하단 선택 바 안에 있다(Android 와 같이 — 취소 · 삭제 · 일괄 편집).
-                quickFilters
+                resultBlock
                     .padding(.top, isDuo ? 20 : 0)
-                    .padding(.horizontal, 16)
                 // "N월 지출" 요약은 지출 인사이트 월간 탭 맨 위 섹션으로 이동(전월 대비와 합침).
                 if listIsEmpty {
                     emptyState.padding(.horizontal, 16)
@@ -144,7 +137,7 @@ struct SpendingView: View {
             }
         }
         .scrollIndicators(.hidden)
-        // 퀵필터 메뉴가 칩에서 부풀어 열릴 때 스크롤뷰가 그 바깥을 잘랐다(9/30) — 자르지 않는다.
+        // 메뉴 · 글래스 하이라이트가 스크롤뷰 바깥으로 잘리지 않게(9/30) — 자르지 않는다.
         .scrollClipDisabled()
         .refreshable {
             store.refreshSpending()
@@ -166,6 +159,47 @@ struct SpendingView: View {
         .onChange(of: sortOrder) { _, _ in recompute(store.spendings) }
         // 앱에 돌아올 때도 — '이번 달/지난 달/올해' 는 오늘 기준이라 달이 넘어가면 캐시가 옛 달에 머문다.
         .onChange(of: scenePhase) { _, phase in if phase == .active { recompute(store.spendings) } }
+    }
+
+    /// 내비 바 버튼 — 좌 캘린더 · 인사이트, 우 필터 · 선택. listContent 식에서 빼 타입 검사를 가볍게 둔다.
+    @ToolbarContentBuilder
+    private var listToolbar: some ToolbarContent {
+        if !selectionMode {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    calendarPage
+                } label: { GLGLineIcon("IconCalendar", label: "캘린더") }
+            }
+            ToolbarSpacer(.fixed, placement: .topBarLeading)
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    insightPage
+                } label: { GLGLineIcon("IconInsight", label: "인사이트") }
+            }
+        }
+
+        // 선택 모드의 「취소」는 하단 선택 바에 있다 — 여기엔 아무것도 두지 않는다.
+        // [필터 | 선택] — 사이에 ToolbarSpacer 를 두지 않아 시스템이 글래스 캡슐 하나로 묶는다(보유 캐릭터 헤더와 같은 방식 · 같은 IconFilter, 11/30).
+        // 필터는 아래 필터 바를 열고 닫는다. 열려 있으면 짙은 강조색, 걸린 필터 수(정렬 제외)는 닫혀 있을 때만 배지 — 열려 있으면 바가 값을 보여 준다(Android 와 같다).
+        if !selectionMode {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { filterBarOpen.toggle() } label: {
+                    GLGLineIcon("IconFilter", label: filterBarOpen ? "필터 닫기" : "필터")
+                        .foregroundStyle(filterBarOpen ? accent.deep : Color.primary)
+                }
+                // ToolbarItem 에는 badge 가 없어(iOS 27.1 SDK · Xcode 27.1) 안의 Button 에 건다.
+                .badge(filterBadgeCount)
+            }
+            // 선택 모드에선 선택 바가 그 자리에 들어오고, 끝나도 필터 바는 닫힌 채로 둔다.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { filterBarOpen = false; selectionMode = true; selectedIds = [] } label: { GLGLineIcon("IconSelect", label: "선택") }
+            }
+        }
+    }
+
+    private var listContent: some View {
+        ScrollViewReader { proxy in
+        listScroll
         // 카드를 걷었으니 바탕은 흰 면 — 띠(F2F4F6)와 헤어라인이 구분을 맡는다(Android 와 같다).
         .background(Color.white)
         // 화면에는 안 보이지만 제목은 채운다 — 비우면 뒤로가기 길게 누르기 메뉴가 공백 줄이 된다.
@@ -194,65 +228,26 @@ struct SpendingView: View {
         //
         // 버튼마다 ToolbarItem 을 따로 두고 그 사이에 ToolbarSpacer 를 넣는다 —
         // iOS 26 은 인접한 툴바 아이템을 **하나의 글래스 캡슐로 묶어** 버리므로, 스페이서로 갈라야
-        // 버튼이 각각 독립된 원형으로 떨어진다. (iOS 25 이하는 원래 묶이지 않아 스페이서가 불필요)
-        .toolbar {
-            if !selectionMode {
-                // 두 하위 화면은 뜨고 사라질 때 `store.spendingSubpageOpen` 을 세운다(27.52.0) — iOS 18 의 탭바 위 '+' 가
-                // 그동안 숨는다. 뷰 기반 링크라 ContentView 의 경로(spendingPath)로는 열렸는지 알 수 없다.
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        calendarPage
-                    } label: { GLGLineIcon("IconCalendar", label: "캘린더") }
-                }
-                if #available(iOS 26.0, *) {
-                    ToolbarSpacer(.fixed, placement: .topBarLeading)
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        insightPage
-                    } label: { GLGLineIcon("IconInsight", label: "인사이트") }
-                }
-            }
-
-            // 선택 모드의 「취소」는 하단 선택 바에 있다 — 여기엔 아무것도 두지 않는다.
-            // 필터 버튼은 없앴다(10/14 「상세 필터 버튼 제거 후 퀵필터로 기능 이관」) — 걸 수 있는 조건은 모두 목록 위 퀵필터에 있다.
-            // 오른쪽이 「선택」 하나라 접은 iPhone Duo 에서도 시스템이 `•••` 로 접을 일이 없다(예전엔 둘이라 우리 메뉴로 묶었다).
-            if !selectionMode {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { selectionMode = true; selectedIds = [] } label: { GLGLineIcon("IconSelect", label: "선택") }
-                }
-            }
-        }
-        // iOS 18 아이폰 — 시스템 바 대신 GLDS 탭 헤더(10/15, Android SpendingScreen 과 같은 구성).
-        // 왼쪽 = 보기 전환 [캘린더 | 인사이트] 캡슐, 오른쪽 = 「선택」 원. 선택 모드에선 둘 다 비운다(위 툴바와 같다) —
-        // 헤더 높이는 그대로라 목록이 위로 튀지 않는다.
-        .gldsTabHeader18 {
-            if !selectionMode {
-                GldsHeaderGroup {
-                    NavigationLink { calendarPage } label: {
-                        GldsHeaderIcon(name: "IconCalendar", label: "캘린더").gldsHeaderCell()
-                    }
-                    NavigationLink { insightPage } label: {
-                        GldsHeaderIcon(name: "IconInsight", label: "인사이트").gldsHeaderCell()
-                    }
-                }
-                .buttonStyle(GldsHeaderButtonStyle())
-                .foregroundStyle(GLGColor.textPrimary)
-            }
-        } trailing: {
-            if !selectionMode {
-                GldsHeaderCircleButton(icon: "IconSelect", label: "선택") { selectionMode = true; selectedIds = [] }
-            }
-        }
-        // 선택 하단바 — overlay 가 아닌 safeAreaInset 으로 배치해 스크롤 콘텐츠를 그만큼 위로 인셋한다.
+        // 버튼이 각각 독립된 원형으로 떨어진다.
+        .toolbar { listToolbar }
+        // 하단 필터 바 · 선택 바 — overlay 가 아닌 safeAreaInset 으로 배치해 스크롤 콘텐츠를 그만큼 위로 인셋한다.
         // (overlay 는 콘텐츠를 안 밀어 최하단 항목이 바에 가려져 선택 불가였음)
+        // 같은 자리에서 바꿔 끼운다 — 선택 모드에선 필터 바가 숨고 선택 바가 들어온다(11/30 시안 F). 필터 바는 열었을 때만.
+        // 인셋은 바가 보일 때만 [barInset](높은 쪽 선택 바 기준, 윗변에서 8)으로 잡는다 — 두 바를 오가도 목록이 튀지 않는다(Android 와 같다).
+        // 둘 다 없으면 0 — 필터 바 없이 아래 여백이 남던 것(11/30). 켜고 끌 때는 아래 .animation 으로 줄고 는다.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if selectionMode {
-                // 토스트는 이 바 위 12 에 선다(「선택된 항목이 없어요」가 바를 덮지 않게).
-                selectionBar.gldsToastObstacle().transition(.move(edge: .bottom).combined(with: .opacity))
+            ZStack(alignment: .bottom) {
+                Color.clear.frame(height: selectionMode || filterBarOpen ? Self.barInset : 0).allowsHitTesting(false)
+                if selectionMode {
+                    // 토스트는 이 바 위 12 에 선다(「선택된 항목이 없어요」가 바를 덮지 않게).
+                    selectionBar.gldsToastObstacle().transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if filterBarOpen {
+                    filterBar.gldsToastObstacle().transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .animation(GLGMotion.standard(), value: selectionMode)
+        .animation(GLGMotion.standard(), value: filterBarOpen)
         .sheet(isPresented: $showBulkEdit) {
             BulkEditSheet(store: store, count: selectedIds.count) { game, dateMillis, tags in
                 store.bulkEditSpendings(ids: selectedIds, gameName: game, dateMillis: dateMillis, addTags: tags)
@@ -265,7 +260,7 @@ struct SpendingView: View {
         // (최상단에서 contentOffset.y == -contentInsets.top 이므로 더하면 0 이 된다 →
         //  내비바 높이가 기기마다 달라도 임계값이 흔들리지 않는다)
         //
-        // ⚠️ 이 수정자는 **하위의 모든 스크롤뷰**에 걸린다. 퀵필터의 가로 ScrollView 도 걸려서
+        // ⚠️ 이 수정자는 **하위의 모든 스크롤뷰**에 걸린다. 예전 퀵필터 줄 같은 가로 ScrollView 도 걸려서
         // 그쪽 contentOffset.y(항상 0)가 값을 덮어써 버튼이 영영 안 떴다.
         // 세로로 넘치는 스크롤뷰만 취하고(가로 줄은 세로로 안 넘친다) 나머지는 NaN 으로 버린다.
         .onScrollGeometryChange(for: CGFloat.self) { geo in
@@ -287,49 +282,45 @@ struct SpendingView: View {
                         .font(.pretendard(size: 18, weight: .bold))
                         .frame(width: 26, height: 26)
                 }
-                // iOS 26+ 는 시스템 글래스 원형, iOS 18 은 불투명 흰 원(→ glgFloatingCircleButton).
-                // 지름은 바로 아래 '추가' 버튼과 같게 맞춘다 — 우측 하단에 세로로 나란히 뜬다.
-                // iOS 18 아이폰은 아래 '추가' 원(떠 있는 탭 툴바)과 **같은 모양**으로 그린다 — 크기는 48 그대로, 아이콘은 강조색
-                // (iOS 26 · Android 와 같다, 10/14).
+                // 시스템 글래스 원형(→ glgFloatingCircleButton). 아이콘은 강조색(Android 와 같다, 10/14).
                 .modifier(ScrollTopStyle(tint: accent.primary))
                 .gldsToastObstacle()
                 // 우측 자리도 '추가' 버튼에 맞춘다 — 두 원이 세로로 정확히 겹쳐 보여야 한다.
-                // iOS 26+ 아이폰은 '추가'가 탭 바 옆의 시스템 원이고 이 버튼(시스템 글래스)과 지름이 달라, 오른쪽 여백만
+                // 아이폰은 '추가'가 탭 바 옆의 시스템 원이고 이 버튼(시스템 글래스)과 지름이 달라, 오른쪽 여백만
                 // 같게 두면 가운데가 4pt 어긋났다(10/12 지적). '추가' 원과 같은 폭의 칸을 잡고 그 가운데에 세운다.
                 .frame(width: alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.diameter : nil)
                 .padding(.trailing, alignsScrollTopWithTabBarAdd ? GLGTabBarAddButton.trailingInset : GLGLegacyAddButton.trailingInset)
-                // iOS 18 에선 같은 우측 하단에 '추가' 원형 버튼이 떠 있어 **정확히 포개졌다.**
-                // 기준 좌표계가 서로 달라(추가=TabView 바깥/여긴 탭 안쪽) 눈으로는 둘 다
-                // "바닥에서 조금 띄운" 값인데 실제 높이가 같아진다. 그만큼 위로 비켜난다.
-                // iOS 26+ 는 '추가'가 탭바 안이라 여백이 0 이고 배치도 그대로다.
-                // iOS 18 아이폰은 탭 화면이 이미 툴바 위 [GLGFloatingTabBar.contentGap](= 캡슐과 '추가' 원 사이)에서 끝나므로 0.
-                .padding(.bottom, GLGFloatingTabBar.isActive ? 0 : 12 + GLGLegacyAddButton.contentClearanceIfNeeded)
+                // 아래 바는 safeAreaInset 이고 이 overlay 는 그 바깥이라 바 높이를 직접 비킨다([scrollTopAboveBar]).
+                // 선택 모드에선 이 버튼이 숨으니 비킬 바는 필터 바뿐 — 닫혀 있으면 기본 자리 12(11/30 필터 바 없이 떠 보이던 것).
+                .padding(.bottom, filterBarOpen ? Self.scrollTopAboveBar : Self.scrollTopBase)
+                .animation(GLGMotion.standard(), value: filterBarOpen)
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
         }
     }
 
-    /// 맨 위로 버튼 모양 — iOS 18 아이폰은 떠 있는 탭 툴바의 '추가' 원과 같게([glgTabBarCircle]), 그 밖은 예전 그대로.
+    /// 맨 위로 버튼 모양 — 떠 있는 원(지름 48).
     private struct ScrollTopStyle: ViewModifier {
         let tint: Color
         func body(content: Content) -> some View {
-            if GLGFloatingTabBar.isActive {
-                content.buttonStyle(.plain).foregroundStyle(tint).glgTabBarCircle(diameter: GLGLegacyAddButton.size)
-            } else {
-                content.glgFloatingCircleButton(tint: tint, diameter: GLGLegacyAddButton.size)
-            }
+            content.glgFloatingCircleButton(tint: tint, diameter: GLGLegacyAddButton.size)
         }
     }
+
+    /// 아래 바가 보일 때 목록 인셋 — 바 아래 12 + 높은 쪽(선택 바) 52 + 윗변에서 8. 필터 바(48)와는 12(Android 와 같다).
+    private static let barInset: CGFloat = 12 + 52 + 8
+    /// 맨 위로 기본 자리(바 없음) — 탭 화면 바닥에서 12.
+    private static let scrollTopBase: CGFloat = 12
+    /// 필터 바가 열렸을 때 맨 위로 자리 — 바 아래 12 + 필터 바 48 + 12. 필터 바 윗변과 12, 탭 바 ↔ 필터 바(12)와 같은 간격(Android 는 8).
+    private static let scrollTopAboveBar: CGFloat = 12 + 48 + 12
 
     /// 맨 위로 버튼이 되돌아갈 앵커 id.
     private static let topAnchor = "spendingTop"
 
-    /// '맨 위로'를 탭 바의 '추가' 원에 가운데 맞추는가 — iOS 26+ **아이폰만**. 듀오 · 아이패드는 '추가'가 옆 · 위에 있다.
+    /// '맨 위로'를 탭 바의 '추가' 원에 가운데 맞추는가 — **아이폰만**. 듀오 · 아이패드는 '추가'가 옆 · 위에 있다.
     private var alignsScrollTopWithTabBarAdd: Bool {
-        if #available(iOS 26.0, *) { return GLGFormFactor.current == .phone }
-        // iOS 18 아이폰도 '추가'가 떠 있는 탭 툴바 옆 원이다(10/14, [GLGFloatingTabBar]) — 같은 자리 · 같은 지름.
-        return GLGFloatingTabBar.isActive
+        GLGFormFactor.current == .phone
     }
 
 
@@ -415,29 +406,12 @@ struct SpendingView: View {
                 if selectedIds.isEmpty { store.showStatus("선택된 항목이 없어요") } else { showBulkEdit = true }
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        // iOS 26 은 시스템 글래스. iOS 18 은 떠 있는 탭 툴바와 같은 흰 캡슐(10/15 — 블러 대신) — [SelectionBarSurface].
-        .modifier(SelectionBarSurface())
+        // 왼쪽 18 · 오른쪽 12 · 세로 8 — 버튼 S 36 + 16 = 52, Android 선택 바와 같은 값(11/30).
+        .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 8)
+        .modifier(SystemGlassBar())
         .padding(.horizontal, 16)
-        // 하단 툴바와 사이 = 캡슐과 + 원 사이(7.3, 10/15 — 예전엔 8 을 더 띄워 넓었다). iOS 18 아이폰은 탭 화면이 이미 툴바 위
-        // 7.3 에서 끝나 0, 그 밖은 「맨 위로」 원과 같은 12(+ 원 윗변 위 7.3 이 된다).
-        .padding(.bottom, GLGFloatingTabBar.isActive ? 0 : 12)
-    }
-
-    /// 선택 바 바탕 — iOS 26 은 Liquid Glass 그대로, iOS 18 은 **하단 툴바 형식**(10/15 지시): 흰 면 · 테두리 1 #F0F0F0 ·
-    /// 그림자 검정 6% · 퍼짐 10 · 아래로 2([GLGFloatingTabBar] · [glgTabBarCircle] 와 같은 값). 예전 ultraThinMaterial 은
-    /// 밑을 지나는 목록이 흐리게 비쳐 바가 떠 보이지 않았다.
-    private struct SelectionBarSurface: ViewModifier {
-        func body(content: Content) -> some View {
-            if #available(iOS 26.0, *) {
-                content.modifier(SystemGlassBar())
-            } else {
-                let shape = Capsule(style: .continuous)
-                content
-                    .background(shape.fill(Color.white).shadow(color: .black.opacity(0.06), radius: 10, y: 2))
-                    .overlay(shape.strokeBorder(GLGColor.divider, lineWidth: 1))
-            }
-        }
+        // 하단 툴바와 사이 — 「맨 위로」 원과 같은 12(10/15 — 예전엔 8 을 더 띄워 넓었다).
+        .padding(.bottom, 12)
     }
 
 
@@ -447,9 +421,7 @@ struct SpendingView: View {
             // 기록은 있는데 필터에 다 걸렸으면 "없어요" 가 아니라 필터를 풀 길을 준다.
             if !store.spendings.isEmpty {
                 Text("조건에 맞는 지출이 없어요").font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary)
-                GldsButton(title: "필터 초기화", variant: .secondary, size: .s, fullWidth: false) {
-                    gameFilters = []; period = .all; paymentFilter = nil; sortOrder = .dateDesc
-                }
+                GldsButton(title: "필터 초기화", variant: .secondary, size: .s, fullWidth: false) { resetFilters() }
                 .padding(.top, 6)
             } else {
                 Text("아직 기록된 지출이 없어요").font(.pretendard(size: 14)).foregroundStyle(GLGColor.textSecondary)
@@ -459,55 +431,111 @@ struct SpendingView: View {
         .frame(maxWidth: .infinity).padding(.vertical, 48)
     }
 
-    // ── 퀵필터 (리스트 상단) ──
+    // ── 결과 줄 (리스트 상단) ──
     //
-    // **드롭다운 4개**(기간·게임·결제·정렬) — 지출 목록에 거는 조건은 **여기가 전부다**(10/14, 상세 필터 시트를 없애고 옮겼다).
-    // 칩을 축마다 늘어놓으면 기간만 5개라 줄이 금방 넘쳤다. 축 하나당 알약 하나로 접고, 열면
-    // 시스템 메뉴에서 고른다. 알약 라벨은 **기본값이면 축 이름, 아니면 고른 값** — 접힌 상태에서도
-    // 지금 뭐가 걸렸는지 읽힌다.
-    private var quickFilters: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // **한 줄 · 넘치면 가로 스크롤**(10/15 — Android 와 같다). 예전엔 넘치면 두 줄로 나눴는데, 칩이 40 으로
-            // 커진 뒤 고른 값이 긴 라벨이면 자주 두 줄이 돼 목록이 아래로 밀렸다(지적).
-            // 9/30 엔 스크롤뷰가 iOS 26 메뉴가 칩에서 부풀어 열리는 그림을 잘라 스크롤뷰를 피했다 —
-            // scrollClipDisabled 로 잘라내기를 끄면 메뉴가 온전히 나온다. 줄은 화면 끝까지 닿게(-16) 두고
-            // 칩은 섹션 시작선(16)에서 시작한다.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) { periodMenu; gameMenu; paymentMenu; sortMenu }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 16)
+    // 「N건 · 합계」 15 Bold + 「필터 N개」 12(0개면 숨김) + 오른쪽 「초기화」(Text · S). 높이 36 고정(11/30 시안 F, Android 와 같은 값).
+    // 기간 지정 날짜 두 칸은 결과 줄 바로 아래로 펼치고, 아래 12 → 띠.
+    // 0건이면(기록 없음 · 필터 탓 모두) 결과 줄과 띠를 숨겨 빈 상태가 바로 온다. 날짜 줄은 날짜를 바꿔야 하니 남긴다.
+    private var resultBlock: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !listIsEmpty {
+            HStack(spacing: 8) {
+                Text("\(resultCount)건 · \(won(resultTotal))").font(.pretendard(size: 15, weight: .bold))
+                    .foregroundStyle(GLGColor.textPrimary).lineLimit(1)
+                if filterCount > 0 {
+                    Text("필터 \(filterCount)개").font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).lineLimit(1)
                 }
-                .scrollClipDisabled()
-                .padding(.horizontal, -16)
-                // 라벨이 바뀌며 칩 폭이 변할 때 줄 전체가 미끄러지지 않게 — 레이아웃 애니메이션을 끊는다.
-                .transaction { $0.animation = nil }
+                Spacer(minLength: 0)
+                if showReset {
+                    GldsButton(title: "초기화", variant: .text, size: .s, fullWidth: false) { resetFilters() }
+                }
+            }
+            .frame(height: 36)
+            .padding(.horizontal, 20).padding(.top, 8)
+            }
 
             // '기간 지정'을 고르면 아래로 펼쳐진다 — 평소엔 줄 자체가 없다.
             //
             // 닫힘은 **페이드만** 준다. 슬라이드로 닫으면 강조색으로 채워진 날짜 알약이 위쪽 줄을
             // 타고 올라가며 색 덩어리로 스쳐 보였다(자리는 이미 접혔는데 그림만 남아 지나감).
             if period == .custom {
-                customRangeRow.transition(
+                customRangeRow
+                    // 결과 줄이 없으면 결과 줄 자리의 위 8 에서 시작한다(Android 와 같다).
+                    .padding(.top, listIsEmpty ? 2 : 0)
+                    .transition(
                     .asymmetric(
                         insertion: .move(edge: .top).combined(with: .opacity),
                         removal: .opacity,
                     ),
                 )
             }
+            if !listIsEmpty { spendingBand.padding(.top, 12) }
         }
-        .padding(.bottom, 4)
         .animation(GLGMotion.standard(), value: period)
-        // clipped() 는 쓰지 않는다 — 글래스 버튼의 하이라이트까지 잘려 위아래가 깎여 보인다.
     }
 
-    // 기간 — 단일 선택. 날짜 두 칸은 이 줄에 두지 않는다 — '기간 지정'일 때만 아랫줄로 펼친다.
+    /// 걸린 필터 수 — 기간 · 게임 · 결제(정렬은 세지 않는다).
+    private var filterCount: Int {
+        (period != .all ? 1 : 0) + (gameFilters.isEmpty ? 0 : 1) + (paymentFilter != nil ? 1 : 0)
+    }
+
+    /// 헤더 필터 배지 — 필터 바가 닫혀 있을 때만 걸린 수(열려 있으면 바가 값을 보여 준다).
+    private var filterBadgeCount: Int { filterBarOpen ? 0 : filterCount }
+
+    /// 결과 줄 「초기화」 — 걸린 것(정렬 포함)이 있을 때만. 선택 중엔 숨긴다(필터 바도 숨어 필터를 바꾸지 않는다).
+    /// 0건이면 결과 줄 자체가 숨어 빈 상태의 「필터 초기화」 하나만 남는다.
+    private var showReset: Bool {
+        (filterCount > 0 || sortOrder != .dateDesc) && !selectionMode
+    }
+
+    /// 걸린 조건을 모두 푼다(정렬 포함) — 결과 줄 「초기화」와 빈 상태 「필터 초기화」가 같이 쓴다.
+    private func resetFilters() { gameFilters = []; period = .all; paymentFilter = nil; sortOrder = .dateDesc }
+
+    // ── 필터 바 (아래 떠 있음) ──
+    //
+    // [기간 ▾ | 게임 ▾ | 결제 ▾ | 정렬] — 지출 목록에 거는 조건은 **여기가 전부다**(11/30 시안 F, Android `SpendingFilterBar` 와 같은 값).
+    // 선택 바와 같은 자리(좌우 16 · 탭 바 위 12) · 높이 48 캡슐 · Liquid Glass(`SystemGlassBar`). 글자 칸 셋은 균등, 정렬 칸 48 × 48.
+    // 칸 라벨은 **기본값이면 축 이름, 아니면 고른 값** — 접힌 상태에서도 지금 뭐가 걸렸는지 읽힌다.
+    private var filterBar: some View {
+        HStack(spacing: 0) {
+            periodMenu
+            filterBarDivider
+            gameMenu
+            filterBarDivider
+            paymentMenu
+            filterBarDivider
+            sortMenu
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 48)
+        .modifier(SystemGlassBar())
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
+    /// 필터 바 칸 사이 세로선 — 1 × 20 #E3E5EA.
+    private var filterBarDivider: some View {
+        Rectangle().fill(Color(hex: 0xFFE3E5EA)).frame(width: 1, height: 20)
+    }
+
+    // 기간 — 단일 선택. 날짜 두 칸은 결과 줄 아래에 둔다.
     private var periodMenu: some View { quickMenu("period", label: period == .all ? "기간" : period.rawValue, active: period != .all) }
     // 게임 — 다중 선택이라 고를 때마다 닫지 않는다(Android 와 같다).
     private var gameMenu: some View { quickMenu("game", label: gameMenuLabel, active: !gameFilters.isEmpty) }
-    // 결제 수단 — 단일 선택(10/14 상세 필터에서 옮김).
+    // 결제 수단 — 단일 선택.
     private var paymentMenu: some View { quickMenu("payment", label: paymentFilter ?? "결제", active: paymentFilter != nil) }
-    // 정렬 — 거르는 게 아니라 늘어놓는 방식이지만, 기간만큼 자주 바꾼다.
-    private var sortMenu: some View { quickMenu("sort", label: sortOrder == .dateDesc ? "정렬" : sortOrder.rawValue, active: sortOrder != .dateDesc) }
+    // 정렬 — 48 × 48 아이콘 칸(선 아이콘 Sort 24). 최신순이 아니면 짙은 강조색. 읽기 도구엔 지금 값까지 읽힌다.
+    private var sortMenu: some View {
+        Menu {
+            quickMenuItems("sort")
+        } label: {
+            GLGLineIcon("IconSort", size: 24)
+                .foregroundStyle(sortOrder != .dateDesc ? accent.deep : GLGColor.textPrimary)
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("정렬, \(sortOrder.rawValue)")
+    }
 
     /// 기간 지정 줄 — 시작 ~ 종료.
     ///
@@ -518,12 +546,12 @@ struct SpendingView: View {
         HStack(spacing: 6) {
             GldsChip(label: dateChipLabel(customStart), selected: true) { showStartPicker = true }
                 .popover(isPresented: $showStartPicker) { datePopover($customStart) }
-            Text("~").font(.pretendard(size: 12, weight: .semibold)).foregroundStyle(GLGColor.textSecondary)
+            Text("~").font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
             GldsChip(label: dateChipLabel(customEnd), selected: true) { showEndPicker = true }
                 .popover(isPresented: $showEndPicker) { datePopover($customEnd) }
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 1)
+        .padding(.top, 6)
+        .padding(.horizontal, 20)
     }
 
     /// 달력 팝오버 — iPhone 도 시트가 아니라 팝오버로 붙인다(칩 바로 아래에서 고르고 닫는다).
@@ -547,20 +575,28 @@ struct SpendingView: View {
     }()
     private func dateChipLabel(_ d: Date) -> String { Self.dateChipFormatter.string(from: d) }
 
-    /// 퀵필터 알약 하나 — 누르면 **시스템 메뉴**가 알약에서 열린다([quickMenuItems]).
-    ///
-    /// 10/12 에 「지출 필터 폰트크기가 너무 큼」으로 GLDS 드롭다운(항목 14)을 직접 그렸다가, 10/14 지시로 시스템 메뉴로
-    /// 되돌렸다 — 항목 글자는 시스템 크기(17)다. 알약 모양은 그대로 GLDS 칩([GldsChipLabel])이다.
+    /// 필터 바 글자 칸 하나 — 누르면 **시스템 메뉴**가 열린다([quickMenuItems]). 방향은 시스템에 맡긴다.
+    /// 높이 48(누름 영역) · 좌우 8 · 라벨 + 4 + ▾(chevron.down 11 Bold). 기본 14 SemiBold 본문색 · ▾ 보조색,
+    /// 걸리면 14 Bold 짙은 강조색(▾ 도). 한 줄 · 끝 말줄임. 항목 글자는 시스템 크기(17) — 10/14 지시.
     private func quickMenu(_ id: String, label: String, active: Bool) -> some View {
         Menu {
             quickMenuItems(id)
         } label: {
-            GldsChipLabel(label: label, selected: active, dropdown: true)
+            HStack(spacing: 4) {
+                Text(label).font(.pretendard(size: 14, weight: active ? .bold : .semibold))
+                    .foregroundStyle(active ? accent.deep : GLGColor.textPrimary)
+                    .lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(active ? accent.deep : GLGColor.textSecondary)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48)
+            .contentShape(Rectangle())
         }
-        .fixedSize()
+        .frame(maxWidth: .infinity)
     }
 
-    /// 퀵필터 메뉴 항목 — Android `QuickFilterBar` 와 같은 목록 · 같은 닫힘 규칙
+    /// 필터 바 메뉴 항목 — Android `SpendingFilterBar` 와 같은 목록 · 같은 닫힘 규칙
     /// (단일 선택 축은 고르면 닫고, 게임은 여러 개를 연달아 켜도록 열어 둔다). 고른 항목은 시스템 체크 표시로 보인다.
     @ViewBuilder
     private func quickMenuItems(_ id: String) -> some View {
@@ -636,6 +672,8 @@ struct SpendingView: View {
     private func recompute(_ list: [Spending]) {
         let items = filteredList(list)
         listIsEmpty = items.isEmpty
+        resultCount = items.count
+        resultTotal = items.reduce(0) { $0 + $1.amount }
         // 선택은 **보이는 것만** — 필터로 가려진 기록이 선택된 채 남으면 일괄 삭제 · 편집이 안 보이는 것까지 건드렸다.
         if !selectedIds.isEmpty { selectedIds.formIntersection(items.map(\.id)) }
         switch sortOrder {
@@ -771,24 +809,6 @@ struct TagChip: View {
                 .background(Color(hex: 0xFFD8A12E).opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         } else {
             GLGChip(label: tag, variant: .tag)
-        }
-    }
-}
-
-/// 시스템 글래스 배경 — iOS 26 Liquid Glass(.glassEffect), 그 이하 ultraThinMaterial 폴백.
-/**
- 떠 있는 하단 액션 바의 바탕 — iOS 26 Liquid Glass, 그 아래는 `ultraThinMaterial` 폴백.
-
- 지출 선택 모드와 굿즈 목록이 같이 쓴다. `.safeAreaInset(edge: .bottom)` 과 짝이다 —
- overlay 로 얹으면 콘텐츠를 안 밀어 최하단 항목이 바에 가려진다.
- */
-struct SystemGlassBar: ViewModifier {
-    func body(content: Content) -> some View {
-        let shape = Capsule(style: .continuous)
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            content.background(.ultraThinMaterial, in: shape)
         }
     }
 }

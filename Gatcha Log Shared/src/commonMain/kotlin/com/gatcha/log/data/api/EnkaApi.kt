@@ -190,7 +190,7 @@ object EnkaApi {
                     name = a.optString("name").ifBlank { "#$id" },
                     level = a.optInt("level"),
                     rank = a.optInt("rank"), // 성혼
-                    rarity = a.optInt("rarity", 5),
+                    rarity = charRarity(a.optInt("rarity", 5)),
                     iconUrl = mihomoIcon(a.optString("icon")),
                     element = a.optJSONObject("element")?.optString("name").orEmpty(),
                     path = a.optJSONObject("path")?.optString("name").orEmpty(),
@@ -320,7 +320,7 @@ object EnkaApi {
                     else giElementKo(o.optString("element", ""))
                     // Yatta 일부 이름에 <unbreak>…</unbreak> 등 마크업이 섞여 들어옴(예: 은랑) → 제거
                     val name = cleanName(o.optString("name", "")).ifBlank { "#$id" }
-                    put(id, AvatarMeta(name, o.optInt("rank", 5), iconUrl, element))
+                    put(id, AvatarMeta(name, charRarity(o.optInt("rank", 5)), iconUrl, element))
                 }
             }
         }.getOrDefault(emptyMap())
@@ -373,10 +373,10 @@ object EnkaApi {
     ): EnkaResult {
         // 보유 목록이 오면 **에이전트별 상세를 기다리지 않고 먼저 그린다**(27.51.1) — 상세는 1명당 1요청이라
         // 50명이면 50건(동시 4건)이 다 끝나야 목록이 섰다. 캐릭터 목록이 느리던 가장 큰 원인이다.
-        val list = HoyolabApi.fetchZzzAvatars(ltuid, ltoken, uid) { basic -> onPartial?.let { cb -> zzzListResult(basic)?.let(cb) } }
-            ?: return EnkaResult(null, HoyolabApi.zzzLastError ?: "젠레스 정보를 불러오지 못했어요")
+        val res = HoyolabApi.fetchZzzAvatars(ltuid, ltoken, uid) { basic -> onPartial?.let { cb -> zzzListResult(basic)?.let(cb) } }
+        val list = res.agents ?: return EnkaResult(null, res.error ?: "젠레스 정보를 불러오지 못했어요")
         // 상세를 못 받은 에이전트는 보유 목록의 기본 정보로 남아 있다 — 스탯 · 장비가 없다고 표시해 둔다.
-        val missing = HoyolabApi.zzzLastMissing
+        val missing = res.missing
         val chars = list.map { o -> zzzChar(o).let { c -> if (c.id in missing) c.copy(detailed = false) else c } }
         if (chars.isEmpty()) return EnkaResult(null, "표시할 에이전트가 없어요")
         return EnkaResult(EnkaProfile("", 0, 0, "", chars), null, partial = missing.isNotEmpty())

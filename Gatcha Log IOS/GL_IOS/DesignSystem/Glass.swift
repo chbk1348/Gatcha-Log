@@ -2,14 +2,14 @@ import SwiftUI
 import UIKit
 
 // ════════════════════════════════════════════════════════════════════════════
-// Liquid Glass 토큰 — iOS 26 는 진짜 시스템 글래스(.glassEffect), iOS 18~25 는 머티리얼 폴백.
+// Liquid Glass 토큰 — 시스템 글래스(.glassEffect). 머티리얼 폴백은 27.60.0 에 iOS 26 미만 지원 종료로 걷었다.
 //
 // 시스템 디자인 원칙(메모리 ios-system-design-principle): Compose 로 유리 질감을 흉내 내지 않고
 // 시스템 머티리얼을 그대로 쓴다 → 다크모드·다이나믹 타입·접근성이 자동으로 따라온다.
 // ════════════════════════════════════════════════════════════════════════════
 
 extension View {
-    /// 콘텐츠 뒤에 글래스 패널을 깐다. iOS 26 = Liquid Glass, 그 이하 = ultraThinMaterial.
+    /// 콘텐츠 뒤에 패널을 깐다(흰 면 + 헤어라인 — 아래 「D · Soft Modern 카드」).
     /// - Parameters:
     ///   - shape: 글래스 패널 모양 (기본: 둥근 사각형)
     ///   - interactive: iOS 26 인터랙티브 글래스(탭 시 반응) 여부
@@ -29,15 +29,27 @@ extension View {
 
 }
 
+/**
+ 떠 있는 하단 액션 바의 바탕 — Liquid Glass(`.glassEffect`).
+
+ 지출 선택 바 · 필터 바 · 호요랜드 떠 있는 바([GldsFloatingBar]) · 장바구니 바가 같이 쓴다(27.60.0 SpendingView 에서 옮김).
+ `.safeAreaInset(edge: .bottom)` 과 짝이다 — overlay 로 얹으면 콘텐츠를 안 밀어 최하단 항목이 바에 가려진다.
+ */
+struct SystemGlassBar: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = Capsule(style: .continuous)
+        content.glassEffect(.regular, in: shape)
+    }
+}
+
 // ════════════════════════════════════════════════════════════════════════════
-// 시스템 머티리얼을 직접 래핑한 블러 뷰 (iOS 18~25 폴백 전용).
+// 시스템 머티리얼을 직접 래핑한 블러 뷰 — iOS 18~25 폴백용이었다(27.60.0 기준 쓰는 곳 없음).
 //
 // SwiftUI 의 `.ultraThinMaterial` 은 앱이 백그라운드로 갔다(잠금화면·앱 스위처·제어센터)
 // 돌아올 때, 시스템이 스냅샷을 찍느라 블러 이펙트를 제거했다가 재적용하면서
 // 카드가 "사라졌다 나타나는" 깜빡임을 만든다. SwiftUI 머티리얼은 내부 UIVisualEffectView 에
 // 접근할 수 없어 이 한 프레임 공백을 막을 수 없으므로, UIVisualEffectView 를 직접 들고
 // willEnterForeground 에서 effect 를 곧바로 재설정해 깜빡임을 없앤다.
-// (iOS 26 는 .glassEffect 가 자체 라이프사이클을 관리하므로 폴백에서만 사용)
 // ════════════════════════════════════════════════════════════════════════════
 struct GLGVisualEffectBlur: UIViewRepresentable {
     let style: UIBlurEffect.Style
@@ -108,7 +120,7 @@ struct GLGInsetSurface: View {
 
  `toolbarBackground(.hidden, for: .navigationBar)` 는 iOS 26 에서 바의 유리를 걷어내지 못한다.
  히어로처럼 색이 상태바까지 이어져야 하는 화면에서 그대로 두면, 바 영역에만 배경이 한 겹 더
- 얹혀 **거기만 색이 달라 보인다**. 새 API 로 확실히 숨기고, 그 이하에서는 기존 API 로 폴백한다.
+ 얹혀 **거기만 색이 달라 보인다**. 새 API 로 확실히 숨긴다.
  */
 struct GLGHiddenToolbarBackground: ViewModifier {
     /// 숨길지 여부. **색이 깔린 히어로 위에 있을 때만** 숨긴다 — 스크롤해 흰 배경으로 넘어가면
@@ -116,17 +128,11 @@ struct GLGHiddenToolbarBackground: ViewModifier {
     var hidden: Bool = true
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .toolbarBackgroundVisibility(hidden ? .hidden : .automatic, for: .navigationBar)
-                // iOS 26 은 스크롤 콘텐츠가 바 아래를 지날 때 상단에 흐림 띠(scroll edge effect)를 깐다.
-                // 히어로처럼 **색이 상단까지 차 있는** 구간에서는 그 띠가 스크림처럼 얹혀 색을 흐린다.
-                // 히어로를 벗어나면 되살린다 — 그때는 흰 콘텐츠가 바 아래를 지나므로 띠가 제 몫을 한다.
-                .scrollEdgeEffectHidden(hidden, for: .top)
-        } else {
-            // iOS 18 은 히어로를 지나면 바탕을 **확실히 켠다**(10/14 「지출 상세 페이지도 그러네요」) — `.automatic` 으로
-            // 되돌리면 숨김에서 풀리지 않아, 스크롤해도 헤더 바탕 없이 본문이 버튼 뒤로 비쳤다.
-            content.toolbarBackground(hidden ? .hidden : .visible, for: .navigationBar)
-        }
+        content
+            .toolbarBackgroundVisibility(hidden ? .hidden : .automatic, for: .navigationBar)
+            // iOS 26 은 스크롤 콘텐츠가 바 아래를 지날 때 상단에 흐림 띠(scroll edge effect)를 깐다.
+            // 히어로처럼 **색이 상단까지 차 있는** 구간에서는 그 띠가 스크림처럼 얹혀 색을 흐린다.
+            // 히어로를 벗어나면 되살린다 — 그때는 흰 콘텐츠가 바 아래를 지나므로 띠가 제 몫을 한다.
+            .scrollEdgeEffectHidden(hidden, for: .top)
     }
 }

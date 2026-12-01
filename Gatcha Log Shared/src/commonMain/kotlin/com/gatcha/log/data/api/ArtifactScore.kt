@@ -1,43 +1,37 @@
 package com.gatcha.log.data.api
 
 import com.gatcha.log.util.fixed
-import kotlin.math.ceil
 
 /**
  * 유물/성유물/드라이브 디스크 평가 — 순수 함수·오프라인.
  *
- * **게임마다 커뮤니티 표준이 다르다.** 하나로 통일하면 어느 한쪽이 반드시 그 게임 표준에서
- * 멀어지므로, 각 게임 유저가 실제로 대조하는 사이트에 맞춘다([ScoreMetric]).
- *
- * - **원신** — [akasha.cv](https://akasha.cv) 의 `CV = 치확×2 + 치피`
- * - **스타레일·젠레스** — Otameta·ScoreMyRelic·ZenlessGrid 계열의 **유효 롤**
- *   (부옵션 ÷ 최대 강화량 × 캐릭터 적합도). 우리 [KeyStatRules] 유효옵션 필터가 그 '적합도'다.
+ * **세 게임 모두 유효 롤 하나로 잰다**(11/30 사용자 결정) — Otameta·ScoreMyRelic·ZenlessGrid 계열의
+ * 부옵션 ÷ 최대 1회 강화량 × 캐릭터 적합도. 우리 [KeyStatRules] 유효옵션 필터가 그 '적합도'다.
+ * 원신도 예전엔 아카샤 CV(치확×2 + 치피)였는데, 치명타를 키우지 않는 캐릭터(HP · 원마 · 충전)에게 거짓 점수가 됐다.
+ * 최대 1회 강화량 표에 없는 스탯(원소 피해 · 치유 · 물리 등 메인 전용)은 자동으로 빠진다. 정규화는 하지 않는다.
  *
  * 공통 규칙:
  * - **서브 옵션만 계산한다.** 메인 옵션(성배 치확·모래 공퍼 등)은 사용자가 골라서 맞추는 값이라
- *   '굴림 운'을 재는 취지에 안 맞는다(양쪽 표준 모두 동일).
+ *   '굴림 운'을 재는 취지에 안 맞는다.
  * - 라벨 정규화는 [normStat] 재사용 — 게임별·언어별 표기 차이를 흡수한다.
  * - 값은 "62.2%" 같은 표시 문자열이라 숫자만 파싱한다(천 단위 콤마·선행 기호 허용).
  *
- * ⚠️ 게임마다 지표가 다르므로 **게임 간 점수 비교는 성립하지 않는다.** 화면에는 [ScoreMetric.label]
+ * ⚠️ 게임마다 최대 강화량 · 유효옵션이 달라 **게임 간 점수 비교는 성립하지 않는다.** 화면에는 [ScoreMetric.label]
  * 과 [ScoreMetric.hint] 로 무엇으로 쟀는지 반드시 함께 밝힌다.
  */
 
 /**
- * 점수 산식 — 게임별 커뮤니티 표준.
- * 숫자만 보여주면 무엇과 비교할 수 있는 값인지 알 수 없어서, 지표 자체를 결과에 실어 나른다.
+ * 점수 산식 — 숫자만 보여주면 무엇과 비교할 수 있는 값인지 알 수 없어서, 지표 자체를 결과에 실어 나른다.
+ * 원신 아카샤 CV(`CRIT_VALUE`)는 걷었다(11/30) — 세 게임 모두 유효 롤.
  */
 enum class ScoreMetric(val label: String, val hint: String) {
-    /** 원신 — 아카샤 기준. 치확 1%를 치피 2%와 같게 보는 값(인게임 굴림 비율이 1:2라서). */
-    CRIT_VALUE("CV", "아카샤 기준 · 치확×2 + 치피"),
-
-    /** 스타레일·젠레스 — 부옵션을 최대 강화량으로 나눈 '몇 롤' 환산. 캐릭터 유효옵션만 합산. */
+    /** 부옵션을 최대 1회 강화량으로 나눈 '몇 롤' 환산. 캐릭터 유효옵션만 합산. */
     ROLL_VALUE("유효 롤", "캐릭터 유효옵션 기준"),
 }
 
-/** 이 게임이 쓰는 지표. */
-fun metricOf(gameKey: String): ScoreMetric =
-    if (gameKey == "genshin") ScoreMetric.CRIT_VALUE else ScoreMetric.ROLL_VALUE
+/** 이 게임이 쓰는 지표 — 지금은 모든 게임이 유효 롤이다(부르는 쪽 계약은 그대로 둔다). */
+@Suppress("UNUSED_PARAMETER")
+fun metricOf(gameKey: String): ScoreMetric = ScoreMetric.ROLL_VALUE
 
 /** 등급 밴드 — 유물 1장 기준. 실제 구간값은 지표마다 다르다([ArtifactScoring.gradeOf]). */
 enum class ArtifactGrade(val label: String) {
@@ -48,7 +42,7 @@ enum class ArtifactGrade(val label: String) {
     BAD("최하"),
 }
 
-/** 유물 1장의 점수. [value] 의 의미는 [metric] 에 달렸다(CV 또는 유효 롤). */
+/** 유물 1장의 점수. [value] 는 [metric] 으로 잰 값(유효 롤). */
 data class ArtifactScore(
     val value: Double,
     val grade: ArtifactGrade,
@@ -78,7 +72,7 @@ data class CharArtifactScore(
 object ArtifactScoring {
 
     /**
-     * 스탯별 **최대 1회 강화량**(최고 등급 기준). 값 출처는 각 게임 커뮤니티 표준표.
+     * 스탯별 **최대 1회 강화량**(최고 등급 기준 — 원신은 5성). 값 출처는 각 게임 커뮤니티 표준표.
      * 여기 없는 토큰은 서브 옵션으로 안 붙는 스탯(원소 피해·치유·충격력 등 메인 전용).
      */
     private val GI_MAX_ROLL: Map<StatTok, Double> = mapOf(
@@ -113,35 +107,16 @@ object ArtifactScoring {
 
     /**
      * 이 스탯 줄이 해당 캐릭터의 유효옵션인가.
-     * UI 강조(빨간색)와 점수가 어긋나지 않도록 **양쪽이 이 함수 하나만 본다.**
+     * UI 강조(유효 뱃지 · 진한 부옵)와 점수가 어긋나지 않도록 **양쪽이 이 함수 하나만 본다.**
      */
     fun isEffective(keySet: Set<StatTok>, label: String): Boolean =
         KeyStatRules.isKey(keySet, label)
 
-    /** 유물 1장의 점수(서브 옵션 기준). 산식은 게임이 정한다 — [metricOf]. */
+    /** 유물 1장의 점수(서브 옵션 기준 유효 롤). 최대 강화량은 게임이 정한다 — [maxRollOf]. */
     fun score(artifact: EnkaArtifact, keySet: Set<StatTok>, gameKey: String): ArtifactScore {
         val metric = metricOf(gameKey)
-        val value = when (metric) {
-            ScoreMetric.CRIT_VALUE -> critValue(artifact)
-            ScoreMetric.ROLL_VALUE -> rollValue(artifact, keySet, gameKey)
-        }
+        val value = rollValue(artifact, keySet, gameKey)
         return ArtifactScore(value, gradeOf(value, metric), metric)
-    }
-
-    /**
-     * 아카샤 CV — 치확×2 + 치피. **유효옵션과 무관하다**(치명타만 보는 지표라서).
-     * 서브 옵션만 센다: 메인의 치확/치피는 사용자가 고른 것이라 굴림 운이 아니다.
-     */
-    private fun critValue(artifact: EnkaArtifact): Double {
-        var cv = 0.0
-        artifact.subs.forEach { s ->
-            when (normStat(s.label)) {
-                StatTok.CRIT_RATE -> cv += parseStatValue(s.value) * 2
-                StatTok.CRIT_DMG -> cv += parseStatValue(s.value)
-                else -> Unit
-            }
-        }
-        return cv
     }
 
     /** 유효 롤 — 부옵션 값 ÷ 최대 1회 강화량. **캐릭터 유효옵션에 해당하는 스탯만** 합산. */
@@ -180,19 +155,12 @@ object ArtifactScoring {
     }
 
     /**
-     * **유물 1장**의 등급 밴드. 지표마다 스케일이 달라 구간도 다르다.
+     * **유물 1장**의 등급 밴드.
      *
-     * 보유 로스터 303장(원신)·266장(스타레일) 분포로 확인한 값이다 —
-     * 원신 40 은 상위 10% 밖(p90=37.2), 스타레일 6.0 도 마찬가지(p90=5.2)라 문턱이 타당했다.
+     * 보유 로스터 266장(스타레일) 분포로 확인한 값이다 — 6.0 은 상위 10% 밖(p90=5.2)이라 문턱이 타당했다.
+     * 원신도 유효 롤로 바꾸며(11/30) 같은 문턱을 쓴다.
      */
     fun gradeOf(value: Double, metric: ScoreMetric): ArtifactGrade = when (metric) {
-        ScoreMetric.CRIT_VALUE -> when {
-            value >= 40.0 -> ArtifactGrade.EXCELLENT
-            value >= 30.0 -> ArtifactGrade.GOOD
-            value >= 20.0 -> ArtifactGrade.FAIR
-            value >= 10.0 -> ArtifactGrade.POOR
-            else -> ArtifactGrade.BAD
-        }
         ScoreMetric.ROLL_VALUE -> when {
             value >= 6.0 -> ArtifactGrade.EXCELLENT
             value >= 4.5 -> ArtifactGrade.GOOD
@@ -206,27 +174,19 @@ object ArtifactScoring {
      * **캐릭터**의 등급 밴드 — 장당 밴드와 다른 값이다.
      *
      * ⚠️ 예전엔 [gradeOf] 하나를 1장에도 캐릭터 평균에도 썼다. 그래서 **최상 등급이 사실상
-     * 도달 불가**였다 — 실측 분포에서 캐릭터 평균의 최대값이 원신 35.3, 스타레일 5.1 인데
-     * 문턱이 40 과 6.0 이었다. 한 명도 최상이 되지 못했다(PRD N1).
+     * 도달 불가**였다 — 실측 분포에서 캐릭터 평균의 최대값이 스타레일 5.1 인데
+     * 문턱이 6.0 이었다. 한 명도 최상이 되지 못했다(PRD N1).
      *
-     * 문턱은 **감이 아니라 분포**로 잡았다(2026-09-09, 원신 65명 · 스타레일 45명):
+     * 문턱은 **감이 아니라 분포**로 잡았다(2026-09-09, 스타레일 45명):
      *
      * | | p25 | p50 | p75 | p90 | max |
      * |---|---|---|---|---|---|
-     * | 원신 CV | 15.7 | 23.8 | 26.4 | 30.3 | 35.3 |
      * | 스타레일 롤 | 1.7 | 2.9 | 3.8 | 4.1 | 5.1 |
      *
-     * 백분위에 그대로 맞추지는 않았다 — p50~p90 이 좁아(23.8~30.3) 1~2점에 등급이 튄다.
      * 최상은 **닿을 수 있되 드물게**(상위 5% 안팎), 나머지는 간격을 벌려 잡았다.
+     * 원신은 유효 롤로 바꾸며(11/30) 같은 문턱을 쓴다 — 원신 분포로 다시 재지는 않았다.
      */
     fun gradeOfChar(value: Double, metric: ScoreMetric): ArtifactGrade = when (metric) {
-        ScoreMetric.CRIT_VALUE -> when {
-            value >= 32.0 -> ArtifactGrade.EXCELLENT
-            value >= 26.0 -> ArtifactGrade.GOOD
-            value >= 18.0 -> ArtifactGrade.FAIR
-            value >= 10.0 -> ArtifactGrade.POOR
-            else -> ArtifactGrade.BAD
-        }
         ScoreMetric.ROLL_VALUE -> when {
             value >= 4.5 -> ArtifactGrade.EXCELLENT
             value >= 3.6 -> ArtifactGrade.GOOD
@@ -237,39 +197,18 @@ object ArtifactScoring {
     }
 
     /**
-     * 부옵션 한 줄이 **몇 롤**인지 — 값 ÷ 최대 1회 강화량.
-     *
-     * 이 값은 이미 [rollValue] 안에서 계산하고 **점수로 합산한 뒤 버려진다.** 화면에는 "치확 10.9%"
-     * 라고만 나와서, 그게 잘 굴러간 건지(3롤) 한 번 붙은 건지(1롤) 알 수 없었다.
-     * 유물 평가의 핵심이 굴림 횟수라 눈금으로 보여준다.
-     *
-     * 최대 강화량을 모르는 스탯(메인 전용 등)은 **null** — 0 으로 그리면 "안 붙었다"로 오해된다.
-     */
-    fun subRolls(line: EnkaStatLine, gameKey: String): Double? {
-        val tok = normStat(line.label)
-        if (tok == StatTok.OTHER) return null
-        val max = maxRollOf(gameKey, tok) ?: return null
-        if (max <= 0.0) return null
-        return parseStatValue(line.value) / max
-    }
-
-    /** 눈금 칸 수 — 한 부옵션에 실질적으로 붙을 수 있는 최대 굴림. */
-    const val MAX_ROLL_TICKS = 6
-
-    /**
      * **최상 등급까지의 진행률**(0~1) — 캐릭터 상세 히어로의 링 게이지 채움에 쓴다.
      *
      * 기준은 [gradeOf] 와 같은 **장당 평균**이다. 링과 등급 배지가 같은 값을 봐야
      * "최상인데 링은 절반" 같은 어긋남이 안 생긴다.
      *
-     * 지표마다 최상 문턱이 다르다(CV 40 · 유효 롤 6.0). 이미 넘었으면 1.0.
+     * 분모는 캐릭터 최상 문턱 4.5. 이미 넘었으면 1.0.
      */
     fun excellenceProgress(average: Double, metric: ScoreMetric): Double {
-        // 분모는 **캐릭터 최상 문턱**이다([gradeOfChar]). 예전엔 1장 문턱(40 · 6.0)을 썼는데,
+        // 분모는 **캐릭터 최상 문턱**이다([gradeOfChar]). 예전엔 1장 문턱(6.0)을 썼는데,
         // 캐릭터 평균이 거기 닿을 수 없어 링이 구조적으로 절반 언저리에서 멈췄다 —
-        // 실측 중앙값이 원신 59% · 스타레일 48% 였다. 등급과 링이 같은 값을 보게 맞춘다.
+        // 실측 중앙값이 스타레일 48% 였다. 등급과 링이 같은 값을 보게 맞춘다.
         val top = when (metric) {
-            ScoreMetric.CRIT_VALUE -> 32.0
             ScoreMetric.ROLL_VALUE -> 4.5
         }
         if (average <= 0.0) return 0.0
@@ -277,15 +216,16 @@ object ArtifactScoring {
     }
 
     /**
-     * 링 아래 한 줄 — 무엇을 재는 게이지인지 밝힌다.
-     * 앱 원칙이 "무엇으로 쟀는지 반드시 함께 밝힌다"라, 링만 두면 78% 가 무슨 뜻인지 알 수 없다.
+     * 링 아래 점수 라벨(상세 B안, 11/30) — 무엇으로 쟀는지 밝힌다. 「유효 롤 21.3 · 최상」, 순위가 서면 「· 24명 중 3위」.
+     * 유물 0장이면 「장착한 성유물이 없어요」. 유효옵션에 부옵으로 붙는 스탯이 하나도 없으면(빈 [keySet] 이나
+     * 원소 피해처럼 최대 강화량 표에 없는 것만) 잴 것이 없어 「점수 기준을 정해 주세요」(순위 모수는 그대로).
+     * 순위는 [RosterStanding.hasRank] 일 때만 붙인다(모수 미달이면 없음).
      */
-    fun ringLabel(score: CharArtifactScore): String {
-        val p = excellenceProgress(score.average, score.metric)
-        val total = "${score.metric.label} ${scoreLabel(score.total)}"
-        return if (p >= 1.0) "$total · 최상 달성"
-        // 남은 만큼은 올림한다 — 99.5% 에서 "최상까지 0%" 가 나오면 달성한 것처럼 읽힌다.
-        else "$total · 최상까지 ${ceil((1.0 - p) * 100).toInt().coerceAtLeast(1)}%"
+    fun heroScoreLabel(score: CharArtifactScore, standing: RosterStanding, gameKey: String, keySet: Set<StatTok>): String {
+        if (score.ranked.isEmpty()) return noRelicText(gameKey)
+        if (keySet.none { maxRollOf(gameKey, it) != null }) return "점수 기준을 정해 주세요"
+        val base = "${score.metric.label} ${scoreLabel(score.total)} · ${score.grade.label}"
+        return if (standing.hasRank) "$base · ${standing.pool}명 중 ${standing.rank}위" else base
     }
 
     /** 소수 1자리 표기 — "5.4". 양 플랫폼이 같은 표기를 쓰도록 공유 [fixed] 를 재사용한다. */

@@ -292,12 +292,19 @@ struct LedgerCard: View {
                     ForEach(Array(ledger.breakdown.prefix(5).enumerated()), id: \.offset) { _, e in
                         HStack {
                             // 내역 글자 12/11 → 13/12(10/1) — 흰 바탕 전폭에서 읽기 쉽게.
-                            Text(e.action).font(.pretendard(size: 13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            Text(num(e.num)).font(.pretendard(size: 13, weight: .medium))
+                            // 비중 줄 규격(GLDS) — 이름 14 · 금액 15 Bold · 막대 6 (전투 진행 막대와 같은 모양).
+                            Text(e.action).font(.pretendard(size: 14)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(num(e.num)).font(.pretendard(size: 15, weight: .bold))
                             Text("\(e.percent)%").font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).frame(width: 44, alignment: .trailing)
                         }
                         .padding(.top, 8).padding(.bottom, 4)
-                        ProgressView(value: min(max(Double(e.percent)/100.0, 0), 1)).tint(Color(argb64: ledger.gameColor))
+                        combatTrack.frame(height: 6)
+                            .overlay(alignment: .leading) {
+                                GeometryReader { g in
+                                    Color(argb64: ledger.gameColor).frame(width: g.size.width * CGFloat(min(max(Double(e.percent) / 100.0, 0), 1)))
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
                     }
                 }
                 .padding(.top, 14)

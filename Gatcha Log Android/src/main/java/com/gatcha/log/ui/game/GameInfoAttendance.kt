@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.TransformOrigin
@@ -58,6 +60,7 @@ import com.gatcha.log.ui.components.GameTagSize
 import com.gatcha.log.ui.components.GlgGameTag
 import com.gatcha.log.ui.components.SkeletonBox
 import com.gatcha.log.ui.components.GlgTabHeaderHeight
+import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GldsButton
 import com.gatcha.log.ui.components.GldsSize
 import com.gatcha.log.ui.components.GldsVariant
@@ -106,8 +109,10 @@ internal fun DailyHeroSection(
     onOpenAttendance: () -> Unit = {},
     /** 전투 진행도·수입 일지 상세로 — 데일리와 같은 '오늘 뭐 했나' 맥락이라 여기서 들어간다. */
     onOpenGameContent: (() -> Unit)? = null,
-    /** 클리어 편성으로 — 위 카드의 두 번째 줄. null 이면 줄 자체가 안 뜬다. */
+    /** 엔드콘텐츠로 — 위 카드의 두 번째 줄. null 이면 줄 자체가 안 뜬다. */
     onOpenClears: (() -> Unit)? = null,
+    /** HoYoLAB 뽑기 기록으로 — 스타레일 · 젠레스 UID 가 있을 때만 넘어온다. null 이면 칸이 없다. */
+    onOpenHoyoGacha: (() -> Unit)? = null,
 ) {
     // 헤더(버튼 줄)가 히어로 위에 겹친다 — 그만큼 아래에서 시작한다.
     val headTop = topInset + GlgTabHeaderHeight
@@ -153,7 +158,7 @@ internal fun DailyHeroSection(
                             GameTaskRow(g, inProgress = checkingIn == g.gameKey, enabled = checkingIn == null) { onCheckIn(g.gameKey) }
                         }
                     }
-                    // 출석 · 전투 진행도 · 클리어 편성 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
+                    // 출석 · 전투 진행도 · 엔드콘텐츠 · 뽑기 기록 — 들어가서 보는 기록이라 **퀵버튼**으로 둔다.
                     // 출석 실행은 위 게임별 줄과 상세에서.
                     Spacer(Modifier.height(12.dp))
                     DailyQuickButtons(
@@ -161,6 +166,7 @@ internal fun DailyHeroSection(
                         onOpenAttendance = onOpenAttendance,
                         onOpenGameContent = onOpenGameContent,
                         onOpenClears = onOpenClears,
+                        onOpenHoyoGacha = onOpenHoyoGacha,
                     )
                 }
             }
@@ -386,7 +392,7 @@ private fun GameTaskRow(g: DailyGameTasks, inProgress: Boolean, enabled: Boolean
     ) {
         Box(Modifier.width(3.dp).height(16.dp).clip(CircleShape).background(g.colorArgb.toColor()))
         Spacer(Modifier.width(10.dp))
-        Text(g.gameShort, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(g.gameShort, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.width(10.dp))
         Text(
             g.summary, fontSize = 12.5.sp, color = TextSecondary,
@@ -409,9 +415,9 @@ private fun GameTaskRow(g: DailyGameTasks, inProgress: Boolean, enabled: Boolean
 }
 
 /**
- * 출석 · 전투 진행도 · 클리어 편성 — 한 줄 3칸.
+ * 출석 · 전투 진행도 · 엔드콘텐츠 · 뽑기 기록 — 한 줄 최대 4칸.
  *
- * 셋 다 "들어가서 보는 기록"이라 성격이 같다. 예전엔 출석이 접히는 카드, 나머지 둘이
+ * 넷 다 "들어가서 보는 기록"이라 성격이 같다. 예전엔 출석이 접히는 카드, 나머지 둘이
  * 두 줄짜리 카드로 갈라져 있어 같은 부류가 세로로 세 덩어리를 잡아먹었다.
  *
  * 타일 안에 다시 버튼을 넣으므로 **탭 영역을 겹치지 않게** 나눈다 — 진입은 위쪽 본문,
@@ -424,8 +430,9 @@ private fun DailyQuickButtons(
     onOpenAttendance: () -> Unit,
     onOpenGameContent: (() -> Unit)?,
     onOpenClears: (() -> Unit)?,
+    onOpenHoyoGacha: (() -> Unit)?,
 ) {
-    // E안(9/30, 캔버스 「데일리 퀵버튼 시안」) — 세 칸을 옅은 강조색 띠 하나로 묶는다. 할 일이 남은 출석만
+    // E안(9/30, 캔버스 「데일리 퀵버튼 시안」) — 칸(2~4)을 옅은 강조색 띠 하나로 묶는다. 할 일이 남은 출석만
     // 흰 칸으로 떠오르고 빨간 개수 배지. 늘 세로형(아이콘 위 · 글자 아래)이라 좁은 폰에서도 말줄임이 없다.
     // 호요랜드 바로가기(회색 칸 4개)와 모양이 갈려 어느 카드 소속인지 섞이지 않는다.
     val accent = LocalAccent.current
@@ -436,16 +443,20 @@ private fun DailyQuickButtons(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DailyQuickButton(
-            Icons.Default.EventAvailable, "출석 체크", Modifier.weight(1f),
+            GlgLineIcons.Attendance, "출석 체크", Modifier.weight(1f),
             raised = pending, badge = if (pending) attendance.pending else 0, onClick = onOpenAttendance,
         )
         if (onOpenGameContent != null) {
             if (!pending) DailyQuickDivider()
-            DailyQuickButton(Icons.Default.MilitaryTech, "전투 진행도", Modifier.weight(1f), onClick = onOpenGameContent)
+            DailyQuickButton(GlgLineIcons.Progress, "전투 진행도", Modifier.weight(1f), onClick = onOpenGameContent)
         }
         if (onOpenClears != null) {
             if (onOpenGameContent != null || !pending) DailyQuickDivider()
-            DailyQuickButton(Icons.Default.Groups, "클리어 편성", Modifier.weight(1f), onClick = onOpenClears)
+            DailyQuickButton(GlgLineIcons.Party, "엔드콘텐츠", Modifier.weight(1f), onClick = onOpenClears)
+        }
+        if (onOpenHoyoGacha != null) {
+            if (onOpenClears != null || onOpenGameContent != null || !pending) DailyQuickDivider()
+            DailyQuickButton(GlgLineIcons.GachaHistory, "뽑기 기록", Modifier.weight(1f), onClick = onOpenHoyoGacha)
         }
     }
 }
@@ -568,7 +579,7 @@ private fun DailyQuickButton(
         modifier.fillMaxHeight()
             .then(if (raised) Modifier.shadow(1.dp, shape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
             .clip(shape).background(if (raised) Color.White else Color.Transparent)
-            .clickable { onClick() }.padding(vertical = 10.dp, horizontal = 4.dp),
+            .clickable { onClick() }.padding(vertical = 10.dp, horizontal = 2.dp),
     ) {
         Column(
             Modifier.align(Alignment.Center),
@@ -576,7 +587,12 @@ private fun DailyQuickButton(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(icon, null, tint = if (raised) DangerText else deep, modifier = Modifier.size(20.dp))
-            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (raised) TextPrimary else deep, maxLines = 1, softWrap = false)
+            // 4칸이라 좁으면 어절(공백)에서만 두 줄로 접는다(11/30) — 줄이거나 말줄임하지 않는다. Phrase 는 API 33+ 만, 미만은 기본 줄바꿈.
+            Text(
+                title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (raised) TextPrimary else deep,
+                maxLines = 2, textAlign = TextAlign.Center,
+                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Simple.copy(wordBreak = LineBreak.WordBreak.Phrase)),
+            )
         }
         if (badge > 0) {
             Box(

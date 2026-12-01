@@ -77,9 +77,13 @@ IPA_DIR="build/ipa"
 
 # 버전은 project.yml(Info.plist)의 CFBundleShortVersionString 기준
 VERSION=$(grep "CFBundleShortVersionString" project.yml | sed 's/.*"\(.*\)".*/\1/')
-IPA_NAME="Gatcha-Log-${VERSION}.ipa"
+# 빌드 구성 — 기본 Release. Debug: CONFIGURATION=Debug ./build-ipa.sh (CI 는 workflow_dispatch 입력, 11/29)
+CONFIGURATION="${CONFIGURATION:-Release}"
+case "$CONFIGURATION" in Release|Debug) ;; *) echo "❌ CONFIGURATION 은 Release 또는 Debug: $CONFIGURATION"; exit 1 ;; esac
+SUFFIX=""; [ "$CONFIGURATION" = "Debug" ] && SUFFIX="-debug"
+IPA_NAME="Gatcha-Log-${VERSION}${SUFFIX}.ipa"
 
-echo "═══ 1/3 미서명 아카이브 빌드 (v${VERSION}) ═══"
+echo "═══ 1/3 미서명 아카이브 빌드 (v${VERSION} · ${CONFIGURATION}) ═══"
 # 로그는 파일로 받는다. 예전엔 xcodebuild 를 grep 에 파이프했는데,
 #   ① `warning: [^d]` 패턴이 `warning: deprecated…` 를 통째로 걸러내 경고가 안 보였고
 #   ② `|| true` 가 xcodebuild 의 실패 종료코드를 삼켰다.
@@ -90,7 +94,7 @@ set +e
 xcodebuild archive \
   -project GL_IOS.xcodeproj \
   -scheme Gatcha_LOG_iOS \
-  -configuration Release \
+  -configuration "$CONFIGURATION" \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE_PATH" \
   CODE_SIGN_IDENTITY="" \

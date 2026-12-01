@@ -1,8 +1,8 @@
 import SwiftUI
 
 // ════════════════════════════════════════════════════════════════════════════
-// 헤더 버튼 — 시스템 버튼 스타일을 따른다 (iOS 26 = Liquid Glass, 18~25 = bordered).
-// 시스템 디자인 원칙: 커스텀 배경/테두리 대신 .glass / .bordered 시스템 버튼 스타일 사용.
+// 헤더 버튼 — 시스템 버튼 스타일(Liquid Glass)을 따른다.
+// 시스템 디자인 원칙: 커스텀 배경/테두리 대신 .glass 시스템 버튼 스타일 사용.
 // ════════════════════════════════════════════════════════════════════════════
 
 extension View {
@@ -12,15 +12,9 @@ extension View {
     /// (예: '맨 위로')은 손가락으로 눌러야 하므로 `.large` 를 쓴다.
     @ViewBuilder
     func glgGlassButton(circle: Bool = false, size: ControlSize = .small) -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass)
-                .buttonBorderShape(circle ? .circle : .capsule)
-                .controlSize(size)
-        } else {
-            self.buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(size)
-        }
+        self.buttonStyle(.glass)
+            .buttonBorderShape(circle ? .circle : .capsule)
+            .controlSize(size)
     }
 }
 
@@ -52,34 +46,17 @@ extension View {
     /// 콘텐츠 **위에 떠 있는** 원형 아이콘 버튼 — 지출 리스트의 '맨 위로'처럼 스크롤되는
     /// 배경 위에 얹히는 자리에 쓴다. (툴바 안에 앉는 헤더 버튼은 `glgGlassButton` 쪽)
     ///
-    /// iOS 26+ 는 시스템 글래스를 그대로 쓴다 — 굴절·명암·다크모드를 OS 가 잡아 준다.
-    ///
-    /// iOS 18 은 `glgGlassButton` 을 쓸 수 없다. `.bordered` 는 **틴트를 옅게 깐 캡슐**이라
-    ///   ① `circle` 인자를 줘도 알약으로 나오고(레거시 분기가 `.capsule` 고정),
-    ///   ② 채움이 너무 옅어 밑을 지나가는 카드·금액이 그대로 비쳐 읽히지 않는다.
-    /// 툴바 위에서는 배경이 단색이라 문제가 안 되지만, 스크롤 콘텐츠 위에서는 드러난다.
-    /// 그래서 이 구간만 **불투명 흰 원 + 아웃라인 + 그림자**로 직접 그린다.
+    /// 시스템 글래스를 그대로 쓴다 — 굴절·명암·다크모드를 OS 가 잡아 준다.
+    /// iOS 18 의 불투명 흰 원 갈래는 27.60.0 에 iOS 26 미만 지원 종료로 걷었다.
     @ViewBuilder
     func glgFloatingCircleButton(tint: Color, diameter: CGFloat = 48) -> some View {
-        if #available(iOS 26.0, *) {
-            // 지름을 [diameter] 로 **고정**하고 유리를 입힌다(10/14 「IOS26 이상도 크기 동일하게」) — 시스템 글래스 버튼
-            // (`.buttonStyle(.glass)` · `.large`)은 크기를 스스로 정해 iOS 18(48)보다 컸다.
-            self.buttonStyle(.plain)
-                .foregroundStyle(tint)
-                .frame(width: diameter, height: diameter)
-                .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            self.buttonStyle(.plain)
-                .foregroundStyle(tint)
-                .frame(width: diameter, height: diameter)
-                .background {
-                    Circle()
-                        .fill(GLGColor.backgroundGradientEnd)
-                        .overlay(Circle().strokeBorder(GLGColor.glassBorder, lineWidth: 0.5))
-                        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-                }
-        }
+        // 지름을 [diameter] 로 **고정**하고 유리를 입힌다(10/14 「IOS26 이상도 크기 동일하게」) — 시스템 글래스 버튼
+        // (`.buttonStyle(.glass)` · `.large`)은 크기를 스스로 정해 48 보다 컸다.
+        self.buttonStyle(.plain)
+            .foregroundStyle(tint)
+            .frame(width: diameter, height: diameter)
+            .contentShape(Circle())
+            .glassEffect(.regular.interactive(), in: Circle())
     }
 }
 
@@ -88,7 +65,7 @@ extension View {
 
  iOS 26 이 닫기를 버튼 역할로 정식화했다(`Button(role: .close)`). 원형 ✕ 와 유리 재질을
  OS 가 그리므로, 글자 「닫기」를 직접 놓던 때와 달리 다른 앱의 시트와 같은 모양·같은 자리가
- 된다. role 이 없는 그 아래 버전에서는 글자 버튼으로 떨어진다.
+ 된다.
 
  **읽기 전용 시트만** 쓴다(내 입장권 · 예매 안내 · 점수 기준). 입력 폼 시트는 취소/저장 쌍을
  그대로 둔다 — 거기서 왼쪽 버튼이 하는 일은 닫기가 아니라 **입력을 버리는 취소**이고,
@@ -108,21 +85,14 @@ struct GLGSheetCloseButton: View {
         // 다른 앱 시트와 같은 모양·같은 자리가 된다.
         //
         // 면은 씌우지 않는다 — 툴바가 버튼 배경(유리 원)을 스스로 그린다.
-        if #available(iOS 26.0, *) {
-            Button(role: .close, action: action)
-        } else {
-            Button(action: action) {
-                GLGLineIcon("IconClose")
-            }
-            .accessibilityLabel("닫기")
-        }
+        Button(role: .close, action: action)
     }
 }
 
 extension View {
     /**
-     시트·폼의 **주 액션** 버튼 — 시스템 강조 버튼 스타일(iOS 26 = Liquid Glass prominent,
-     18~25 = borderedProminent). 담기처럼 그 화면에서 할 일이 하나뿐인 자리에 쓴다.
+     시트·폼의 **주 액션** 버튼 — 시스템 강조 버튼 스타일(Liquid Glass prominent).
+     담기처럼 그 화면에서 할 일이 하나뿐인 자리에 쓴다.
 
      커스텀으로 그리던 것을 시스템에 맡긴다 — 눌림·비활성·다크모드·손가락 크기를 OS 가 잡는다.
      전체 폭이 필요하면 라벨에 `.frame(maxWidth: .infinity)` 를 준다(버튼 자체에 주면 탭
@@ -130,11 +100,7 @@ extension View {
      */
     @ViewBuilder
     func glgProminentButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
-        } else {
-            self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
-        }
+        self.buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
     }
 }
 
@@ -188,5 +154,38 @@ extension View {
                 height.wrappedValue = total
             }
         }
+    }
+}
+
+/**
+ 앱 시트 틀(필터 시트에서 옮겼다, 11/30) — 흰 면 · 시스템 손잡이 · 모서리 시스템 기본 · 내용 높이에 맞춘 높이.
+ 손잡이가 자리를 차지하지 않아 위 16 으로 Android 손잡이 자리(8 + 4 + 4)를 맞춘다. 아래 28.
+ 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(버튼까지 함께). 보유 캐릭터 필터 · 점수 기준 시트가 같이 쓴다.
+ 12/01 — EnkaCharSection 의 private `EnkaSheetFrame` 을 이름만 바꿔 공용으로 옮겼다(모양 그대로). 게임 일정 상세 시트도 쓴다. Android `GldsBottomSheet`.
+ */
+struct GldsSheetFrame<Content: View>: View {
+    let content: Content
+    @State private var contentHeight: CGFloat = 0
+    @State private var chromeHeight: CGFloat = 0
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 28)
+            // 스크롤 **안쪽** 고유 높이를 잰다 — 바깥(스크롤)에서 재면 시트가 준 높이가 되먹인다(HeaderButton 주석).
+            .glgSheetContentHeight($contentHeight)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .glgSheetChromeHeight($chromeHeight)
+        .presentationDetents([.height(contentHeight + chromeHeight)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(.white)
     }
 }

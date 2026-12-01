@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gatcha.log.data.CombatClearLogic
 import com.gatcha.log.data.DateUtil
 import com.gatcha.log.data.GachaReport
 import com.gatcha.log.data.Game
@@ -67,6 +68,7 @@ import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.GlgTabHeader
 import com.gatcha.log.data.AttendanceLogic
 import com.gatcha.log.data.GameInfoAnchor
+import com.gatcha.log.data.HoyoGachaLogic
 import com.gatcha.log.data.NewsLogic
 import com.gatcha.log.data.ScheduleLogic
 import com.gatcha.log.data.SpendingViewModel
@@ -78,7 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 게임정보 탭의 풀스크린 하위 페이지 (열리면 하단바·FAB 숨김) */
-private enum class GiSub { Main, HoyoLink, Dashboard, Report, Gift, Schedule, News, NewsDetail, CharStats, CharRoster, Hoyoland, GameContent, CombatClear, Attendance }
+private enum class GiSub { Main, HoyoLink, Dashboard, Report, Gift, Schedule, News, NewsDetail, CharStats, CharRoster, Hoyoland, GameContent, CombatClear, Attendance, HoyoGacha }
 
 /** 화면 전환 push/pop 방향용 계층 깊이. Main=0, 하위 페이지=1, 상세(목록서 진입)=2. */
 private fun subDepth(s: GiSub): Int = when (s) {
@@ -86,9 +88,16 @@ private fun subDepth(s: GiSub): Int = when (s) {
     // 호요랜드는 **일정 페이지에서도** 들어온다(Schedule=1). 같은 깊이로 두면 돌아올 때도
     // push 로 밀려, 뒤로가기인데 화면이 앞으로 나가는 것처럼 보였다.
     // 상세 대시보드는 **가챠 효율 리포트(1)의 하위**다 — 같은 깊이로 두면 리포트로 돌아올 때 push 로 밀린다.
+    // 뽑기 기록은 데일리 퀵버튼에서 바로 들어가는 하위 페이지(1)다 — 2 로 두면 연동(1)으로 갈 때 pop 으로 밀리고 페이지 상태가 버려진다.
     GiSub.CharStats, GiSub.NewsDetail, GiSub.CombatClear, GiSub.Hoyoland, GiSub.Dashboard -> 2
     else -> 1
 }
+
+/**
+ * 뒤로 가는 전환인가 — 얕은 쪽으로 가거나 **연동에서 나올 때**. 연동은 들어온 곳(linkReturn)으로만 돌아가는데,
+ * 뽑기 기록(1)에서 들어오면 같은 깊이라 깊이만 보면 push 로 밀렸다(11/30 Grace).
+ */
+private fun isPop(from: GiSub, to: GiSub): Boolean = subDepth(to) < subDepth(from) || from == GiSub.HoyoLink
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,6 +166,8 @@ fun GameInfoScreen(
     var hoyolandReturn by remember { mutableStateOf(GiSub.Main) }
     // 호요랜드 상세에 들어가며 곧장 열 하위 페이지(섹션의 바로가기 4칸). 다른 진입점은 None.
     var hoyolandInitial by remember { mutableStateOf(HoyolandSub.None) }
+    // HoYoLAB 연동에서 돌아갈 위치 — 뽑기 기록의 「HoYoLAB 연동 · 다시 연동」에서 들어오면 그 페이지로. 다른 진입점은 Main.
+    var linkReturn by remember { mutableStateOf(GiSub.Main) }
     val openNews: (NewsItem, GiSub) -> Unit = { n, from ->
         newsItem = n
         newsReturn = from
@@ -247,7 +258,7 @@ fun GameInfoScreen(
     LaunchedEffect(subPage) {
         val from = prevSub
         prevSub = subPage
-        if (subDepth(subPage) < subDepth(from)) {
+        if (isPop(from, subPage)) {
             // 전환이 끝난 뒤에 버린다 — 도중에 지우면 밀려 나가는 화면이 빈 채로 깜빡인다.
             delay(GlgMotion.DurationStandard + 140L)
             subPageStateHolder.removeState(from)
@@ -257,7 +268,7 @@ fun GameInfoScreen(
         targetState = subPage,
         transitionSpec = {
             // 계층 깊이로 push/pop 방향 결정 (Main=0 < 하위=1 < 상세(CharStats)=2)
-            if (subDepth(targetState) >= subDepth(initialState)) {
+            if (!isPop(initialState, targetState)) {
                 (slideInHorizontally(glgStandardSpec()) { it } + fadeIn(glgStandardSpec())) togetherWith
                     (slideOutHorizontally(glgStandardSpec()) { -it / 4 } + fadeOut(glgShortSpec()))
             } else {
@@ -274,11 +285,12 @@ fun GameInfoScreen(
                 onSave = {
                     // 검증·저장에 실패하면(안내는 VM 이 띄운다) 폼을 닫지 않는다 — 입력을 다시 치게 하지 않는다.
                     if (viewModel.updateHoyolabConfig(it)) {
-                        subPage = GiSub.Main
+                        subPage = linkReturn
+                        linkReturn = GiSub.Main
                         viewModel.refreshGameInfo(force = true)
                     }
                 },
-                onBack = { subPage = GiSub.Main },
+                onBack = { subPage = linkReturn; linkReturn = GiSub.Main },
             )
             // 리포트에서만 들어온다 — 뒤로가기는 들어온 곳(리포트)으로. 예전엔 게임 정보 첫 화면까지 한 번에 빠졌다(10/6).
             GiSub.Dashboard -> GachaDashboardScreen(
@@ -331,6 +343,12 @@ fun GameInfoScreen(
                     onOpenDashboard = { gk -> dashboardGame = gk; subPage = GiSub.Dashboard },
                 )
             }
+            // 데일리 퀵버튼에서만 들어온다 — 뒤로가기는 메인으로.
+            GiSub.HoyoGacha -> HoyoGachaPage(
+                viewModel,
+                onBack = { subPage = GiSub.Main },
+                onLink = { linkReturn = GiSub.HoyoGacha; subPage = GiSub.HoyoLink },
+            )
             GiSub.Gift -> GiftCodePage(
                 hoyolab = hoyolab,
                 state = redeemState,
@@ -358,27 +376,39 @@ fun GameInfoScreen(
             }
             // 진입은 데일리 카드 한 곳뿐이라 뒤로는 항상 메인이다(예전엔 '전투 · 수입 일지' 안에도
             // 같은 진입 행이 있어 돌아갈 곳을 기억해야 했는데, 그게 진입점 중복이었다).
-            GiSub.CombatClear -> SectionPage(
-                "클리어 편성",
-                onBack = { subPage = GiSub.Main }, flat = true,
-                // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
-                actions = {
-                    GlgCircleIconButton(
-                        GlgLineIcons.Refresh, "새로고침",
-                        loading = combatClearsLoading,
-                        enabled = hoyolab.isLinked && !combatClearsLoading,
-                    ) { viewModel.refreshCombatClears(force = true) }
-                },
-            ) {
+            GiSub.CombatClear -> {
                 // 진입할 때 받는다 — 시즌 2개치라 무거워서 게임정보 새로고침에 얹지 않았다.
+                // 상태 화면 ↔ 본 화면이 갈아 끼워져도 다시 받지 않게 두 갈래 바깥에 둔다.
                 LaunchedEffect(Unit) { viewModel.refreshCombatClears() }
-                CombatClearContent(
-                    clears = combatClears,
-                    loading = combatClearsLoading,
-                    linked = hoyolab.isLinked,
-                    failed = combatClearsFailed,
-                    onRetry = { viewModel.refreshCombatClears(force = true) },
-                )
+                val hasModes = remember(combatClears) { CombatClearLogic.byMode(combatClears).isNotEmpty() }
+                if (hoyolab.isLinked && hasModes) {
+                    // 기록이 있으면 히어로 화면(27.60.0 엔드콘텐츠) — 히어로가 헤더 뒤까지 올라가 SectionPage 를 쓰지 않는다.
+                    CombatClearPage(
+                        clears = combatClears,
+                        loading = combatClearsLoading,
+                        onBack = { subPage = GiSub.Main },
+                        onRefresh = { viewModel.refreshCombatClears(force = true) },
+                    )
+                } else SectionPage(
+                    "엔드콘텐츠",
+                    onBack = { subPage = GiSub.Main }, flat = true,
+                    // 헤더 새로고침 — 진입할 때 한 번 받는 값이라(10분 안엔 캐시) 방금 깬 층을 보려면 직접 당겨야 한다.
+                    actions = {
+                        GlgCircleIconButton(
+                            GlgLineIcons.Refresh, "새로고침",
+                            loading = combatClearsLoading,
+                            enabled = hoyolab.isLinked && !combatClearsLoading,
+                        ) { viewModel.refreshCombatClears(force = true) }
+                    },
+                ) {
+                    CombatClearContent(
+                        clears = combatClears,
+                        loading = combatClearsLoading,
+                        linked = hoyolab.isLinked,
+                        failed = combatClearsFailed,
+                        onRetry = { viewModel.refreshCombatClears(force = true) },
+                    )
+                }
             }
             GiSub.Attendance -> SectionPage("출석 체크 현황", onBack = { subPage = GiSub.Main }, flat = true) {
                 AttendanceDetailContent(
@@ -488,22 +518,23 @@ fun GameInfoScreen(
                     onOpenAttendance = { subPage = GiSub.Attendance },
                     onOpenGameContent = { subPage = GiSub.GameContent },
                     onOpenClears = { subPage = GiSub.CombatClear },
+                    onOpenHoyoGacha = if (HoyoGachaLogic.games(hoyolab).isNotEmpty()) ({ subPage = GiSub.HoyoGacha }) else null,
                 )
             }
             // 호요랜드 — 「오늘 할 일」 바로 밑(미연동이면 데일리 자리의 연동 안내 밑). 바로가기 4칸이 하위 페이지로
-            // 곧장 들어간다. 폐막 뒤에는 섹션이 한 줄로 줄어든다(HoyolandSection).
+            // 곧장 들어간다. 폐막 뒤에는 상태 줄(+ 공지)로 줄어든다(HoyolandSection).
             item { GiBand() }
             item {
-                // 입장권은 화면 폭을 꽉 채운다(10/1) — 좌우 여백 없이, 제목 · 종료 줄만 섹션 안에서 20 을 둔다.
-                // 아래 20 — 입장권 안쪽 14 는 **면 안쪽** 여백이라 띠와의 간격에 셈하지 않는다.
-                // 6 으로 줄였더니 입장권 테두리가 띠에 붙어 보였다(10/6).
-                Column(Modifier.padding(top = 22.dp, bottom = 20.dp)) {
-                    HoyolandSection(onOpen = { sub ->
+                // 섹션 틀(좌우 20 · 위 22 · 아래 20)은 HoyolandSection 이 GldsSection 으로 스스로 갖는다(12/1).
+                val hoyolandEntry by viewModel.hoyolandEntry.collectAsState()
+                HoyolandSection(
+                    onOpen = { sub ->
                         hoyolandReturn = GiSub.Main
                         hoyolandInitial = sub
                         subPage = GiSub.Hoyoland
-                    })
-                }
+                    },
+                    entry = hoyolandEntry,
+                )
             }
             // 숙제 완주율은 별도 섹션을 두지 않는다 — 데일리의 게임 줄에 완주율까지 함께 들어간다.
             // 내 캐릭터(보유 전체 로스터) — 데일리 다음. 미연동이면 섹션·상단 여백까지 통째 생략(빈 여백 방지).
@@ -526,7 +557,8 @@ fun GameInfoScreen(
             if (schedule.isNotEmpty()) {
                 item { GiBand() }
                 // 아래 8 — 마지막 게임 줄이 위아래 12 를 가진다(10/1).
-                item { GiSection(bottom = 8.dp) { GameScheduleSection(schedule, banners, onSeeAll = { subPage = GiSub.Schedule }) } }
+                // 섹션 틀(좌우 20 · 위 22 · 아래 8)은 GameScheduleSection 이 GldsSection 으로 스스로 갖는다(12/1 C안 — 머리 「전체 보기」 때문, 호요랜드와 같다).
+                item { GameScheduleSection(schedule, banners, onSeeAll = { subPage = GiSub.Schedule }) }
             }
             // 공지·뉴스 — 게임별 최신 공지(탭하면 HoYoLab 열기).
             item { GiBand() }
@@ -694,11 +726,11 @@ internal fun SectionPage(
      */
     lazyContent: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     /**
-     * 스크롤하면 헤더 뒤에 차오르는 바탕판. 기본은 켜짐 — 붙박이 줄(탭)이 있는 페이지는 판이 없으면 목록이
-     * 헤더 · 탭 사이로 비쳐 지나간다. 붙박이 줄이 없는 페이지는 끄면 **다른 상세 페이지처럼** 콘텐츠가
-     * 헤더 밑으로 지나간다(호요랜드 상세, 2026-09-15 요청).
+     * 스크롤하면 헤더 뒤에 차오르는 바탕판. 기본은 꺼짐 — **다른 상세 페이지처럼** 콘텐츠가 투명 헤더 밑으로
+     * 지나간다(켜 두면 흰 판에 본문이 잘려 보였다, 11/29). 붙박이 줄(탭)이 있는 페이지만 켠다 — 판이 없으면 목록이
+     * 헤더 · 탭 사이로 비쳐 지나간다. [lazyContent] 갈래는 이 값과 상관없이 판을 깐다(쓰는 곳이 붙박이 탭 있는 굿즈 목록뿐).
      */
-    showBackdrop: Boolean = true,
+    showBackdrop: Boolean = false,
     /**
      * 본문을 스크롤하지 않는다 — 본문이 헤더 아래 **남은 화면 전체**를 받는다(`fillMaxSize` 로 채운다).
      * 화면에 꼭 맞춰 그리는 페이지(배치도 가로 보기)에 쓴다. 당겨서 새로고침과 함께 쓰지 않는다.

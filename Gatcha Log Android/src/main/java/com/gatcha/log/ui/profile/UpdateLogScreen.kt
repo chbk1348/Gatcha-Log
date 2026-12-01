@@ -102,7 +102,8 @@ internal fun UpdateLogScreen(onBack: () -> Unit) {
             // 배경은 화면과 같은 흰색(불투명) — 스크롤되는 섹션을 가려 준다.
             // GLDS 2.0(10/1) — 좌우 20 · 아래 1 헤어라인(iOS 와 같은 규격). 첫 섹션 위 22 는 섹션이 가진다.
             Column(Modifier.fillMaxWidth().background(Color.White)) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 10.dp)) {
+                // 위 4 → 8(11/29) — 가이드 「헤더 밑 탭 · 칩 위 8」, iOS 와 같다.
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 10.dp)) {
                     val kinds = listOf(null, ChangeKind.NEW, ChangeKind.IMP, ChangeKind.FIX, ChangeKind.SEC)
                     GldsTabs(
                         labels = listOf("전체", "신규", "개선", "수정", "보안"),

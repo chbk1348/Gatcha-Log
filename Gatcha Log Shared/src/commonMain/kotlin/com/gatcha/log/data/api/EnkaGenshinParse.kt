@@ -147,6 +147,13 @@ internal fun giArtifacts(equipList: JSONArray): List<EnkaArtifact> = buildList {
     }
 }
 
+/**
+ * 응답 등급 → 앱 등급. 원신 에일로이는 HoYoLAB 이 105 로 준다(한정 5성 표시) — 5 를 넘으면 5 로 본다.
+ * 등급을 받는 파서(HoYoLAB 원신 · 스타레일, mihomo, Yatta 메타)가 모두 이걸 거친다.
+ * 그대로 두면 「105성」으로 찍히고 등급 필터 · 섹션(5성)에서 빠진다.
+ */
+internal fun charRarity(raw: Int): Int = if (raw > 5) 5 else raw
+
 // ---------------- HoYoLAB 원신 character/detail(보유 전체) 파싱 — property_map(type→KR명) 사용 ----------------
 internal fun giCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar {
     val base = o.optJSONObject("base") ?: o
@@ -156,7 +163,7 @@ internal fun giCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar 
         name = base.optString("name").ifBlank { "#$id" },
         level = base.optInt("level"),
         rank = base.optInt("actived_constellation_num"), // 명좌
-        rarity = base.optInt("rarity", 5),
+        rarity = charRarity(base.optInt("rarity", 5)),
         iconUrl = hoyoIcon(base.optString("icon").ifBlank { base.optString("image") }),
         element = giElementKo(base.optString("element")),
         detailed = true,
@@ -164,7 +171,23 @@ internal fun giCharFromHoyo(o: JSONObject, propMap: Map<Int, String>): EnkaChar 
         weapon = giHoyoWeapon(o.optJSONObject("weapon"), propMap),
         artifacts = giHoyoRelics(o.optJSONArray("relics"), propMap),
         sets = giHoyoSets(o.optJSONArray("relics")),
+        recommendedProps = giHoyoRecommended(o.optJSONObject("recommend_relic_property")),
     )
+}
+
+/**
+ * HoYoLAB 추천 성유물 속성 → property_type 목록(중복 제거).
+ * 부옵션(sub_property_list)에 성배 · 왕관 메인을 더한다 — 원소 피해 · 치유 보너스는 부옵션에 안 붙어
+ * 부옵션 목록만으로는 상세 스탯 강조 · 메인 적합 표식에서 빠진다. (원신 점수도 이 집합의 유효 롤이다(11/30) —
+ * 원소 피해 · 치유처럼 부옵에 안 붙는 스탯은 최대 강화량 표에 없어 점수에서 자동으로 빠진다.) 모래 메인은 넣지 않는다 — 원충 등 추천 부옵이 아닌 스탯까지 부옵션 강조에 잡힌다.
+ * `custom_properties`(HoYoLAB 에서 사용자가 고친 값)는 쓰지 않는다 — 앱 안의 사용자 설정이 그 자리다(사용자 결정 11/30).
+ */
+internal fun giHoyoRecommended(rec: JSONObject?): List<Int> {
+    val p = rec?.optJSONObject("recommend_properties") ?: return emptyList()
+    return listOf("sub_property_list", "goblet_main_property_list", "circlet_main_property_list").flatMap { key ->
+        val arr = p.optJSONArray(key) ?: return@flatMap emptyList()
+        (0 until arr.length()).mapNotNull { arr.optString(it).toIntOrNull() }
+    }.distinct()
 }
 
 /**

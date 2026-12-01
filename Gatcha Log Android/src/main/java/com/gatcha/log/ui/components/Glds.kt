@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.AnnotatedString
@@ -119,7 +120,7 @@ fun GldsButton(
         GldsVariant.Inverse -> TextPrimary to Color.White
         GldsVariant.Danger -> DangerBackground to DangerText
         GldsVariant.OnTint -> Color.White to deep
-        GldsVariant.Text -> Color.Transparent to accent
+        GldsVariant.Text -> Color.Transparent to deep
     }
     val fill = when {
         !enabled && variant != GldsVariant.Text -> GldsDisabledBg
@@ -419,24 +420,32 @@ fun GldsChip(
     removable: Boolean = false,
     /** 선택색 — 게임 칩처럼 칸 자체가 색을 갖는 자리. null 이면 강조색(글자는 deep). */
     color: Color? = null,
+    /** 선택 글자색만 따로 — 엔드콘텐츠 모드 칩(27.60.0)은 면은 게임색 12%, 글자는 히어로 글자색. null 이면 [color] · deep. */
+    selectedContentColor: Color? = null,
+    /** 글자 앞 점(지름 8 · 글자까지 6) — 보유 캐릭터 필터 시트의 속성 칩(11/30). null 이면 없음. iOS `dot` 과 같다. */
+    dot: Color? = null,
 ) {
     val accent = color ?: LocalAccent.current
-    val deep = color ?: LocalAccentDeep.current
-    val fill by animateColorAsState(if (selected) accent.copy(alpha = 0.12f) else Color.White, label = "gldsChipFill")
-    val border by animateColorAsState(if (selected) Color.Transparent else GldsChipLine, label = "gldsChipBorder")
+    val deep = selectedContentColor ?: color ?: LocalAccentDeep.current
+    // 색끼리 섞지 않고 불투명도만 옮긴다 — 반투명 12% 면 ↔ 흰 불투명 면을 색으로 애니메이션하면 알파가 따로 보간돼
+    // 중간에 선택 때보다 2배 넘게 진한 면 · 검은 테두리(Transparent = 투명 검정)가 비쳐 이전 칩에 잔상처럼 남았다.
+    val t by animateFloatAsState(if (selected) 1f else 0f, label = "gldsChipSelect")
     val shape = RoundedCornerShape(50)
     Row(
         modifier
             .height(40.dp)
             .clip(shape)
-            .background(fill)
-            .border(1.dp, border, shape)
+            .background(Color.White.copy(alpha = 1f - t))
+            .background(accent.copy(alpha = 0.12f * t))
+            .border(1.dp, GldsChipLine.copy(alpha = 1f - t), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val fg = if (selected) deep else TextPrimary
+        // 점 → 글자 6 = Row 간격 4 + 2.
+        if (dot != null) Box(Modifier.padding(end = 2.dp).size(8.dp).background(dot, CircleShape))
         Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, color = fg, maxLines = 1)
         if (dropdown) Icon(Icons.Default.KeyboardArrowDown, null, tint = if (selected) deep else TextSecondary, modifier = Modifier.size(18.dp))
         if (removable) Icon(Icons.Default.Close, null, tint = fg, modifier = Modifier.size(15.dp))
@@ -444,6 +453,48 @@ fun GldsChip(
 }
 
 private val GldsChipLine = Color(0xFFE3E5EA)
+
+/** [GldsBadge] 톤 — iOS `GldsBadgeTone` 과 같다. Gold 는 풀돌파 「풀돌」(12/1) — 등급 금 #D8A12E 14% 면 + #7A5810 Bold. */
+enum class GldsBadgeTone { Neutral, Accent, Gold }
+
+private val GldsBadgeGold = Color(0xFFD8A12E)
+private val GldsBadgeGoldText = Color(0xFF7A5810)
+
+/**
+ * GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. iOS `GldsBadge` 와 같은 값.
+ * 높이 20 고정 · 반경 6 · 좌우 7 · 12. Neutral 은 #F2F4F6 면 + #4A5159 SemiBold, Accent 는 강조색 12% 면 + deep Bold.
+ * 말줄임 없음 — 여러 개는 FlowRow(사이 6 · 줄 사이 6)로 감싼다. 10sp `GlgBadge` 와는 다른 부품이다.
+ * [surface] 는 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30 · Gold 는 #FAF2E2, 12/1). null 이면 톤의 면.
+ */
+@Composable
+fun GldsBadge(label: String, modifier: Modifier = Modifier, tone: GldsBadgeTone = GldsBadgeTone.Neutral, surface: Color? = null) {
+    val accent = tone == GldsBadgeTone.Accent
+    val gold = tone == GldsBadgeTone.Gold
+    Box(
+        modifier
+            .height(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                surface ?: when (tone) {
+                    GldsBadgeTone.Accent -> LocalAccent.current.copy(alpha = 0.12f)
+                    GldsBadgeTone.Gold -> GldsBadgeGold.copy(alpha = 0.14f)
+                    GldsBadgeTone.Neutral -> Color(0xFFF2F4F6)
+                },
+            )
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, fontSize = 12.sp, fontWeight = if (accent || gold) FontWeight.Bold else FontWeight.SemiBold,
+            color = when (tone) {
+                GldsBadgeTone.Accent -> LocalAccentDeep.current
+                GldsBadgeTone.Gold -> GldsBadgeGoldText
+                GldsBadgeTone.Neutral -> Color(0xFF4A5159)
+            },
+            maxLines = 1, softWrap = false,
+        )
+    }
+}
 
 /**
  * 다이얼로그 · 바텀시트 창에서도 상단 · 하단 시스템 바 아이콘을 어둡게(9/30) — 별도 창은 액티비티 설정을 물려받지 않아

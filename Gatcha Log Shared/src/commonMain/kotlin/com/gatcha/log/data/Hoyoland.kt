@@ -627,10 +627,148 @@ data class HoyolandEvent(
         return stageSlots(today, nowMillis).firstOrNull { it.state == StageState.LIVE }
     }
 
-    /** 오늘 다음 무대. 없으면 null — 오늘 편성이 끝났다는 뜻이다. */
-    fun nextStageSlot(nowMillis: Long = currentTimeMillis()): StageSlot? {
-        val today = todayYmd(nowMillis) ?: return null
-        return stageSlots(today, nowMillis).firstOrNull { it.state == StageState.UPCOMING }
+    /** 오늘 다음 무대(시작 시각이 가장 이른 편). 없으면 null — 오늘 편성이 끝났다는 뜻이다. */
+    fun nextStageSlot(nowMillis: Long = currentTimeMillis()): StageSlot? = upcomingByTime(nowMillis).firstOrNull()
+
+    /**
+     * 오늘 아직 시작 전인 편 — **시작 시각 순**, 시각을 못 읽는 편(「종일」)은 뺀다(27.60.0 QA).
+     * 목록 순서로 고르면 메인 · 서브 무대가 섞인 날 늦은 편이 「다음」이 되고, 「종일」 편이 걸리면
+     * 남은 분을 못 세 히어로가 「N일차」로 떨어졌다.
+     */
+    private fun upcomingByTime(nowMillis: Long): List<StageSlot> {
+        val today = todayYmd(nowMillis) ?: return emptyList()
+        return stageSlots(today, nowMillis)
+            .filter { it.state == StageState.UPCOMING }
+            .mapNotNull { s -> minutesOfDay(s.slot.time)?.let { it to s } }
+            .sortedBy { it.first }
+            .map { it.second }
+    }
+
+    // ── 상세 히어로 · 떠 있는 바(27.60.0) — 양 플랫폼이 같은 말을 하게 여기 둔다.
+
+    /** 상세 페이지 제목 — "호요랜드 2027". 연도를 못 읽으면 "호요랜드". */
+    val detailTitle: String
+        get() = YearRegex.find(startYmd.ifBlank { edition })?.let { "호요랜드 ${it.value}" } ?: "호요랜드"
+
+    /** 오늘이 행사 날이면 그 `yyyy-MM-dd`, 아니면 빈 문자열. */
+    fun todayEventYmd(nowMillis: Long = currentTimeMillis()): String = todayYmd(nowMillis).orEmpty()
+
+    /** 상태 줄 보조 — "10.1(금) 개막 · 4일간" / "2일차 · 10.2(토)" / "10.1(금) ~ 10.4(월)" / 일정 미정 "". */
+    fun heroStatusDetail(nowMillis: Long = currentTimeMillis()): String = when (phase(nowMillis)) {
+        HoyolandPhase.UPCOMING, HoyolandPhase.TOMORROW -> "${dayTabLabel(startYmd)} 개막 · ${dayCount}일간"
+        HoyolandPhase.TODAY, HoyolandPhase.ONGOING -> "${dayOrdinal(nowMillis)}일차 · ${dayTabLabel(todayEventYmd(nowMillis))}"
+        HoyolandPhase.ENDED -> periodNoYearLabel
+        HoyolandPhase.TBA -> ""
+    }
+
+    /** 상태 줄 날 막대에서 채울 칸 — 개막 전 · 일정 미정 0, 진행 중 오늘까지, 종료 전부. */
+    fun heroDaysFilled(nowMillis: Long = currentTimeMillis()): Int = when (phase(nowMillis)) {
+        HoyolandPhase.TODAY, HoyolandPhase.ONGOING -> dayOrdinal(nowMillis)
+        HoyolandPhase.ENDED -> dayCount
+        else -> 0
+    }
+
+    /**
+     * 상태 줄 날 막대 칸 수 — 하루 한 칸. 일정 미정이거나 6일을 넘는 행사는 0(막대를 숨긴다 —
+     * 날 수는 보조 글자 「N일간」 · 「N일차」가 이미 말한다, 12/1 Mia). 상세 · 게임정보 탭 섹션 · 홈이 같이 쓴다.
+     */
+    fun heroDayCells(nowMillis: Long = currentTimeMillis()): Int =
+        if (phase(nowMillis) == HoyolandPhase.TBA || dayCount > 6) 0 else dayCount
+
+    /** 오늘 다음 무대까지 남은 분. 다음 무대가 없거나 시각을 못 읽으면 -1. */
+    @OptIn(ExperimentalTime::class)
+    fun minutesUntilNextStage(nowMillis: Long = currentTimeMillis()): Int {
+        val next = nextStageSlot(nowMillis) ?: return -1
+        val start = minutesOfDay(next.slot.time) ?: return -1
+        val now = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(HoyolandTimeZone)
+        return (start - (now.hour * 60 + now.minute)).coerceAtLeast(0)
+    }
+
+    /** 다음 무대 **그다음** 편(「이후 18:00」) — 다음 무대와 시작 시각이 다른 첫 편(메인 · 서브 동시 편은 건너뜀). 없으면 null. */
+    fun stageSlotAfterNext(nowMillis: Long = currentTimeMillis()): StageSlot? {
+        val upcoming = upcomingByTime(nowMillis)
+        val first = upcoming.firstOrNull()?.let { minutesOfDay(it.slot.time) } ?: return null
+        return upcoming.firstOrNull { minutesOfDay(it.slot.time) != first }
+    }
+
+    /**
+     * 다음 무대까지의 표기 — 히어로 큰 숫자 · 단위와 떠 있는 바 키커(27.60.0 QA).
+     * 60분 미만이면 「40 분 뒤 다음 무대」 · 「다음 무대 · 40분 뒤」, 그 이상(무대 사이 · 아침 첫 무대 전)이면
+     * 시각 「09:00 다음 무대」 · 「다음 무대 · 09:00」. 다음 무대가 없으면 null.
+     */
+    fun nextStageWait(nowMillis: Long = currentTimeMillis()): HoyolandNextStageWait? {
+        val next = nextStageSlot(nowMillis) ?: return null
+        val wait = minutesUntilNextStage(nowMillis)
+        if (wait < 0) return null
+        if (wait < NEXT_STAGE_CLOCK_MIN) return HoyolandNextStageWait(next, "$wait", "분 뒤 다음 무대", "다음 무대 · ${wait}분 뒤")
+        val clock = hhmm(minutesOfDay(next.slot.time) ?: return null)
+        return HoyolandNextStageWait(next, clock, "다음 무대", "다음 무대 · $clock")
+    }
+
+    /** 예매 오픈 짧은 표기 — 「9.14(화) 19:00」(날짜는 히어로 「10.1(금)」과 같은 꼴, 시각은 [HoyolandTicket.openLabel] 에서). 오픈일이 없으면 "". */
+    fun ticketOpenShortLabel(): String {
+        if (ticket.openYmd.isBlank()) return ""
+        val time = HHMM_ANY.find(ticket.openLabel)?.value
+        val date = dayTabLabel(ticket.openYmd)
+        return if (time == null) date else "$date $time"
+    }
+
+    /** 지금 파는 중인가 — 상태가 판매 중이거나, 오픈 예정인데 오픈 시각이 지났다(어드민이 상태를 늦게 바꾼다). */
+    fun isTicketOnSaleNow(nowMillis: Long = currentTimeMillis()): Boolean = when (ticket.status) {
+        HoyolandTicketStatus.ON_SALE -> true
+        HoyolandTicketStatus.ANNOUNCED -> ticketSaleStartMillis().let { it in 1..nowMillis }
+        else -> false
+    }
+
+    /**
+     * 판매 중으로 넘어가는 시각 — 오픈 표기에 「HH:mm」 이 있으면 그 시각(분까지), 없으면 [HoyolandTicket.openHour] 정각.
+     * 오픈일을 못 읽으면 0. 알림 예약이 읽는 [ticketOpenMillis] 는 그대로 둔다(표기 파싱에 알림을 걸지 않는다).
+     */
+    private fun ticketSaleStartMillis(): Long {
+        val date = runCatching { LocalDate.parse(ticket.openYmd) }.getOrNull() ?: return 0L
+        val labelMin = HHMM_ANY.find(ticket.openLabel)?.value?.let { minutesOfDay(it) }?.takeIf { it < 24 * 60 }
+        return if (labelMin != null) millisAt(date, 0).let { if (it == 0L) 0L else it + labelMin * 60_000L }
+        else millisAt(date, ticket.openHour)
+    }
+
+    /**
+     * 떠 있는 바의 예매 칸(개막 전) — 키커 · 제목 · 버튼 켜짐(27.60.0 QA).
+     * 판매 중 「예매 · 판매 중」/ 예매처(없으면 「예매하기」) · 켜짐 — 예매 주소가 비면 「예매처 준비 중」 · 꺼짐.
+     * 오픈 예정 「예매 · N일 뒤」/「9.14(화) 19:00 오픈」, 미정 「예매」/「일정 미정」, 매진 「예매」/「매진」 — 판매 중이 아니면 꺼짐.
+     */
+    fun ticketBar(nowMillis: Long = currentTimeMillis()): HoyolandTicketBar {
+        if (isTicketOnSaleNow(nowMillis)) {
+            if (ticket.url.isBlank()) return HoyolandTicketBar("예매 · 판매 중", "예매처 준비 중", false)
+            return HoyolandTicketBar("예매 · 판매 중", ticket.vendor.ifBlank { "예매하기" }, enabled = true)
+        }
+        return when (ticket.status) {
+            HoyolandTicketStatus.SOLD_OUT -> HoyolandTicketBar("예매", "매진", false)
+            HoyolandTicketStatus.UNDECIDED -> HoyolandTicketBar("예매", "일정 미정", false)
+            else -> {
+                val days = daysUntilTicketOpen(nowMillis)
+                val open = ticketOpenShortLabel().ifBlank { ticket.openLabel }
+                HoyolandTicketBar(
+                    if (days > 0) "예매 · ${days}일 뒤" else "예매",
+                    if (open.isNotBlank()) "$open 오픈" else ticket.statusLabel,
+                    false,
+                )
+            }
+        }
+    }
+
+    /** 그날 내 입장 — "B조 10:30"(시각을 모르면 "B조"). 안 가는 날 · 조 편성이 없으면 빈 문자열. */
+    fun entryGroupTime(entry: HoyolandEntry, ymd: String): String {
+        if (!hasEntryGroups) return ""
+        val group = entry.groupOn(ymd)
+        if (group.isBlank()) return ""
+        val time = entryTimeOf(group)
+        return if (time.isBlank()) "${group}조" else "${group}조 $time"
+    }
+
+    /** 예매 오픈까지 남은 일수. 오픈일이 없거나 오늘 · 지났으면 0. */
+    fun daysUntilTicketOpen(nowMillis: Long = currentTimeMillis()): Int {
+        val open = runCatching { LocalDate.parse(ticket.openYmd) }.getOrNull() ?: return 0
+        return today(nowMillis).daysUntil(open).coerceAtLeast(0)
     }
 
     /** 지금 무대에 올라 있는 게임. 없으면 빈 문자열(행사 전·쉬는 시간·편성 미공개). */
@@ -995,5 +1133,11 @@ data class HoyolandEvent(
 
         /** 문자열 맨 앞의 "H:mm"/"HH:mm". */
         private val HHMM = Regex("^(\\d{1,2}):(\\d{2})")
+
+        /** 문장 속 아무 자리의 "HH:mm" — 예매 오픈 표기("9월 14일(화) 19:00")에서 시각만 꺼낸다. */
+        private val HHMM_ANY = Regex("""\d{1,2}:\d{2}""")
+
+        /** 다음 무대까지 이 분 이상이면 남은 분 대신 시각으로 적는다([nextStageWait]). */
+        const val NEXT_STAGE_CLOCK_MIN = 60
     }
 }

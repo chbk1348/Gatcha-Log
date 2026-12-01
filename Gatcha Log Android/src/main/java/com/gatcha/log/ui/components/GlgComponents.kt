@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,6 +45,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
@@ -181,7 +187,7 @@ fun GlgScreenHeader(
 /**
  * 헤더 요소가 **합친 캡슐 안**에 놓였는가 — 그때 원 버튼 · 묶음 · 알약은 자기 면을 그리지 않고 칸으로만 선다.
  * [Trail] 은 캡슐 오른쪽 액션 자리라 요소마다 **앞에 세로선**을 하나 긋는다(버튼마다 선 — 묶음 캡슐의 「칸 사이마다 세로선」과
- * 같은 규칙, iOS 18 과 같게 10/15). [Lead] 는 캡슐 왼쪽(탭 헤더의 leading)이라 앞 선이 없다.
+ * 같은 규칙, 10/15 · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거). [Lead] 는 캡슐 왼쪽(탭 헤더의 leading)이라 앞 선이 없다.
  */
 internal enum class GlgHeaderMerge { None, Lead, Trail }
 
@@ -206,7 +212,7 @@ private enum class GlgHeaderMergeSlot { Left, LeftFinal, Right, Merged, Back, Ba
  * 하위 페이지 헤더 한 줄 — 평소엔 왼쪽 [‹ | 제목] 캡슐(남은 폭 · 제목 말줄임) + 오른쪽 액션.
  * 왼쪽 캡슐의 본래 폭 + 48 + 액션 폭이 줄 폭을 넘으면(둘 사이가 요소 하나보다 좁아지면) **캡슐 하나**로 그린다 —
  * [‹ 칸 | 14 · 제목(남은 폭 · 말줄임) · 16 | 세로선 · 액션 | 세로선 · 액션 …] + 오른쪽 안쪽 4 — 묶음 액션은 그 안의 칸마다 선.
- * iOS 18 `GldsPageHeader18` 과 같은 규칙.
+ * 예전 iOS 18 `GldsPageHeader18` 과 같은 규칙(iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
  */
 @Composable
 private fun GlgHeaderMergeRow(
@@ -287,6 +293,8 @@ private fun GlgHeaderMergedCapsule(
             .fillMaxWidth()
             .height(GlgHeaderElementHeight)
             .glgHeaderSurface(fill = background)
+            // 면이 터치를 받는다 — 여백 · 세로선 자리를 누르면 뒤 목록이 눌렸다(M3 Surface 와 같은 차단, 11/30). 빈 블록이라 안쪽 칸 클릭은 그대로다.
+            .pointerInput(Unit) {}
             .padding(end = GlgHeaderGroupInset),
     ) { c ->
         val back = subcompose(GlgHeaderMergeSlot.Back, backCell).map { it.measure(Constraints()) }
@@ -334,6 +342,8 @@ fun GlgHeaderTitlePill(title: String, modifier: Modifier = Modifier) {
         modifier
             .height(GlgHeaderElementHeight)
             .glgHeaderSurface()
+            // 면이 터치를 받는다 — 여백 · 세로선 자리를 누르면 뒤 목록이 눌렸다(M3 Surface 와 같은 차단, 11/30). 빈 블록이라 안쪽 칸 클릭은 그대로다.
+            .pointerInput(Unit) {}
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -359,6 +369,9 @@ fun GlgHeaderTitlePill(title: String, modifier: Modifier = Modifier) {
  *
  * [selected] 면 [color] 로 채우고 글자를 희게 뒤집는다 — 지금 무엇에 좁혀져 있는지가
  * 색만으로 읽혀서 따로 표식을 붙일 필요가 없다. 고르지 않은 상태는 흰 면 · 본문색이라 [color] 를 쓰지 않는다(C, 10/15).
+ *
+ * [background] · [tint] 는 색이 깔린 히어로 위에서만(엔드콘텐츠 게임 선택, 27.60.0) — 고르지 않은 알약의 면과 글자색.
+ * [GlgCircleIconButton] 의 `background` · `tint` 와 같은 규칙이다. null 이면 흰 면 · 본문색.
  */
 @Composable
 fun GlgHeaderDropdownPill(
@@ -366,8 +379,11 @@ fun GlgHeaderDropdownPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     color: Color = LocalAccent.current,
+    background: Color? = null,
+    tint: Color? = null,
     onClick: () -> Unit,
 ) {
+    val fg = tint ?: TextPrimary
     // 합친 헤더 캡슐 안이면 고르지 않은 알약은 면 없이 글자만, 고른 알약은 그림자 없이 색 면만.
     GlgMergeTrailDivider {
     val merged = LocalGlgHeaderMerged.current != GlgHeaderMerge.None
@@ -379,7 +395,7 @@ fun GlgHeaderDropdownPill(
                     selected && merged -> Modifier.background(color, GlgHeaderCapsule)
                     selected -> Modifier.dropShadow(GlgHeaderCapsule, LiftShadow).background(color, GlgHeaderCapsule)
                     merged -> Modifier
-                    else -> Modifier.glgHeaderSurface()
+                    else -> Modifier.glgHeaderSurface(fill = background)
                 }
             )
             .clickable { onClick() }
@@ -388,15 +404,38 @@ fun GlgHeaderDropdownPill(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 줄 상자를 글자에 맞춘다 — 기본 Text 는 폰트 패딩 때문에 고정 높이 안에서 아래로 처진다.
-        GlgBadgeText(label, 15.sp, if (selected) Color.White else TextPrimary)
-        Spacer(Modifier.width(5.dp))
-        Text(
-            "▾",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Black,
-            color = if (selected) Color.White.copy(alpha = 0.9f) else TextPrimary.copy(alpha = 0.75f),
+        GlgBadgeText(label, 15.sp, if (selected) Color.White else fg)
+        // 펼침 표시는 GLDS 칩 dropdown 과 같은 셰브론 18 · 간격 4(글자 「▾」 를 걷었다).
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Default.KeyboardArrowDown, null,
+            tint = if (selected) Color.White.copy(alpha = 0.9f) else fg.copy(alpha = 0.75f),
+            modifier = Modifier.size(18.dp),
         )
     }
+    }
+}
+
+/**
+ * 헤더 우측의 **글자 버튼**(알림 「모두 지우기」, 12/1) — [GlgHeaderTitlePill] · [GlgHeaderDropdownPill] 과 같은 틀
+ * (높이 [GlgHeaderElementHeight] · 캡슐 · [glgHeaderSurface] · 좌우 16). 글자 13 SemiBold [TextSecondary], 누르면 0.95 배.
+ * iOS 는 툴바 글자 버튼(13 SemiBold textSecondary)이 같은 자리다.
+ */
+@Composable
+fun GlgHeaderTextButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, label = "headerTextScale")
+    Box(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .height(GlgHeaderElementHeight)
+            .glgHeaderSurface()
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, maxLines = 1)
     }
 }
 
@@ -437,7 +476,12 @@ private val GlgHeaderGroupInset = 4.dp
  */
 internal fun Modifier.glgHeaderSurface(shape: Shape = GlgHeaderCapsule, fill: Color? = null): Modifier =
     if (fill != null) this.background(fill, shape)
-    else this.dropShadow(shape, LiftShadow).background(Color.White, shape).border(1.dp, DividerColor, shape)
+    else this.dropShadow(shape, LiftShadow).background(Color.White, shape)
+        // border() 는 내용 뒤에 그려 걸친 배지를 덮는다 — 테두리를 내용보다 먼저(배지 아래에) 그린다.
+        .drawBehind {
+            val w = 1.dp.toPx()
+            inset(w / 2) { drawOutline(shape.createOutline(size, layoutDirection, this), DividerColor, style = Stroke(w)) }
+        }
 
 private enum class GlgHeaderGroupSlot { Items, Dividers }
 
@@ -466,7 +510,8 @@ fun GlgHeaderButtonGroup(
     SubcomposeLayout(
         modifier
             .height(GlgHeaderElementHeight)
-            .then(if (merged) Modifier else Modifier.glgHeaderSurface(fill = background).padding(contentPadding)),
+            // 면이 터치를 받는다 — 여백 · 세로선 자리를 누르면 뒤 목록이 눌렸다(M3 Surface 와 같은 차단, 11/30). 빈 블록이라 안쪽 칸 클릭은 그대로다.
+            .then(if (merged) Modifier else Modifier.glgHeaderSurface(fill = background).pointerInput(Unit) {}.padding(contentPadding)),
     ) { constraints ->
         val items = subcompose(GlgHeaderGroupSlot.Items, content)
         val dividers = subcompose(GlgHeaderGroupSlot.Dividers) {
@@ -751,7 +796,7 @@ fun GlgTabHeader(
     leading: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    // 제목 없는 탭 헤더도 왼쪽 묶음과 오른쪽 액션 사이가 48 보다 좁아지면 캡슐 하나로 합친다(10/15 — iOS 18 과 같게).
+    // 제목 없는 탭 헤더도 왼쪽 묶음과 오른쪽 액션 사이가 48 보다 좁아지면 캡슐 하나로 합친다(10/15 · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
     if (title.isEmpty()) {
         GlgTabHeaderMergeRow(leading, actions, modifier.fillMaxWidth().height(GlgTabHeaderHeight).padding(top = 12.dp, bottom = GlgTabHeaderBottom))
         return
@@ -810,7 +855,8 @@ private fun GlgTabHeaderMergeRow(
         } else {
             val merged = subcompose(GlgTabMergeSlot.Merged) {
                 Row(
-                    Modifier.height(GlgHeaderElementHeight).glgHeaderSurface().padding(horizontal = GlgHeaderGroupInset),
+                    // 면이 터치를 받는다(뒤 목록으로 새지 않게, 11/30).
+                    Modifier.height(GlgHeaderElementHeight).glgHeaderSurface().pointerInput(Unit) {}.padding(horizontal = GlgHeaderGroupInset),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompositionLocalProvider(LocalGlgHeaderMerged provides GlgHeaderMerge.Lead) { leading() }
@@ -887,11 +933,14 @@ fun GlgChip(
 }
 
 // D 칩 토큰 — idle 아웃라인/글자색. (칩 규격을 따르는 다른 버튼도 참조하도록 internal)
-/** GLDS 탭 한 칸 높이 — 32 → 40(GLDS 2.1 · 10/15 탭 시안 C). 누름 영역을 넓혔다. */
-private val GlgSegmentHeight = 40.dp
+/**
+ * GLDS 탭 한 칸 높이 — 32 → 40(GLDS 2.1 · 10/15 탭 시안 C). 누름 영역을 넓혔다.
+ * 11/29 Thin: 40 → 28(트랙 46 → 34), 사용자 지시. 같은 날 실기기 확인 뒤 34(트랙 40)로 다시 올렸다. 누름 영역 = 칸(34).
+ */
+private val GlgSegmentHeight = 34.dp
 
-/** 둘째 줄(요일)이 붙는 칸 높이 — 두 줄이 눌리지 않게 값을 못 박는다(46 → 52). */
-private val GlgSegmentHeightTwoLine = 52.dp
+/** 둘째 줄(요일)이 붙는 칸 높이 — 두 줄이 눌리지 않게 값을 못 박는다(46 → 52). 11/29 Thin: 52 → 40(트랙 46) → 같은 날 46(트랙 52)으로 재조정, 사용자 지시. */
+private val GlgSegmentHeightTwoLine = 46.dp
 
 /** GLDS 탭 트랙 — 섹션 사이 띠와 같은 #F2F4F6. */
 private val GldsTabsTrack = Color(0xFFF2F4F6)
@@ -915,6 +964,9 @@ private val GldsTabsSubText = Color(0xFF8A9491)
  * 트랙 #F2F4F6 · 반경 14 · 안쪽 3 · 칸 40(서브라벨 52) · 알약은 헤더 · 툴바와 같은 흰 면([glgHeaderSurface] 의 면 ·
  * 안쪽 1 [DividerColor] · [LiftShadow]) 반경 11 · 라벨 14(선택 Bold 짙은 강조색, 아니면 SemiBold #6C727A) · 서브 12.
  * 2.0 의 Primary(흰 트랙 + 강조색 알약) · Neutral(회색 트랙 + 흰 알약) 둘을 **규칙 하나로 합쳤다**(10/15 지시).
+ * **11/29 Thin**(사용자 지시) — 칸 40 → 28 · 트랙 46 → 34(서브라벨 칸 52 → 40 · 트랙 46) · 반경 14/11 → 12/9(알약 = 트랙 − 안쪽 3).
+ * 같은 날 실기기 확인 뒤 칸 34 · 트랙 40(서브라벨 칸 46 · 트랙 52) · 반경 14/11 로 재조정(사용자 지시).
+ * 크기 인자를 두지 않고 앱 전체 값을 바꿨다. 라벨 · 알약 면 · 그림자는 그대로.
  */
 @Composable
 fun GldsTabs(
@@ -1117,11 +1169,12 @@ fun GlgCircleIconButton(
                 .then(if (enabled) Modifier.clickable { onClick() } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            // 못 누르는 헤더 버튼은 35% 로 흐린다 — iOS 18 헤더와 같은 값(10/15).
+            // 못 누르는 헤더 버튼은 35% 로 흐린다(10/15 · iOS 대응 없음 — 27.60.0 에 iOS 18 헤더 제거).
             Box(Modifier.alpha(if (enabled || loading) 1f else 0.35f)) { GlgHeaderIcon(icon, contentDescription, fg, GlgHeaderIconSize, loading) }
         }
         if (badgeCount > 0) {
-            GlgHeaderBadge(badgeCount, Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+            // 묶음 칸([GlgHeaderGroupItem])과 같은 5 · 5 걸침(GLDS 「숫자 배지」).
+            GlgHeaderBadge(badgeCount, Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp))
         }
     }
     }
@@ -1192,6 +1245,8 @@ fun GlgDropdownMenu(
     // 자리 — **앵커 아래 6**, 왼쪽(alignEnd 면 오른쪽) 끝에 맞춘다. 그림자 여백(GlgMenuShadowPad)만큼 창이 커서 그만큼 되돌린다.
     // 예전엔 Popup(alignment = TopStart) 라 앵커의 **윗변**에 맞춰 떠서 메뉴가 버튼 · 칩을 덮었다(10/15 보유 캐릭터 헤더에서 드러남).
     // 아래 자리가 모자라면 앵커 위로 띄운다. 좌우는 화면 안으로 당긴다.
+    // 위로 열렸는지 — 펼침 원점을 앵커 쪽(아래)으로 돌린다(11/30 지출 필터 바). 자리 계산 때 정해진다.
+    val openedAbove = remember { mutableStateOf(false) }
     val positionProvider = remember(alignEnd, density) {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
@@ -1207,6 +1262,7 @@ fun GlgDropdownMenu(
                 val below = anchorBounds.bottom + gap - pad
                 val above = anchorBounds.top - gap - popupContentSize.height + pad
                 val y = if (below + popupContentSize.height <= windowSize.height || above < 0) below else above
+                openedAbove.value = y != below
                 return IntOffset(x, y)
             }
         }
@@ -1216,7 +1272,7 @@ fun GlgDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
-        // 등장/퇴장 모션 — 앵커 쪽(위)에서 펼쳐지듯 스케일 + 페이드(닫힐 땐 역재생).
+        // 등장/퇴장 모션 — 앵커 쪽(아래로 열리면 위, 위로 열리면 아래)에서 펼쳐지듯 스케일 + 페이드(닫힐 땐 역재생).
         val transition = updateTransition(visibleState, label = "glgMenu")
         val scale by transition.animateFloat(transitionSpec = { glgShortSpec() }, label = "scale") { if (it) 1f else 0.92f }
         val alpha by transition.animateFloat(transitionSpec = { glgShortSpec() }, label = "alpha") { if (it) 1f else 0f }
@@ -1246,7 +1302,7 @@ fun GlgDropdownMenu(
                 modifier = modifier
                     .graphicsLayer {
                         scaleX = scale; scaleY = scale; this.alpha = alpha
-                        transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
+                        transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, if (openedAbove.value) 1f else 0f)
                         shadowElevation = GlgMenuElevation.toPx()
                         shape = GlgMenuShape
                         clip = false
@@ -1334,18 +1390,6 @@ fun GlgDropdownItem(
             modifier = Modifier.weight(1f).padding(vertical = 12.dp),
         )
     }
-}
-
-/**
- * 드롭다운 안의 **묶음 머리** — 한 메뉴에서 축 여럿을 고를 때(보유 캐릭터 필터의 등급 · 속성 · 운명의 길).
- * 12 SemiBold #6C727A · 좌우 16 · 위 12 · 아래 4. 누르지 않는 글자(10/15 사용자 결정 「메뉴 하나 + 묶음 머리」).
- */
-@Composable
-fun GlgDropdownSectionHeader(text: String) {
-    Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
 }
 
 /** 라디오 원 · 체크 상자 20 — 고르면 강조색 면 + 흰 점 8 · 흰 체크 14, 아니면 1.5 #C8CBD3 테두리. */

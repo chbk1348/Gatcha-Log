@@ -115,6 +115,76 @@ fun maxLevelOf(gameKey: String): Int = when (gameKey) {
 /** 돌파 단계 수 — 원신 운명의 자리 · 스타레일 성혼 · 젠레스 형상 시네마가 모두 여섯이다. */
 const val RANK_STEPS = 6
 
+/** 보유 캐릭터 줄의 돌파 눈금 켜진 칸 수(숫자도 이 값) — 비공개(rank -1)는 0, 넘치면 [RANK_STEPS]. */
+fun rankTicks(rank: Int): Int = rank.coerceIn(0, RANK_STEPS)
+
+/** 풀돌파(운명의 자리 · 성혼 · 형상 시네마 6) — 눈금 금색 · 「풀돌」 뱃지 · 초상 금테의 판정은 이것 하나(12/1). 비공개(-1)는 아니다. */
+fun isFullRank(rank: Int): Boolean = rankTicks(rank) >= RANK_STEPS
+
+/** 풀돌파 뱃지 글자 — 특별 · 소속 뱃지 다음에 붙는다. */
+const val FULL_RANK_BADGE = "풀돌"
+
+/** 목록 초상 빛 연출 대상 — 풀돌파 중 5성 · S급만(4성 · A급 풀돌파는 테 · 뱃지 · 눈금만). */
+fun hasFullRankShine(rarity: Int, rank: Int): Boolean = rarity >= 5 && isFullRank(rank)
+
+/** 보유 캐릭터 줄 둘째 줄 「물 · 5성」(젠레스 「얼음 · S급」) — 속성이 비었거나 모르는 등급이면 그 칸만 뺀다. */
+fun rosterMeta(gameKey: String, char: EnkaChar): String =
+    listOf(char.element, rarityShort(gameKey, char.rarity)).filter { it.isNotBlank() }.joinToString(" · ")
+
+/** 보유 캐릭터 목록의 등급 섹션 하나 — 머리는 `rarityShort(game, rarity)` · 「N명」. */
+data class RosterGroup(val rarity: Int, val chars: List<EnkaChar>)
+
+/**
+ * 보유 캐릭터 목록을 등급 섹션으로 묶는다(시안 F, 11/30) — 등급 내림차순(5 → 4 → 3), 같은 등급 안은 받은 순서 그대로.
+ * 빈 등급은 섹션이 없다. 필터 · 검색을 거친 목록에 건다(한 등급만 남으면 섹션 하나).
+ * 같은 id 가 두 번 오면 첫 번째만 남긴다 — 목록 키(id)가 겹치면 Android LazyColumn 이 멈춘다.
+ */
+fun rosterGroups(chars: List<EnkaChar>): List<RosterGroup> =
+    chars.distinctBy { it.id }.groupBy { it.rarity }.entries.sortedByDescending { it.key }.map { RosterGroup(it.key, it.value) }
+
+/** 보유 캐릭터 정렬(필터 시트 B, 11/30) — 등급순(기본, 등급 섹션) · 돌파순 · 기본순(응답 순서). 시트의 칩 순서도 이 순서다. */
+enum class RosterSort { RARITY, RANK, ORIGINAL }
+
+/** 정렬 칩 이름 — 돌파순은 게임이 부르는 이름에 「순」(운명의 자리순 · 성혼순 · 형상 시네마순). */
+fun rosterSortLabel(gameKey: String, sort: RosterSort): String = when (sort) {
+    RosterSort.RARITY -> "등급순"
+    RosterSort.RANK -> rankTitle(gameKey) + "순"
+    RosterSort.ORIGINAL -> "기본순"
+}
+
+/** 저장된 정렬 이름 → 정렬. 없거나 모르는 값은 등급순(예전 동작). */
+fun rosterSortOf(name: String?): RosterSort = RosterSort.entries.firstOrNull { it.name == name } ?: RosterSort.RARITY
+
+/**
+ * 보유 캐릭터 필터 — 등급(0=전체) · 속성("" =전체) · 운명의 길("" =전체) · 이름(공백 무시, 대소문자 무시).
+ * 같은 id 는 첫 번째만 — 필터 시트 「N명 보기」의 N 이 목록에 보이는 줄 수와 같아야 한다.
+ */
+fun rosterFilter(chars: List<EnkaChar>, rarity: Int, element: String, path: String, query: String): List<EnkaChar> {
+    val q = query.trim()
+    return chars.filter {
+        (rarity == 0 || it.rarity == rarity) &&
+            (element.isBlank() || it.element == element) &&
+            (path.isBlank() || it.path == path) &&
+            (q.isBlank() || it.name.contains(q, ignoreCase = true))
+    }.distinctBy { it.id }
+}
+
+/**
+ * 정렬에 맞춘 목록 묶음. 등급순은 [rosterGroups](등급 섹션), 그 밖은 **머리 없는 묶음 하나**(rarity 0 — 화면은 머리 · 띠를 그리지 않는다).
+ * 돌파순: 돌파 내림차순(비공개 -1 은 0 뒤 맨 끝) → 등급 내림차순 → 레벨 내림차순 → 응답 순서. 기본순: 응답 순서 그대로.
+ * 같은 id 는 첫 번째만 남긴다(목록 키 겹침 방지). 빈 목록이면 묶음이 없다.
+ */
+fun rosterSections(chars: List<EnkaChar>, sort: RosterSort): List<RosterGroup> {
+    if (sort == RosterSort.RARITY) return rosterGroups(chars)
+    val unique = chars.distinctBy { it.id }
+    if (unique.isEmpty()) return emptyList()
+    // sortedWith 는 안정 정렬이라 마지막 동점은 응답 순서로 남는다.
+    val ordered = if (sort == RosterSort.RANK) {
+        unique.sortedWith(compareByDescending<EnkaChar> { it.rank }.thenByDescending { it.rarity }.thenByDescending { it.level })
+    } else unique
+    return listOf(RosterGroup(0, ordered))
+}
+
 /** 정련 눈금 칸 수 — 원신 R1~R5 · 스타레일 중첩 1~5 · 젠레스 1~5 로 모두 다섯이다. */
 const val REFINE_TICKS = 5
 
@@ -145,4 +215,65 @@ fun relicTerm(gameKey: String): String = when (gameKey) {
     "genshin" -> "성유물"
     "zzz" -> "드라이브 디스크"
     else -> "유물"
+}
+
+// ═══ 캐릭터 상세 B안(히어로 + 탭, 11/30) ═══
+
+/** 캐릭터 상세 탭 — 칸 순서도 이 순서. 기본은 장비이고, 고른 탭은 앱 실행 중에만 기억한다(저장 안 함). */
+enum class CharTab { STATS, EQUIP, RANK }
+
+/** 탭 이름 — 셋째 칸은 게임이 부르는 돌파 이름(운명의 자리 · 성혼 · 형상 시네마). */
+fun charTabLabel(gameKey: String, tab: CharTab): String = when (tab) {
+    CharTab.STATS -> "스탯"
+    CharTab.EQUIP -> "장비"
+    CharTab.RANK -> rankTitle(gameKey)
+}
+
+/**
+ * 히어로 메타 줄 — 「물 · 5성 · Lv.90」, 스타레일 「화염 · 5성 · 파멸 · Lv.80」, 젠레스 「서리 · S급 · 이상 · Lv.60」.
+ * 운명의 길 · 직업은 등급 뒤. 빈 칸은 뺀다.
+ */
+fun heroMeta(gameKey: String, char: EnkaChar): String =
+    listOf(char.element, rarityShort(gameKey, char.rarity), char.path.ifBlank { char.specialty }, "Lv.${char.level}")
+        .filter { it.isNotBlank() }.joinToString(" · ")
+
+/** 히어로 뱃지 하나 — [specialBadge] 우선, 없으면 소속(젠레스는 응답의 camp, 원신 · 스타레일은 도감에서 온 [camp]). 없으면 null. */
+fun heroBadge(gameKey: String, char: EnkaChar, camp: String?): String? =
+    specialBadge(gameKey, char) ?: char.camp.ifBlank { camp.orEmpty() }.ifBlank { null }
+
+/** 히어로 돌파 줄 「운명의 자리 2 / 6」 — 비공개(rank -1)는 0. */
+fun rankLine(gameKey: String, rank: Int): String = "${rankTitle(gameKey)} ${rankTicks(rank)} / $RANK_STEPS"
+
+/** 돌파 탭 머리 오른쪽 「2 / 6 개방」. */
+fun rankOpenLabel(rank: Int): String = "${rankTicks(rank)} / $RANK_STEPS 개방"
+
+/** 정련 표기 — 원신 「재련 5」 · 스타레일 「중첩 5」 · 젠레스 「R5」. */
+fun refineLabel(gameKey: String, refinement: Int): String = when (gameKey) {
+    "genshin" -> "재련 $refinement"
+    "zzz" -> "R$refinement"
+    else -> "중첩 $refinement"
+}
+
+/** 무기 메타 「Lv.90 · 재련 5」 — 정련 단계가 없으면(0) 레벨만. */
+fun weaponMeta(gameKey: String, weapon: EnkaWeapon): String =
+    if (weapon.refinement > 0) "Lv.${weapon.level} · ${refineLabel(gameKey, weapon.refinement)}" else "Lv.${weapon.level}"
+
+/** 세트 요약 — 「황금 극단 4세트」, 둘이면 「A 2세트 · B 2세트」. 없으면 빈 문자열(화면은 비운다). */
+fun setSummary(sets: List<EnkaSet>): String = sets.joinToString(" · ") { "${it.name} ${it.count}세트" }
+
+/** 세트 효과 줄의 뱃지 — 스타레일 차원계 장신구 세트에만 「장신구」(11/30). 유물 세트 · 다른 게임은 null. */
+fun setKindBadge(set: EnkaSet): String? = set.kind.takeIf { it == "장신구" }
+
+/** 무기 없음 안내. */
+fun noWeaponText(gameKey: String): String = when (gameKey) {
+    "genshin" -> "무기를 장착하지 않았어요"
+    "zzz" -> "W-엔진을 장착하지 않았어요"
+    else -> "광추를 장착하지 않았어요"
+}
+
+/** 유물 0장 안내 — 히어로 점수 라벨과 장비 탭이 같은 말을 쓴다. */
+fun noRelicText(gameKey: String): String = when (gameKey) {
+    "genshin" -> "장착한 성유물이 없어요"
+    "zzz" -> "장착한 드라이브 디스크가 없어요"
+    else -> "장착한 유물이 없어요"
 }
