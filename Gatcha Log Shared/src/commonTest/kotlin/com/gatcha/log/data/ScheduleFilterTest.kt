@@ -19,9 +19,25 @@ class ScheduleFilterTest {
     @Test
     fun 메뉴에는_4주_안_일정이나_종료_미정_픽업이_있는_게임만_게임_순서로() {
         val banners = listOf(banner(Game.HSR, 0), banner(Game.GENSHIN, 5))   // 스타레일은 종료 미정
-        val events = listOf(event(Game.ZZZ, 60))                              // 4주 밖
+        val events = listOf(event(Game.ZZZ, 60))                              // 4주 밖 — 12/01 부터 보드가 4주 뒤 일정 있는 주도 이어 붙여 메뉴에도 든다
         val games = ScheduleLogic.scheduleGames(banners, events, emptyList(), "all", now)
-        assertEquals(listOf(Game.GENSHIN, Game.HSR), games)
+        assertEquals(listOf(Game.GENSHIN, Game.HSR, Game.ZZZ), games)
+    }
+
+    @Test
+    fun 먼_종료일_이벤트도_메뉴에_든다() {
+        // 2099 종료 — 보드와 같은 규칙(앞 4주 + 일정 있는 주)이라 빈 주 수천 개 없이 메뉴에 든다(12/01).
+        val events = listOf(event(Game.GENSHIN, 5), GameEvent(game = Game.ZZZ.displayName, name = "z", endMillis = 4_070_908_800_000L))
+        assertEquals(listOf(Game.GENSHIN, Game.ZZZ), ScheduleLogic.scheduleGames(emptyList(), events, emptyList(), "all", now))
+    }
+
+    @Test
+    fun 종료_미정_이벤트도_메뉴와_빈_상태에_든다() {
+        val events = listOf(event(Game.GENSHIN, 3), GameEvent(game = Game.WUWA.displayName, name = "u", endMillis = 0L))
+        assertEquals(listOf(Game.GENSHIN, Game.WUWA), ScheduleLogic.scheduleGames(emptyList(), events, emptyList(), "all", now))
+        val s = ScheduleLogic.sourcesFor(emptyList(), events, emptyList(), Game.WUWA.key)
+        val weeks = buildWeeks(ScheduleLogic.buildSchedule(s.banners, s.events, s.challenges), now)
+        assertFalse(ScheduleLogic.isSelectedEmpty(Game.WUWA.key, weeks, emptyList(), ScheduleLogic.undatedEntries(s.events, s.challenges)))
     }
 
     @Test

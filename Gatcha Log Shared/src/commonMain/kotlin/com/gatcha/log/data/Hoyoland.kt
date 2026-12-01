@@ -668,6 +668,13 @@ data class HoyolandEvent(
         else -> 0
     }
 
+    /**
+     * 상태 줄 날 막대 칸 수 — 하루 한 칸. 일정 미정이거나 6일을 넘는 행사는 0(막대를 숨긴다 —
+     * 날 수는 보조 글자 「N일간」 · 「N일차」가 이미 말한다, 12/1 Mia). 상세 · 게임정보 탭 섹션 · 홈이 같이 쓴다.
+     */
+    fun heroDayCells(nowMillis: Long = currentTimeMillis()): Int =
+        if (phase(nowMillis) == HoyolandPhase.TBA || dayCount > 6) 0 else dayCount
+
     /** 오늘 다음 무대까지 남은 분. 다음 무대가 없거나 시각을 못 읽으면 -1. */
     @OptIn(ExperimentalTime::class)
     fun minutesUntilNextStage(nowMillis: Long = currentTimeMillis()): Int {

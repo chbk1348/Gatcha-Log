@@ -156,3 +156,36 @@ extension View {
         }
     }
 }
+
+/**
+ 앱 시트 틀(필터 시트에서 옮겼다, 11/30) — 흰 면 · 시스템 손잡이 · 모서리 시스템 기본 · 내용 높이에 맞춘 높이.
+ 손잡이가 자리를 차지하지 않아 위 16 으로 Android 손잡이 자리(8 + 4 + 4)를 맞춘다. 아래 28.
+ 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(버튼까지 함께). 보유 캐릭터 필터 · 점수 기준 시트가 같이 쓴다.
+ 12/01 — EnkaCharSection 의 private `EnkaSheetFrame` 을 이름만 바꿔 공용으로 옮겼다(모양 그대로). 게임 일정 상세 시트도 쓴다. Android `GldsBottomSheet`.
+ */
+struct GldsSheetFrame<Content: View>: View {
+    let content: Content
+    @State private var contentHeight: CGFloat = 0
+    @State private var chromeHeight: CGFloat = 0
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 28)
+            // 스크롤 **안쪽** 고유 높이를 잰다 — 바깥(스크롤)에서 재면 시트가 준 높이가 되먹인다(HeaderButton 주석).
+            .glgSheetContentHeight($contentHeight)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .glgSheetChromeHeight($chromeHeight)
+        .presentationDetents([.height(contentHeight + chromeHeight)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(.white)
+    }
+}

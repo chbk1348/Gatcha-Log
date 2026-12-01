@@ -1044,6 +1044,10 @@ class GatchaRepository(
             startMillis = o.optLong("startMillis", 0L),
             // 옛 캐시엔 없다 → 빈 목록, 일정 줄이 글자 부제로 폴백한다.
             rewardItems = readRewardItems(o),
+            // 옛 캐시엔 없다 → 빈 값(시트가 「상세 설명이 없어요」 · 이미지 없음으로 그린다).
+            description = o.optString("description", ""),
+            imageUrl = o.optString("imageUrl", ""),
+            typeName = o.optString("typeName", ""),
         )
     }
 
@@ -1052,6 +1056,7 @@ class GatchaRepository(
             put("game", e.game); put("name", e.name)
             put("endMillis", e.endMillis); put("reward", e.reward)
             put("startMillis", e.startMillis)
+            put("description", e.description); put("imageUrl", e.imageUrl); put("typeName", e.typeName)
             putRewardItems(e.rewardItems)
         }
     }

@@ -100,6 +100,14 @@ class HoyolandDetailTest {
     }
 
     @Test
+    fun 날_막대는_6일까지만() {
+        assertEquals(4, e.heroDayCells(at(1, 12, 0)))
+        assertEquals(6, e.copy(endYmd = "2026-10-07").heroDayCells(at(1, 12, 0)))
+        assertEquals(0, e.copy(endYmd = "2026-10-08").heroDayCells(at(1, 12, 0)), "7일이면 숨김")
+        assertEquals(0, e.copy(startYmd = "", endYmd = "").heroDayCells(at(1, 12, 0)), "일정 미정은 숨김")
+    }
+
+    @Test
     fun 무대_사이_다음_무대까지_분과_그다음_편() {
         val t = at(3, 16, 30)
         assertNull(e.liveStageSlot(t))

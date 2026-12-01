@@ -1,11 +1,9 @@
 package com.gatcha.log.ui.home
 
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketKicker
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketShape
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketStub
-import com.gatcha.log.ui.game.hoyoland.TicketSubText
-import com.gatcha.log.ui.game.hoyoland.hoyolandTicketDeep
-import com.gatcha.log.ui.game.hoyoland.ticketCountdown
+import com.gatcha.log.ui.game.hoyoland.HoyolandHeroBody
+import com.gatcha.log.ui.game.hoyoland.HoyolandHeroScale
+import com.gatcha.log.ui.game.rememberStageNow
+import com.gatcha.log.ui.components.GldsSection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -669,46 +667,25 @@ private fun NewsBody(anni: AnniversaryInfo?, topNews: List<NewsItem>) {
     }
 }
 /**
- * 홈의 호요랜드 — **입장권 배너**.
+ * 홈의 호요랜드 — 일반 홈 섹션(12/1 개편, 시안 「호요랜드 섹션」 H1 · H2).
  *
- * 1년에 한 번 열리는 행사라 다른 카드와 같은 무게로 늘어놓으면 그냥 지나친다. 입장권 모양으로
- * 세워 "표가 있는 행사" 라는 걸 모양으로 먼저 말한다. 주인공은 오른쪽 조각의 **남은 날짜**다.
- *
- * 디자인 정본은 아티팩트 「호요랜드 배너 시안」 C안(2026-09-28 확정) — 부품은 `HoyolandTicket.kt`.
- * 예전 슬레이트 그라데이션 광고 배너를 대체했다. iOS `HoyolandHomeBanner` 와 파리티.
+ * 입장권 면 · 바깥 여백 12 · 강조색 틴트를 걷고 다른 홈 섹션과 같은 틀(위 18 · 좌우 20 · 아래 20)에 둔다.
+ * 머리(회차명 + 「전체 ›」) → 14 → 상세 히어로와 같은 부품([HoyolandHeroBody])을 홈 크기(큰 숫자 26)로.
+ * 공지 · 입장 · 두 칸 · 예매 · 바로가기는 없다. 머리 「전체 ›」 · 본문 누름 → 상세. iOS `HoyolandHomeCard` 와 같은 값.
  */
 @Composable
-fun DashHoyolandCard(event: HoyolandEvent, onTap: () -> Unit) {
-    val deep = hoyolandTicketDeep()
-    val (cap, big) = event.ticketCountdown()
-    // 절취선 위 · 아래 가장자리에 반원 홈.
-    val shape = remember { HoyolandTicketShape { h -> listOf(0f, h) } }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(104.dp)
-            .clip(shape)
-            .clickable { onTap() },
-    ) {
-        Column(
-            // 흰 홈 바탕(10/1)과 구분되게 강조색을 옅게 깐다 — 흰 면이면 표 몸통이 바탕에 묻힌다.
-            Modifier.weight(1f).fillMaxHeight().background(Color.White).background(deep.copy(alpha = 0.08f))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            HoyolandTicketKicker(event.editionLabel, deep)
-            Spacer(Modifier.height(5.dp))
-            Text(
-                event.edition, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                "${event.periodNoYearLabel} · ${event.venueTicketLabel}",
-                fontSize = 13.sp, color = TicketSubText,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+fun DashHoyolandCard(
+    event: HoyolandEvent,
+    /** 지금 시각 — 상세와 같은 분 경계 틱(남은 분 · 진행 막대 · 단계 전환). 홈은 노출 판정과 같은 값을 넘긴다. */
+    now: Long = rememberStageNow(),
+    onTap: () -> Unit,
+) {
+    GldsSection(Modifier.background(Color.White), top = 18.dp) {
+        HomeSectionHeader(event.detailTitle, actionTitle = "전체 ›", onAction = onTap)
+        // 본문만 누름 칸 — 머리 「전체 ›」는 따로(「이번 주 일정」 · 「게임 소식」과 같은 틀, iOS 와 같다 · 12/1 사용자 결정).
+        Column(Modifier.fillMaxWidth().clickable { onTap() }) {
+            Spacer(Modifier.height(14.dp))
+            HoyolandHeroBody(event, now = now, scale = HoyolandHeroScale.Home)
         }
-        HoyolandTicketStub(cap, big, deep)
     }
 }

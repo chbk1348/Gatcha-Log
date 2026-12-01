@@ -55,6 +55,17 @@ struct GiftCodePage: View {
         .toolbar {
             // 직접 입력 — 페이지 아래 섹션에서 헤더 + 버튼으로 옮겼다(10/15). UID 있는 게임이 없으면 교환할 곳이 없어 숨긴다.
             if !games.isEmpty {
+                // 새로고침 — 섹션 제목 옆에서 헤더로 옮겼다(2026-12-01). 게임 정보 탭 헤더와 같은 순서(새로고침 → 그 밖), 모양은 GameInfoView.refreshItem 과 같다.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { store.loadActiveCodes(selected, force: true) } label: {
+                        ZStack {
+                            GLGLineIcon("IconRefresh", label: "새로고침").opacity(store.codesLoading ? 0 : 1)
+                            if store.codesLoading { GldsSpinner(size: 17, lineWidth: 2) }
+                        }
+                    }
+                    .disabled(store.codesLoading)
+                }
+                // 새로고침과 + 사이엔 띄우지 않는다 — iOS 26 이 둘을 글래스 캡슐 하나로 묶는다(Android GlgHeaderButtonGroup 과 같은 구성, 2026-12-01).
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { glgDialogStill { showInput = true } } label: { GLGLineIcon("IconPlus", label: "코드 직접 입력") }
                 }
@@ -95,14 +106,7 @@ struct GiftCodePage: View {
     }
 
     private var activeHeader: some View {
-        HStack {
-            Text("활성 코드 (자동 수집)").font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
-            Spacer()
-            Button { store.loadActiveCodes(selected, force: true) } label: {
-                if store.codesLoading { GldsSpinner(size: 15, lineWidth: 2) }
-                else { Image(systemName: "arrow.clockwise").font(.pretendard(size: 14)).foregroundStyle(accent.primary) }
-            }.buttonStyle(.plain).disabled(store.codesLoading)
-        }
+        Text("활성 코드 (자동 수집)").font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
     }
 
     /// 잘못 가려진 코드를 되살리는 유일한 통로 — 가려진 게 있을 때만 보인다. (Android 파리티)

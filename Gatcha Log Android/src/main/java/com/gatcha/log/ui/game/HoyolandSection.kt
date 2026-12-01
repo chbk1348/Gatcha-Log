@@ -6,12 +6,9 @@ import com.gatcha.log.ui.components.GldsBadgeTone
 import com.gatcha.log.ui.components.GldsHairline
 import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.game.hoyoland.HoyolandListText
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketKicker
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketRule
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketShape
-import com.gatcha.log.ui.game.hoyoland.HoyolandTicketStub
-import com.gatcha.log.ui.game.hoyoland.hoyolandTicketDeep
-import com.gatcha.log.ui.game.hoyoland.ticketCountdown
+import com.gatcha.log.ui.game.hoyoland.HoyolandHeroBody
+import com.gatcha.log.ui.game.hoyoland.HoyolandHeroScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.rememberScrollState
 import com.gatcha.log.ui.theme.toColor
 import androidx.compose.runtime.collectAsState
@@ -54,12 +51,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -199,132 +191,96 @@ private fun rememberHoyolandRefresher(): Triple<HoyolandEvent, Boolean, () -> Un
  *
  * 게임정보 탭과 **같은 로더를 통과시키는 게 요점**이다. 홈이 캐시만 읽고 말면
  * 홈을 먼저 켠 사람은 원격 갱신 전 번들값을 보고, 게임정보 탭을 다녀온 뒤에야 값이 바뀐다.
+ *
+ * 판정은 분 경계 틱([rememberStageNow])으로 다시 한다 — 홈을 켜 둔 채 D-60 · 종료를 넘으면 그 분에 들고 난다(iOS 와 같다).
+ * 같은 화면에서 그 시각을 또 쓰면(홈 섹션 · 일정 배너) [now] 로 하나를 넘겨 틱을 겹쳐 돌리지 않는다.
  */
 @Composable
-fun rememberFeaturedHoyoland(): HoyolandEvent? = rememberHoyolandEvent().takeIf { it.isFeatured() }
+fun rememberFeaturedHoyoland(now: Long = rememberStageNow()): HoyolandEvent? =
+    rememberHoyolandEvent().takeIf { it.isFeatured(now) }
 
 /**
- * 게임정보 탭 요약 섹션 — 「오늘 할 일」 바로 밑(목업 `design_gameinfo_hoyoland_section_mockup.html` A · B 합본).
+ * 게임정보 탭 요약 섹션 — 「오늘 할 일」 바로 밑(12/1 개편, 시안 「호요랜드 섹션」 · Mia 규격).
  *
- * - 위: D-day 타일 + 행사명 · 기간/장소 · 참여 게임 칩(A)
- * - 가운데: **행동이 붙은** 정보 줄 — 예매 → 상세, 장소 → 지도. 행사 중엔 「무대」 줄이 끼어든다(B)
- * - 아래: 시간표 · 굿즈 · 부스 · 푸드로 상세를 거치지 않고 **곧장** 들어가는 바로가기 4칸(A)
+ * - 머리: 회차명(「호요랜드 2026」) + 「전체 보기」 → 상세. 모든 단계가 같다.
+ * - 히어로 덩이: 상세 히어로와 같은 부품([HoyolandHeroBody])을 섹션 크기(큰 숫자 40)로. 누르지 않는다.
+ * - 행동 덩이(헤어라인 아래): 개막 전은 예매 줄 + 바로가기 4칸, 진행 중은 바로가기 4칸. 종료 · 일정 미정은 히어로 덩이로 끝난다.
  *
- * 예전 카드는 일정 · 장소 · 예매 상태 세 줄뿐이라 열어 봐야 뭘 할 수 있는지 보였다. 폐막 뒤에는 한 줄로 줄어든다.
- * 아이콘은 이모지가 아니라 아웃라인 머티리얼 아이콘이다. iOS `HoyolandSection` 과 파리티.
+ * 입장권 면 · 절취선 · 게임 칩 · 비시즌 한 줄은 걷었다(12/1). iOS `HoyolandSection` 과 같은 값.
  *
+ * @param entry 내 입장권 — 개막 전 「내 입장」 · 진행 중 「오늘 입장」 줄이 읽는다(상세와 같은 줄).
  * @param onOpen 열 하위 페이지. [HoyolandSub.None] 이면 상세 페이지.
  */
 @Composable
-fun HoyolandSection(onOpen: (HoyolandSub) -> Unit) {
+fun HoyolandSection(onOpen: (HoyolandSub) -> Unit, entry: HoyolandEntry = HoyolandEntry()) {
     val ctx = LocalContext.current
     val e = rememberHoyolandEvent()
-    val phase = e.phase()
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("호요랜드", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(
-            "전체 보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalAccent.current,   // 섹션 머리 오른쪽 액션 — 13 SemiBold 강조색
-            // 누르는 자리(좌우 6 · 위아래 4)가 글자를 안쪽으로 밀지 않게 6 을 민다 — 글자 끝이 섹션 콘텐츠 끝(좌우 20)에 닿는다.
-            // iPhone 과 같은 자리이고, 「공지·뉴스」 머리의 「더보기」도 여기에 맞춘다(10/7).
-            modifier = Modifier.offset(x = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpen(HoyolandSub.None) }
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-        )
-    }
-    if (phase.isOffSeason) {
-        // 종료 · 일정 미정 — 한 줄로 줄인다. 들어가는 문은 헤더 「전체 보기」 하나다
-        // (「지난 행사 보기」가 같은 곳으로 가는 버튼이라 둘이 겹쳤다).
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Celebration, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("${e.edition} · ${e.statusLabel()}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                // 상단 한 줄 — 어드민 공지 문구, 없으면 일정 미정의 자동 문구. 상세 히어로와 같은 문장([HoyolandEvent.topNotice]).
-                val notice = e.topNotice()
-                if (notice.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    HoyolandListText(notice, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
-                }
-            }
-        }
-        return
-    }
-    // ── 입장권 카드 — 홈 배너와 같은 부품(`HoyolandTicket.kt`). 디자인 정본은 아티팩트
-    // 「호요랜드 배너 시안」 C안(2026-09-28 확정): 머리는 입장권(흰 면 + 짙은 조각), 절취선 아래는
-    // 누르면 할 일이 있는 줄(예매 · 장소)과 바로가기 4칸.
-    val deep = hoyolandTicketDeep()
-    val (cap, big) = e.ticketCountdown()
-    // 머리 104 · 줄 44 · 칸 68 — 시안(116 · 48 · 88)보다 한 단씩 낮췄다. 폰에서 카드 하나가
-    // 한 화면 절반을 넘게 먹었다(2026-09-28 지적).
-    val headHeight = 104.dp
-    // 반원 홈은 머리와 본문이 만나는 **절취선 한가운데** 하나 — 카드 안쪽에 뚫린 구멍이다.
-    // 화면 폭 섹션이라 둥근 모서리 없이(10/1) — 절취선 홈만 남긴다.
-    val shape = remember { HoyolandTicketShape(corner = 0.dp) { listOf(headHeight.toPx()) } }
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color.White)) {
-        // ── 머리 — 남은 날짜가 주인공이다.
-        Row(Modifier.fillMaxWidth().height(headHeight).clickable { onOpen(HoyolandSub.None) }) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.Center,
+    // 지금 시각 — 상세와 같은 분 경계 틱(남은 분 · 진행 막대 · 단계 전환).
+    val now = rememberStageNow()
+    val phase = e.phase(now)
+    GldsSection(
+        title = e.detailTitle,
+        trailing = {
+            Box(
+                Modifier
+                    // 누르는 자리 좌우 6 이 글자를 안쪽으로 밀지 않게 6 을 민다 — 글자 끝이 섹션 콘텐츠 끝(좌우 20)에 닿는다.
+                    // iPhone 과 같은 자리이고, 「공지·뉴스」 머리의 「더보기」도 여기에 맞춘다(10/7).
+                    .offset(x = 6.dp)
+                    // 누름 영역 48 — 머리 줄 높이는 그대로 두고 위아래로만 넓힌다(시안 padding 13 · margin −13).
+                    .layout { measurable, constraints ->
+                        val p = measurable.measure(constraints)
+                        val cut = (p.height - 20.dp.roundToPx()).coerceAtLeast(0)
+                        layout(p.width, p.height - cut) { p.place(0, -cut / 2) }
+                    }
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpen(HoyolandSub.None) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                HoyolandTicketKicker(e.editionLabel, deep)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    e.edition, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (e.lineup.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        e.lineup.take(3).forEach { l ->
-                            val raw = e.stageColor(l.game)
-                            val c = if (raw == 0L) TextSecondary else raw.toColor()
-                            HoyolandMiniChip(e.stageLabel(l.game), c)
-                        }
-                        if (e.lineup.size > 3) HoyolandMiniChip("+${e.lineup.size - 3}", TextSecondary)
+                // 섹션 머리 오른쪽 액션 — 13 SemiBold 짙은 강조색.
+                Text("전체 보기", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalAccentDeep.current)
+            }
+        },
+    ) {
+        HoyolandHeroBody(
+            e, entry,
+            onMap = { openExternalLink(ctx, e.mapUrl, e.mapFallbackUrl) },
+            onOfficial = { openExternalLink(ctx, e.officialUrl) },
+            now = now,
+            scale = HoyolandHeroScale.Section,
+        )
+        if (!phase.isOffSeason) {
+            Spacer(Modifier.height(18.dp))
+            GldsHairline()
+            if (phase.isBeforeEvent) {
+                // 예매 줄 — 「둘러보기」 줄 모양 그대로, 판매 중이어도 강조 없이. 문구 · 켜짐은 떠 있는 바와 같은 Shared 값.
+                val bar = e.ticketBar(now)
+                HoyolandOnsiteRow(GlgLineIcons.Ticket, bar.title, bar.kicker) {
+                    // 켜져 있으면 곧장 예매처로 — 상세 떠 있는 바의 「예매」와 같은 동작(앱이 깔려 있으면 앱 먼저). 아니면 상세로.
+                    if (bar.enabled) {
+                        openExternalLink(ctx, e.ticket.url, preferPackage = e.ticket.appPackage.ifBlank { null })
+                    } else {
+                        onOpen(HoyolandSub.None)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+            } else {
+                Spacer(Modifier.height(18.dp))
             }
-            HoyolandTicketStub(cap, big, deep, sub = e.periodDotsLabel)
-        }
-        HoyolandTicketRule()
-        // 본문 — 정보 줄은 **구분선으로** 가른다. 간격만으로 띄우면 줄과 줄의 경계가 흐려지고
-        // 세로가 헐거워졌다(2026-09-28 지적). 줄 높이는 44(터치 최소), 사이 간격은 0.
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp)) {
-            // ── 정보 줄 — 줄마다 누르면 할 수 있는 일이 있다.
-            HoyolandActionRow("예매", hoyolandTicketSummary(e)) {
-                // 예매 주소가 있으면 곧장 예매처로 — 상세 페이지의 「예매하기」와 같은 동작(앱이 깔려 있으면 앱 먼저).
-                // 주소가 아직 없으면(예매 미정) 상세로 간다.
-                if (e.ticket.url.isNotBlank()) {
-                    openExternalLink(ctx, e.ticket.url, preferPackage = e.ticket.appPackage.ifBlank { null })
-                } else {
-                    onOpen(HoyolandSub.None)
-                }
-            }
-            if (e.mapUrl.isNotBlank()) {
-                HoyolandRowDivider()
-                HoyolandActionRow("장소", "${e.venueRowLabel} · 지도") {
-                    openExternalLink(ctx, e.mapUrl)
-                }
-            }
-            // 행사 중에만 — 지금 무대가 이 카드가 답할 첫 질문이 된다.
-            if (phase.isEventLive && e.hasTimetable) {
-                HoyolandRowDivider()
-                HoyolandActionRow("무대", e.stageEntryLine()) { onOpen(HoyolandSub.Stage) }
-            }
-            // ── 바로가기 4칸 — 상세를 한 번 거치지 않고 곧장.
-            Spacer(Modifier.height(10.dp))
+            // ── 바로가기 4칸 — 상세를 한 번 거치지 않고 곧장. 넓은 창도 같은 세로형.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val slots = e.days.sumOf { it.slots.size }
-                HoyolandQuickTile(Icons.Outlined.CalendarMonth, "시간표", if (slots > 0) "${slots}편" else "공개 전", deep, Modifier.weight(1f)) {
+                HoyolandQuickTile(GlgLineIcons.Clock, "시간표", if (slots > 0) "${slots}편" else "공개 전", Modifier.weight(1f)) {
                     onOpen(HoyolandSub.Stage)
                 }
-                HoyolandQuickTile(Icons.Outlined.ShoppingBag, "굿즈", e.visibleGoods.size.let { if (it > 0) "${it}종" else "공개 전" }, deep, Modifier.weight(1f)) {
+                HoyolandQuickTile(GlgLineIcons.Bag, "굿즈", e.visibleGoods.size.let { if (it > 0) "${it}종" else "공개 전" }, Modifier.weight(1f)) {
                     onOpen(HoyolandSub.Goods)
                 }
-                HoyolandQuickTile(Icons.Outlined.Storefront, "부스", e.booths.size.let { if (it > 0) "${it}곳" else "공개 전" }, deep, Modifier.weight(1f)) {
+                HoyolandQuickTile(GlgLineIcons.Store, "부스", e.booths.size.let { if (it > 0) "${it}곳" else "공개 전" }, Modifier.weight(1f)) {
                     onOpen(HoyolandSub.Booth)
                 }
-                HoyolandQuickTile(Icons.Outlined.Restaurant, "푸드", e.foodPrograms.size.let { if (it > 0) "${it}곳" else "공개 전" }, deep, Modifier.weight(1f)) {
+                HoyolandQuickTile(GlgLineIcons.Fork, "푸드", e.foodPrograms.size.let { if (it > 0) "${it}곳" else "공개 전" }, Modifier.weight(1f)) {
                     onOpen(HoyolandSub.Food)
                 }
             }
@@ -332,62 +288,24 @@ fun HoyolandSection(onOpen: (HoyolandSub) -> Unit) {
     }
 }
 
-/** 예매 줄 한 마디 — "판매 중 · 티켓링크" / "9월 14일(월) 19:00 오픈 · 티켓링크" / "매진". */
-private fun hoyolandTicketSummary(e: HoyolandEvent): String {
-    val t = e.ticket
-    val vendor = t.vendor.ifBlank { null }
-    return when (t.status) {
-        com.gatcha.log.data.HoyolandTicketStatus.ON_SALE -> listOfNotNull("판매 중", vendor).joinToString(" · ")
-        com.gatcha.log.data.HoyolandTicketStatus.ANNOUNCED ->
-            listOfNotNull(t.openLabel.ifBlank { null }?.let { "$it 오픈" } ?: "오픈 예정", vendor).joinToString(" · ")
-        com.gatcha.log.data.HoyolandTicketStatus.SOLD_OUT -> "매진"
-        com.gatcha.log.data.HoyolandTicketStatus.UNDECIDED -> "예매 일정 미정"
-    }
-}
-
-@Composable
-private fun HoyolandMiniChip(text: String, color: Color) = HoyolandGameBadge(text, color)
-
-/** 정보 줄 사이 구분선 — GLDS 헤어라인. */
-@Composable
-private fun HoyolandRowDivider() = GldsHairline()
-
-/** 정보 줄 — 라벨 · 값 · 셰브론. 줄 전체가 누르는 자리다(44dp). */
-@Composable
-private fun HoyolandActionRow(label: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onClick() },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 14.sp, color = TextSecondary, modifier = Modifier.width(40.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-    }
-}
-
-/** 바로가기 한 칸 — 아이콘 · 이름 · 규모(몇 편 · 몇 종). */
+/** 바로가기 한 칸 — 최소 68 · 반경 16 · #F2F4F6 · 위아래 10, 라인 아이콘 20 짙은 강조색 → 4 → 이름 14 Bold → 4 → 규모 12 #4A5159(면 위 대비 4.5). */
 @Composable
 private fun HoyolandQuickTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     sub: String,
-    tint: Color,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     Column(
-        modifier.heightIn(min = 68.dp).clip(RoundedCornerShape(14.dp)).background(com.gatcha.log.ui.components.GldsBandColor)
+        modifier.heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp)).background(com.gatcha.log.ui.components.GldsBandColor)
             .clickable { onClick() }.padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Icon(icon, null, tint = LocalAccentDeep.current, modifier = Modifier.size(20.dp))
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Text(sub, fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+        Text(sub, fontSize = 12.sp, color = HoyoInk2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -233,6 +233,12 @@ data class GameEvent(
     val startMillis: Long = 0L,
     /** 보상 박스용 항목(API 순서, 대표 보상 맨 앞). 옛 캐시는 빈 목록 — [reward] 글자로 폴백. */
     val rewardItems: List<RewardItem> = emptyList(),
+    /** 상세 시트 설명 — 정규화한 값([com.gatcha.log.data.api.EnneadApi.cleanDescription]). 옛 캐시는 빈 값. */
+    val description: String = "",
+    /** 상세 시트 이미지 URL. 없으면 빈 값. */
+    val imageUrl: String = "",
+    /** API `type_name` — 저장만 한다. **화면에 노출하지 않는다**(12/01). */
+    val typeName: String = "",
 ) {
     val gameColor: Long get() = GameData.colorFor(game)
 

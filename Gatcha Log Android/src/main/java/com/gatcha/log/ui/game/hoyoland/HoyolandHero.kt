@@ -60,6 +60,28 @@ internal val HoyoTrack = Color(0xFFEDEFF3)     // 진행 막대 트랙 · 레일
 private val HoyoEmptyCell = Color(0xFFE3E5EA)  // 날 막대 빈 칸
 
 /**
+ * 히어로 크기 단계 — 상세 · 게임정보 탭 섹션 · 홈이 같은 히어로를 크기만 바꿔 쓴다(12/1 Mia, 시안 「호요랜드 섹션」).
+ * iOS `HoyolandHeroScale` 과 같은 값.
+ */
+internal class HoyolandHeroScale(
+    /** 큰 숫자 · 단위 글자 크기, 숫자 → 단위 사이, 상태 줄 → 숫자 간격, 숫자 줄 높이 · 자간. */
+    val number: TextUnit, val unit: TextUnit, val numberGap: Dp, val numberTop: Dp,
+    val numberLine: TextUnit, val numberTracking: TextUnit,
+    /** 숫자 → 장소(개막 전) · 숫자 → 무대 제목 · 메타 → 진행 막대. */
+    val placeTop: Dp, val stageTop: Dp, val progressTop: Dp,
+    /** 입장 줄 · 지도 · 공식 두 칸 · 공지까지 그리는가 — 홈은 숫자 아래 한 줄로 끝난다. */
+    val full: Boolean = true,
+    /** 종료 「행사가 끝났어요」 · 요약 3칸 — 상세만. */
+    val endSummary: Boolean = false,
+) {
+    companion object {
+        val Detail = HoyolandHeroScale(64.sp, 16.sp, 8.dp, 20.dp, 64.sp, (-1).sp, placeTop = 12.dp, stageTop = 12.dp, progressTop = 16.dp, endSummary = true)
+        val Section = HoyolandHeroScale(40.sp, 16.sp, 4.dp, 16.dp, 40.sp, (-0.5).sp, placeTop = 8.dp, stageTop = 12.dp, progressTop = 16.dp)
+        val Home = HoyolandHeroScale(26.sp, 15.sp, 4.dp, 14.dp, 30.sp, 0.sp, placeTop = 6.dp, stageTop = 8.dp, progressTop = 12.dp, full = false)
+    }
+}
+
+/**
  * 호요랜드 히어로 — 흰 바탕 · 좌우 20 · 아래 20(27.60.0 개편, 시안 NP1~NP4).
  *
  * 상태 줄(점 · 단계 · 보조 · 행사 날 막대) → 큰 숫자 → 그 아래 단계별 한 덩이.
@@ -76,18 +98,34 @@ fun HoyolandHero(
     /** 지금 시각 — 페이지가 1분마다 갱신해 넘긴다(남은 분 · 진행 막대 · 단계 전환). */
     now: Long = System.currentTimeMillis(),
 ) {
-    val phase = e.phase(now)
     // 위 16 — 시안 PNG 기준(헤더 아래 8 + 상태 줄 위 8).
     Column(Modifier.fillMaxWidth().background(Color.White).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp)) {
-        HeroStatusRow(e, phase, now)
-        when {
-            phase.isBeforeEvent -> HeroBefore(e, entry, now)
-            phase.isEventLive -> HeroLive(e, entry, onMap, onOfficial, now)
-            else -> HeroOff(e, phase, now)
-        }
-        // 종료 · 일정 미정은 HeroOff 가 자기 자리(요약 3칸 아래)에 이미 건다.
-        if (!phase.isOffSeason) HoyolandHeroNotice(e.topNotice(now))
+        HoyolandHeroBody(e, entry, onMap, onOfficial, now, HoyolandHeroScale.Detail)
     }
+}
+
+/**
+ * 히어로 본문 — 상태 줄 → 큰 숫자 → 단계별 덩이(→ 공지). 바깥 틀(여백 · 바탕)은 부르는 쪽이 준다(Column 안에서 부른다).
+ * 상세 [HoyolandHero] · 게임정보 탭 `HoyolandSection` · 홈 `DashHoyolandCard` 가 [scale] 만 바꿔 같이 쓴다.
+ */
+@Composable
+internal fun HoyolandHeroBody(
+    e: HoyolandEvent,
+    entry: HoyolandEntry = HoyolandEntry(),
+    onMap: () -> Unit = {},
+    onOfficial: () -> Unit = {},
+    now: Long,
+    scale: HoyolandHeroScale,
+) {
+    val phase = e.phase(now)
+    HeroStatusRow(e, phase, now)
+    when {
+        phase.isBeforeEvent -> HeroBefore(e, entry, now, scale)
+        phase.isEventLive -> HeroLive(e, entry, onMap, onOfficial, now, scale)
+        else -> HeroOff(e, phase, now, scale)
+    }
+    // 종료 · 일정 미정은 HeroOff 가 자기 자리(요약 3칸 아래)에 이미 건다.
+    if (scale.full && !phase.isOffSeason) HoyolandHeroNotice(e.topNotice(now))
 }
 
 /** 상태 줄 — 점 8 + 단계 14 Bold + 보조 14 + 오른쪽 끝 행사 날 막대. */
@@ -121,7 +159,8 @@ private fun HeroStatusRow(e: HoyolandEvent, phase: HoyolandPhase, now: Long) {
             e.heroStatusDetail(now), fontSize = 14.sp, color = HoyoInk2,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
-        val cells = if (phase == HoyolandPhase.TBA) 0 else e.dayCount
+        // 일정 미정 · 6일을 넘는 행사는 0 — 막대를 숨긴다(12/1 Mia, Shared).
+        val cells = e.heroDayCells(now)
         if (cells > 0) {
             val filled = e.heroDaysFilled(now)
             val on = if (phase.isEventLive) deep else TextSecondary
@@ -135,44 +174,47 @@ private fun HeroStatusRow(e: HoyolandEvent, phase: HoyolandPhase, now: Long) {
     }
 }
 
-/** 큰 숫자 줄 — 숫자 64 Bold(고정폭) + 8 + 단위 16 SemiBold, 밑선 맞춤. */
+/** 큰 숫자 줄 — 숫자 Bold(고정폭) + 단위 SemiBold #4A5159, 밑선 맞춤. 크기 · 사이는 [scale](상세 64 · 섹션 40 · 홈 26). */
 @Composable
-private fun HeroBigNumber(number: String, unit: String, color: Color) {
-    Spacer(Modifier.height(20.dp))
+private fun HeroBigNumber(number: String, unit: String, color: Color, scale: HoyolandHeroScale) {
+    Spacer(Modifier.height(scale.numberTop))
     Row {
         Text(
             number,
-            fontSize = 64.sp, fontWeight = FontWeight.Bold, color = color,
-            letterSpacing = (-1).sp, lineHeight = 64.sp,
+            fontSize = scale.number, fontWeight = FontWeight.Bold, color = color,
+            letterSpacing = scale.numberTracking, lineHeight = scale.numberLine,
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             modifier = Modifier.alignByBaseline(),
         )
-        Spacer(Modifier.width(8.dp))
-        Text(unit, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = HoyoInk2, modifier = Modifier.alignByBaseline())
+        Spacer(Modifier.width(scale.numberGap))
+        Text(unit, fontSize = scale.unit, fontWeight = FontWeight.SemiBold, color = HoyoInk2, modifier = Modifier.alignByBaseline())
     }
 }
 
-/** 개막 전 — 남은 날 · 기간과 장소 · 내 입장. */
+/** 개막 전 — 남은 날 · 장소 · 내 입장. 날짜는 상태 줄이 말하므로 아래 줄은 장소만(12/1). */
 @Composable
-private fun HeroBefore(e: HoyolandEvent, entry: HoyolandEntry, now: Long) {
-    HeroBigNumber("${e.daysUntilStart(now)}", "일 뒤 개막", LocalAccentDeep.current)
-    Spacer(Modifier.height(12.dp))
-    Text(
-        listOf(e.periodNoYearLabel, e.venueRowLabel).filter { it.isNotBlank() }.joinToString(" · "),
-        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
-    )
+private fun HeroBefore(e: HoyolandEvent, entry: HoyolandEntry, now: Long, scale: HoyolandHeroScale) {
+    HeroBigNumber("${e.daysUntilStart(now)}", "일 뒤 개막", LocalAccentDeep.current, scale)
+    if (e.venueRowLabel.isNotBlank()) {
+        Spacer(Modifier.height(scale.placeTop))
+        Text(
+            e.venueRowLabel,
+            fontSize = 14.sp, color = HoyoInk2, lineHeight = 20.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (!scale.full) return
     val first = e.nextEntryYmd(entry, now)
     if (first.isNotEmpty()) {
         val others = e.entryDayCount(entry) - 1
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         HeroEntryLine("내 입장", "${e.dayTabLabel(first)} ${e.entryGroupTime(entry, first)}", if (others > 0) "외 ${others}일" else "")
     }
 }
 
 /** 진행 중 — 지금 무대 · 다음 무대 · 무대 없음 셋 중 하나 + 오늘 입장 + 지도 · 공식 두 칸. */
 @Composable
-private fun HeroLive(e: HoyolandEvent, entry: HoyolandEntry, onMap: () -> Unit, onOfficial: () -> Unit, now: Long) {
+private fun HeroLive(e: HoyolandEvent, entry: HoyolandEntry, onMap: () -> Unit, onOfficial: () -> Unit, now: Long, scale: HoyolandHeroScale) {
     val deep = LocalAccentDeep.current
     val live = e.liveStageSlot(now)
     // 다음 무대 — 60분 미만은 남은 분, 그 이상(무대 사이 · 아침 첫 무대 전)은 시각 「09:00 다음 무대」(Shared).
@@ -180,19 +222,20 @@ private fun HeroLive(e: HoyolandEvent, entry: HoyolandEntry, onMap: () -> Unit, 
     when {
         live != null -> {
             val (fill, ink) = stageInk(e, live.slot.game)
-            HeroBigNumber("${live.remainMin}", "분 남음", ink)
-            HeroStageText(live.slot.title, listOf(live.rangeLabel, live.slot.game, e.nextStageSlot(now)?.let { "다음 ${it.slot.time}" }.orEmpty()))
-            Spacer(Modifier.height(16.dp))
+            HeroBigNumber("${live.remainMin}", "분 남음", ink, scale)
+            HeroStageText(live.slot.title, listOf(live.rangeLabel, live.slot.game, e.nextStageSlot(now)?.let { "다음 ${it.slot.time}" }.orEmpty()), scale)
+            Spacer(Modifier.height(scale.progressTop))
             Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(HoyoTrack)) {
                 Box(Modifier.fillMaxWidth(live.progress.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(fill))
             }
         }
         next != null -> {
-            HeroBigNumber(next.number, next.unit, TextPrimary)
-            HeroStageText(next.slot.slot.title, listOf(next.slot.rangeLabel, next.slot.slot.game, e.stageSlotAfterNext(now)?.let { "이후 ${it.slot.time}" }.orEmpty()))
+            HeroBigNumber(next.number, next.unit, TextPrimary, scale)
+            HeroStageText(next.slot.slot.title, listOf(next.slot.rangeLabel, next.slot.slot.game, e.stageSlotAfterNext(now)?.let { "이후 ${it.slot.time}" }.orEmpty()), scale)
         }
-        else -> HeroBigNumber("${e.dayOrdinal(now)}", "일차", deep)
+        else -> HeroBigNumber("${e.dayOrdinal(now)}", "일차", deep, scale)
     }
+    if (!scale.full) return
     if (live != null || next != null) {
         val mine = e.entryGroupTime(entry, e.todayEventYmd(now))
         if (mine.isNotEmpty()) {
@@ -219,11 +262,14 @@ private fun stageInk(e: HoyolandEvent, game: String): Pair<Color, Color> {
     else raw.toColor() to hoyoReadable(raw.toColor())
 }
 
-/** 무대 제목 15 SemiBold → 4 → 「시각 · 게임 · 다음」 13. */
+/** 무대 제목 15 SemiBold → 4 → 「시각 · 게임 · 다음」 13. 홈은 제목 한 줄 말줄임. */
 @Composable
-private fun HeroStageText(title: String, meta: List<String>) {
-    Spacer(Modifier.height(12.dp))
-    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, lineHeight = 21.sp)
+private fun HeroStageText(title: String, meta: List<String>, scale: HoyolandHeroScale) {
+    Spacer(Modifier.height(scale.stageTop))
+    Text(
+        title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, lineHeight = 21.sp,
+        maxLines = if (scale.full) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+    )
     Spacer(Modifier.height(4.dp))
     Text(
         meta.filter { it.isNotBlank() }.joinToString(" · "),
@@ -243,7 +289,7 @@ private fun HeroEntryLine(label: String, value: String, tail: String) {
     }
 }
 
-/** 지도 · 공식 사이트 한 칸 — 높이 56 · 반경 16 · 흰 원 32 + 이름 / 설명. */
+/** 지도 · 공식 사이트 한 칸 — 높이 56 · 반경 16 · 흰 원 32 + 이름 → 1 → 설명 #4A5159(면 #F2F4F6 위 대비 4.5). */
 @Composable
 private fun HeroLink(icon: ImageVector, name: String, desc: String, modifier: Modifier, onClick: () -> Unit) {
     Row(
@@ -256,15 +302,16 @@ private fun HeroLink(icon: ImageVector, name: String, desc: String, modifier: Mo
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
-            Text(desc, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(1.dp))
+            Text(desc, fontSize = 12.sp, color = HoyoInk2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** 종료 — 「행사가 끝났어요」 · 요약 3칸 · 공지. 일정 미정은 공지만. */
+/** 종료 — 「행사가 끝났어요」 · 요약 3칸(상세만) · 공지. 일정 미정은 공지만. */
 @Composable
-private fun HeroOff(e: HoyolandEvent, phase: HoyolandPhase, now: Long) {
-    if (phase == HoyolandPhase.ENDED) {
+private fun HeroOff(e: HoyolandEvent, phase: HoyolandPhase, now: Long, scale: HoyolandHeroScale) {
+    if (phase == HoyolandPhase.ENDED && scale.endSummary) {
         Spacer(Modifier.height(18.dp))
         Text("행사가 끝났어요", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 36.sp)
         val stages = e.days.sumOf { it.slots.size }
@@ -278,12 +325,12 @@ private fun HeroOff(e: HoyolandEvent, phase: HoyolandPhase, now: Long) {
             HoyolandStatCells(stats, cellGap = 16.dp, vertical = 14.dp, labelGap = 4.dp, valueSize = 17.sp)
         }
     }
-    HoyolandHeroNotice(e.topNotice(now))
+    if (scale.full) HoyolandHeroNotice(e.topNotice(now))
 }
 
 /**
  * 히어로 공지 줄 — 회색 원 36 + 종 18 + 12 + 문구 14(줄간 1.45), 위 18. 공지가 비면 없다.
- * 모든 단계가 같은 부품을 쓴다 — 개막 전은 「내 입장」(없으면 기간 · 장소) 아래, 진행 중은 지도 · 공식 두 칸 아래, 종료 · 일정 미정은 요약 아래.
+ * 모든 단계가 같은 부품을 쓴다 — 개막 전은 「내 입장」(없으면 장소) 아래, 진행 중은 지도 · 공식 두 칸 아래, 종료 · 일정 미정은 요약 아래.
  */
 @Composable
 private fun HoyolandHeroNotice(notice: String) {

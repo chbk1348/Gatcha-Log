@@ -525,19 +525,19 @@ fun GameInfoScreen(
                 )
             }
             // 호요랜드 — 「오늘 할 일」 바로 밑(미연동이면 데일리 자리의 연동 안내 밑). 바로가기 4칸이 하위 페이지로
-            // 곧장 들어간다. 폐막 뒤에는 섹션이 한 줄로 줄어든다(HoyolandSection).
+            // 곧장 들어간다. 폐막 뒤에는 상태 줄(+ 공지)로 줄어든다(HoyolandSection).
             item { GiBand() }
             item {
-                // 입장권은 화면 폭을 꽉 채운다(10/1) — 좌우 여백 없이, 제목 · 종료 줄만 섹션 안에서 20 을 둔다.
-                // 아래 20 — 입장권 안쪽 14 는 **면 안쪽** 여백이라 띠와의 간격에 셈하지 않는다.
-                // 6 으로 줄였더니 입장권 테두리가 띠에 붙어 보였다(10/6).
-                Column(Modifier.padding(top = 22.dp, bottom = 20.dp)) {
-                    HoyolandSection(onOpen = { sub ->
+                // 섹션 틀(좌우 20 · 위 22 · 아래 20)은 HoyolandSection 이 GldsSection 으로 스스로 갖는다(12/1).
+                val hoyolandEntry by viewModel.hoyolandEntry.collectAsState()
+                HoyolandSection(
+                    onOpen = { sub ->
                         hoyolandReturn = GiSub.Main
                         hoyolandInitial = sub
                         subPage = GiSub.Hoyoland
-                    })
-                }
+                    },
+                    entry = hoyolandEntry,
+                )
             }
             // 숙제 완주율은 별도 섹션을 두지 않는다 — 데일리의 게임 줄에 완주율까지 함께 들어간다.
             // 내 캐릭터(보유 전체 로스터) — 데일리 다음. 미연동이면 섹션·상단 여백까지 통째 생략(빈 여백 방지).

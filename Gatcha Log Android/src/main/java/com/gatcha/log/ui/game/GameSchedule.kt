@@ -121,6 +121,16 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.gatcha.log.data.Game
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.isSpecified
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImageContent
+import com.gatcha.log.data.scheduleSheetMeta
+import com.gatcha.log.data.scheduleWeekCount
+import com.gatcha.log.ui.components.GameTagSize
+import com.gatcha.log.ui.components.GldsBottomSheet
+import com.gatcha.log.ui.components.GlgGameTag
 
 // ============================================================
 // 통합 게임 일정 — 섹션은 호요랜드형 진입 카드(게임당 한 줄), 상세는 마감 날짜 타임라인.
@@ -325,7 +335,10 @@ fun GameScheduleFullPage(
     BackHandler { onBack() }
     var tab by remember { mutableStateOf(0) }
     // 홈 카드와 같은 훅 — 노출 시점(D-60)이 한 곳에서 정해진다.
-    val hoyoland = rememberFeaturedHoyoland()
+    // 호요랜드 시각 하나 — 노출 판정과 배너 상태(D-N)가 같이 쓴다. 배너에 넘겨야 분이 바뀔 때 다시 그린다
+    // (넘기지 않으면 event 가 같아 배너가 건너뛰어져 자정을 넘겨도 D-N 이 그대로다).
+    val hoyolandNow = rememberStageNow()
+    val hoyoland = rememberFeaturedHoyoland(hoyolandNow)
 
     // ── 주간 보드 ──
     //
@@ -348,10 +361,16 @@ fun GameScheduleFullPage(
                 buildStartEntries(src.banners)
             ).sortedBy { it.target }
     }
-    val weeks = remember(entries) { buildWeeks(entries) }
+    // 주 수 — 앞 4주(빈 주 포함) + 그 뒤 일정이 있는 주만(12/01). iOS 와 같은 함수.
+    val weeks = remember(entries) { buildWeeks(entries, weeks = scheduleWeekCount(entries)) }
     val undated = remember(src) { ScheduleLogic.undatedPickups(src.banners) }
+    // 종료 미정 이벤트 · 콘텐츠 — 마지막 주 아래 「기간 미정」 섹션(12/01). 요약 · 주 건수에는 넣지 않는다.
+    val undatedEntries = remember(src) { ScheduleLogic.undatedEntries(src.events, src.challenges) }
     val summary = remember(src, entries) { ScheduleLogic.summarize(src.banners, entries) }
-    val selectedEmpty = ScheduleLogic.isSelectedEmpty(game, weeks, undated)
+    val selectedEmpty = ScheduleLogic.isSelectedEmpty(game, weeks, undated, undatedEntries)
+    // 상세 시트 — 연 때의 값을 들고 있는다(새로고침돼도 유지). 이미 열려 있으면 다시 열지 않는다(빠른 중복 탭에도 하나).
+    var sheetEntry by remember { mutableStateOf<ScheduleEntry?>(null) }
+    val openEntry: (ScheduleEntry) -> Unit = { if (sheetEntry == null) sheetEntry = it }
     // 남은 시간 갱신 기준 — 24시간 안쪽 일정이 있을 때만 초 단위.
     val now = rememberScheduleNow(entries.map { it.target })
 
@@ -426,7 +445,7 @@ fun GameScheduleFullPage(
                             // 첫 섹션(배너 · 요약)의 일부 — 개막 D-60 밖이면 빠지므로 따로 섹션을 세우지 않는다(10/1).
                             // 카드 없이 한 줄 + 아래 헤어라인(10/6) — 줄이 아래 14 를 갖고, 헤어라인 뒤 16 은 예전 카드 아래 간격.
                             Column(Modifier.padding(horizontal = 20.dp)) {
-                                HoyolandScheduleBanner(h, onOpenHoyoland)
+                                HoyolandScheduleBanner(h, hoyolandNow, onOpenHoyoland)
                                 GiHairline()
                                 Spacer(Modifier.height(16.dp))
                             }
@@ -457,14 +476,25 @@ fun GameScheduleFullPage(
                     // 고른 게임 일정이 새로고침 뒤 0건 — 빈 주 넷을 늘어놓지 않고 한 줄로 알린다. 선택은 그대로 둔다.
                     if (selectedEmpty) item(key = "empty") {
                         ScheduleGameEmpty(GameData.games.firstOrNull { it.key == game }?.shortName ?: game) { game = "all" }
-                    } else weeks.forEachIndexed { i, w ->
-                        val key = "week-$i"
-                        // key 는 **전부** 준다 — 일부만 주면 재구성 때 아이템 매칭이 어긋난다.
-                        stickyHeader(key = key) { WeekHeaderCard(w, pinned = pinnedKey == key) }
-                        item(key = "$key-body") {
-                            WeekEntries(w, now)
-                            // 주 사이 띠는 **앞 주의 몸 끝**에 둔다(10/1) — 헤더 쪽에 두면 고정 헤더와 같이 붙는다.
-                            if (i < weeks.lastIndex) GiBand()
+                    } else {
+                        weeks.forEachIndexed { i, w ->
+                            val key = "week-$i"
+                            // key 는 **전부** 준다 — 일부만 주면 재구성 때 아이템 매칭이 어긋난다.
+                            stickyHeader(key = key) { WeekHeaderCard(w, pinned = pinnedKey == key) }
+                            item(key = "$key-body") {
+                                WeekEntries(w.entries, now, openEntry)
+                                // 주 사이 띠는 **앞 주의 몸 끝**에 둔다(10/1) — 헤더 쪽에 두면 고정 헤더와 같이 붙는다.
+                                // 마지막 주도 「기간 미정」 섹션이 이어지면 띠를 둔다 — 띠와 섹션은 한 조건(12/01).
+                                if (i < weeks.lastIndex || undatedEntries.isNotEmpty()) GiBand()
+                            }
+                        }
+                        // 「기간 미정」 — 머리도 붙박이다(「week-」 키라 [pinnedKey] 가 같이 잰다). 안 그러면 마지막 주 머리가 미정 줄 위에 계속 붙어 있다.
+                        if (undatedEntries.isNotEmpty()) {
+                            val key = "week-undated"
+                            stickyHeader(key = key) {
+                                ScheduleSectionHeader("기간 미정", "${undatedEntries.size}건", pinned = pinnedKey == key)
+                            }
+                            item(key = "$key-body") { WeekEntries(undatedEntries, now, openEntry) }
                         }
                     }
                 }
@@ -475,6 +505,7 @@ fun GameScheduleFullPage(
             if (tab == 0) ScheduleGameAction(games, game) { game = it }
         }
     }
+    sheetEntry?.let { ScheduleDetailSheet(it) { sheetEntry = null } }
 }
 
 /**
@@ -572,36 +603,51 @@ private val ScheduleHair = Color(0xFFEEF0F2)
  */
 @Composable
 private fun WeekHeaderCard(w: ScheduleWeek, pinned: Boolean) {
+    ScheduleSectionHeader(
+        w.label,
+        "${w.rangeLabel} · ${if (w.entries.isEmpty()) "일정 없음" else "${w.entries.size}건"}",
+        pinned,
+    ) {
+        // 7칸 그리드 — 칸이 좁아 제목은 못 담는다. 어느 날이 바쁜지만 점으로 알린다.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            w.days.forEach { d -> WeekCell(d, Modifier.weight(1f)) }
+        }
+    }
+}
+
+/**
+ * 일정 섹션 머리 — 주 머리([WeekHeaderCard])와 「기간 미정」 머리(12/01, 주 머리에서 7칸 그리드만 뺀 모양)가 같이 쓴다.
+ * 흰 바탕 · 좌우 20 · 위 16 · 아래 12 · 제목 17 Bold + 보조 13 · 아래 헤어라인(붙어 있는 동안 강조색). iOS `ScheduleSectionHeader`.
+ */
+@Composable
+private fun ScheduleSectionHeader(title: String, sub: String, pinned: Boolean, grid: (@Composable () -> Unit)? = null) {
     val accent = LocalAccent.current
     val line by animateColorAsState(if (pinned) accent else ScheduleHair, label = "weekPinLine")
     Column(Modifier.fillMaxWidth().background(Color.White)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
             // 주 라벨이 이 섹션의 제목이다 — 섹션 제목 규격 17 굵게, 보조 글자 13(10/1).
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-                Text(w.label, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = if (grid != null) 10.dp else 0.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    "${w.rangeLabel} · ${if (w.entries.isEmpty()) "일정 없음" else "${w.entries.size}건"}",
-                    fontSize = 13.sp, color = TextSecondary,
-                )
+                Text(sub, fontSize = 13.sp, color = TextSecondary)
             }
-            // 7칸 그리드 — 칸이 좁아 제목은 못 담는다. 어느 날이 바쁜지만 점으로 알린다.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                w.days.forEach { d -> WeekCell(d, Modifier.weight(1f)) }
-            }
+            grid?.invoke()
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(line))
     }
 }
 
-/** 한 주의 **몸** — 그 주 항목 목록. 헤더가 고정된 채 이쪽만 흐른다. */
+/** 한 주의 **몸** — 그 주 항목 목록. 헤더가 고정된 채 이쪽만 흐른다. 「기간 미정」 섹션도 같은 몸을 쓴다(12/01). */
 @Composable
-private fun WeekEntries(w: ScheduleWeek, now: Long) {
+private fun WeekEntries(entries: List<ScheduleEntry>, now: Long, onOpen: (ScheduleEntry) -> Unit) {
     // 빈 주도 **말을 해야 한다.** [buildWeeks] 는 일부러 빈 주를 남기는데(언제 한가한지도 정보다)
     // 본문이 그냥 비어 있으면 헤더 카드 사이 여백처럼 읽혀, 로딩 중인지 진짜 없는지 알 수 없었다.
     // 헤더 줄에도 "일정 없음"이 있지만 11sp 회색이라 눈에 걸리지 않는다.
     // iOS `WeekEntries` 와 **같이 고쳐야 한다.**
-    if (w.entries.isEmpty()) {
+    if (entries.isEmpty()) {
         Text(
             "예정된 일정이 없어요",
             fontSize = 13.sp, color = TextSecondary,
@@ -613,9 +659,9 @@ private fun WeekEntries(w: ScheduleWeek, now: Long) {
     // 카드 나열 대신 헤어라인 목록(10/1) — 줄 위아래 12 + 끝 8 = 섹션 아래 20.
     // 일정과 일정 사이는 **한 단 진한 선**([ScheduleEntryHair])으로 가른다(10/13) — 일정 안쪽의 옅은 선과 급을 나눈다.
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
-        w.entries.forEachIndexed { i, e ->
+        entries.forEachIndexed { i, e ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(ScheduleEntryHair))
-            ScheduleRow(e, now)
+            ScheduleRow(e, now, onOpen)
         }
     }
 }
@@ -664,7 +710,7 @@ private fun WeekCell(d: WeekDay, modifier: Modifier = Modifier) {
 
 /** 일정 한 줄 — 표식(▲▼) + 제목·부제 + D-day. */
 @Composable
-private fun ScheduleRow(e: ScheduleEntry, now: Long) {
+private fun ScheduleRow(e: ScheduleEntry, now: Long, onOpen: (ScheduleEntry) -> Unit) {
     val mark = e.mark()
     val markColor = when (mark) {
         ScheduleMark.START -> LocalAccent.current
@@ -677,18 +723,17 @@ private fun ScheduleRow(e: ScheduleEntry, now: Long) {
     var rewardsOpen by rememberSaveable(e.gameKey, e.title, e.target) { mutableStateOf(false) }
     // 카드 면을 걷고 헤어라인 목록의 한 줄로(10/1) — 좌우는 섹션 20 이 준다.
     // 글자 크기 10/1 — 제목 12.5 → 14 · 부제 10.5 → 12 · 종류 9 → 11 · 남은 시간 10.5 → 12 · 날짜 9.5 → 12.
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+    // 이벤트 · 콘텐츠 줄은 전체를 누르면 상세 시트(12/01). 픽업 줄은 반응 없음. 안쪽 「N개 더 보기」는 제 동작만 한다.
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (e.kind != "패치") Modifier.clickable { onOpen(e) } else Modifier)
+            .padding(vertical = 12.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // 리딩 — 게임색 약칭 배지(지출 행과 같은 규격: 라운드 사각 + 게임색 14% 배경 + 약칭).
             // 일정은 여섯 게임이 한 줄기로 섞여 흐르므로, 어느 게임 건지가 **가장 먼저** 읽혀야 한다.
-            val gameColor = e.colorArgb.toColor()
-            val abbr = GameData.games.firstOrNull { it.key == e.gameKey }?.abbr ?: e.gameShort.take(2)
-            Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(gameColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(abbr, fontSize = 11.sp, fontWeight = FontWeight.Black, color = gameColor)
-            }
+            // 조밀한 줄 규격 Small(28 · 반경 9 · 10)로 — iOS `GLGGameTag(.small)` 과 같게(12/01, 30 · 11 이었다).
+            GlgGameTag(e.gameShort, size = GameTagSize.Small)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -730,6 +775,9 @@ private fun ScheduleRow(e: ScheduleEntry, now: Long) {
             //
             // 날짜를 아래 붙이는 이유 — "D-3"은 상대값이라 달력을 다시 떠올려야 한다. 픽업 마감일을
             // 실제 날짜로 알아야 저축·천장 계획이 선다.
+            if (e.isEndUnknown) {
+                UndatedTrailing(e)
+            } else {
             val imminent = isImminent(e.target, now)
             Column(horizontalAlignment = Alignment.End) {
                 val hot = imminent || d in 0..3
@@ -775,6 +823,7 @@ private fun ScheduleRow(e: ScheduleEntry, now: Long) {
                     DateUtil.shortDateTime(e.target), 12.sp,
                     TextSecondary.copy(alpha = 0.75f), fontWeight = FontWeight.SemiBold,
                 )
+            }
             }
         }
         if (e.rewardItems.isNotEmpty()) RewardList(e.rewardItems, rewardsOpen) { rewardsOpen = !rewardsOpen }
@@ -822,7 +871,7 @@ private fun ScheduleRow(e: ScheduleEntry, now: Long) {
 /**
  * 이벤트·콘텐츠 보상 — 작은 박스 + 이름 + 수량을 **두 열 목록**으로(10/13). 가로로 늘어놓은 박스 줄은
  * 이름이 안 보여 낯선 아이콘이 무엇인지 알 수 없었다. [REWARD_COLLAPSED_COUNT] 개까지만 보이고
- * 넘치면 「N개 더 보기」로 편다. 시작선은 제목 글자(게임 배지 30 + 간격 10).
+ * 넘치면 「N개 더 보기」로 편다. 시작선은 제목 글자(게임 배지 28 + 간격 10 = 38 — 12/01 배지 30 → 28, iOS 와 같다).
  * 수치는 iOS `RewardList` 와 같다 — 박스 28 · 모서리 8 · 아이콘 22 · 이름 12 · 수량 12 Bold · 열 사이 12 · 줄 사이 6 · 위 8.
  */
 @Composable
@@ -830,24 +879,113 @@ private fun RewardList(items: List<RewardItem>, expanded: Boolean, onToggle: () 
     val shown = if (expanded) items else items.take(REWARD_COLLAPSED_COUNT)
     // 접고 펼 때 높이를 이어 준다 — 뚝 끊기면 아래 줄들이 순간 이동해 어디가 늘었는지 놓친다.
     Column(Modifier.padding(top = 8.dp).fillMaxWidth().animateContentSize()) {
-        Column(Modifier.padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            shown.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { RewardCell(it, Modifier.weight(1f)) }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
+        RewardColumns(shown, Modifier.padding(start = 38.dp))
         if (items.size > REWARD_COLLAPSED_COUNT) {
-            // 버튼 글자가 목록 시작선(40)에 서도록 버튼 좌우 여백(12)만큼 당긴다.
+            // 버튼 글자가 목록 시작선(38)에 서도록 버튼 좌우 여백(12)만큼 당긴다.
             GldsButton(
                 if (expanded) "접기" else "${items.size - REWARD_COLLAPSED_COUNT}개 더 보기",
                 onToggle,
-                Modifier.padding(start = 28.dp, top = 4.dp),
+                Modifier.padding(start = 26.dp, top = 4.dp),
                 variant = GldsVariant.Text, size = GldsSize.XS,
             )
         }
     }
+}
+
+/** 보상 두 열 — 열 사이 12 · 줄 사이 6. 일정 줄([RewardList])과 상세 시트([ScheduleDetailSheet])가 같이 쓴다. iOS `RewardColumns`. */
+@Composable
+private fun RewardColumns(items: List<RewardItem>, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { RewardCell(it, Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/**
+ * 「기간 미정」 줄의 트레일링(12/01) — 「종료 미정」 배지(같은 줄 D-day 알약의 평소 상태 그대로) → 3 → 「MM/DD HH:mm 시작」.
+ * 시작이 0 이면 배지만. 「종료까지」 라벨 · 명멸 · 임박 색은 없다. iOS `ScheduleRow.undatedTrailing`.
+ */
+@Composable
+private fun UndatedTrailing(e: ScheduleEntry) {
+    Column(horizontalAlignment = Alignment.End) {
+        Box(
+            Modifier.height(DDayBadgeHeight).clip(RoundedCornerShape(6.dp)).background(ProgressEmpty).padding(horizontal = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlgBadgeText("종료 미정", 12.sp, TextSecondary)
+        }
+        if (e.startMillis > 0L) {
+            Spacer(Modifier.height(3.dp))
+            GlgBadgeText(
+                "${DateUtil.shortDateTime(e.startMillis)} 시작", 12.sp,
+                TextSecondary.copy(alpha = 0.75f), fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** 상세 시트 이미지 높이 상한 = 폭 × 0.75 → 이보다 세로로 긴 이미지는 이 비율로 가운데를 잘라 채운다. */
+private const val SheetImageMinRatio = 4f / 3f
+
+/**
+ * 이벤트 · 콘텐츠 상세 시트(12/01) — 이미지 → 16 → 제목 → 4 → 게임 · 기간 → 20 → 설명 → 「보상」 + 두 열 목록 → 아래 28.
+ * 닫기는 손잡이 · 덮개 · 끌어내리기만(버튼 · 제목 막대 없음). 넘치면 이미지까지 시트 전체가 스크롤한다. iOS `ScheduleDetailSheet`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleDetailSheet(e: ScheduleEntry, onDismiss: () -> Unit) {
+    // 흰 면 · 위 반경 24 · 손잡이 · 본문 위 12 · 반쯤 펼침 없음은 공용 틀([GldsBottomSheet])이 깐다.
+    GldsBottomSheet(onDismiss = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            if (e.imageUrl.isNotBlank()) ScheduleSheetImage(e.imageUrl)
+            Text(e.title, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(scheduleSheetMeta(e), fontSize = 13.sp, color = TextSecondary)
+            Spacer(Modifier.height(20.dp))
+            if (e.description.isNotBlank()) {
+                Text(e.description, fontSize = 14.sp, lineHeight = 20.sp, color = TextPrimary)
+            } else {
+                Text("상세 설명이 없어요", fontSize = 13.sp, color = TextSecondary)
+            }
+            // 보상 0개면 라벨과 목록을 함께 숨긴다. 라벨은 필터 시트 축 라벨과 같은 값(13 SemiBold · 위 20 · 아래 10).
+            if (e.rewardItems.isNotEmpty()) {
+                Text(
+                    "보상", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary,
+                    modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+                )
+                RewardColumns(e.rewardItems)
+            }
+        }
+    }
+}
+
+/**
+ * 시트 이미지 — 폭 꽉 · 원본 비율, 세로가 폭 × 0.75 를 넘으면 가운데 기준으로 잘라 채운다 · 모서리 18 · 면 없음.
+ * 받는 동안은 아무것도 그리지 않고(자리 없음), 실패하면 아래 간격 16 까지 함께 숨긴다.
+ */
+@Composable
+private fun ScheduleSheetImage(url: String) {
+    var shown by remember(url) { mutableStateOf(false) }
+    SubcomposeAsyncImage(
+        model = url,
+        contentDescription = null,
+        modifier = Modifier.fillMaxWidth(),
+        onState = { shown = it is AsyncImagePainter.State.Success },
+    ) {
+        if (painter.state is AsyncImagePainter.State.Success) {
+            val size = painter.intrinsicSize
+            val ratio = if (size.isSpecified && size.width > 0f && size.height > 0f) size.width / size.height else SheetImageMinRatio
+            SubcomposeAsyncImageContent(
+                Modifier.fillMaxWidth().aspectRatio(maxOf(ratio, SheetImageMinRatio)).clip(RoundedCornerShape(18.dp)),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+    if (shown) Spacer(Modifier.height(16.dp))
 }
 
 /** 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(상류가 빈 icon 을 준 항목)은 선물 아이콘을 세운다. */
@@ -1410,7 +1548,7 @@ private fun GlgBadgeTextPadded(text: String, size: androidx.compose.ui.unit.Text
  * 한 마디면 충분하다 — 자세한 건 탭해서 호요랜드 페이지에서 본다.
  */
 @Composable
-private fun HoyolandScheduleBanner(event: HoyolandEvent, onOpen: () -> Unit) {
+private fun HoyolandScheduleBanner(event: HoyolandEvent, now: Long, onOpen: () -> Unit) {
     val accent = LocalAccent.current
     // 카드 면 없이 섹션 안의 한 줄(10/6) — 아이콘 칸 + 제목 · 기간 + 상태. 위는 탭 아래 22 가 대신한다.
     run {
@@ -1426,7 +1564,7 @@ private fun HoyolandScheduleBanner(event: HoyolandEvent, onOpen: () -> Unit) {
                 Text(event.periodLongLabel, fontSize = 13.sp, color = TextSecondary, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
-            Text(event.statusLabel(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
+            Text(event.statusLabel(now), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
         }
     }
 }

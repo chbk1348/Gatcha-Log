@@ -1,13 +1,19 @@
 package com.gatcha.log.data
 
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.ExperimentalTime
 
 /**
  * 일정 탭 2.0 주간 보드 — **빈 주도 남긴다** 를 테스트로 굳힌다.
  * 눈으로는 잘 안 보이는데 틀리면 화면이 조용히 거짓말을 한다.
  */
+@OptIn(ExperimentalTime::class)
 class ScheduleWeekTest {
 
     private val day = 86_400_000L
@@ -41,6 +47,25 @@ class ScheduleWeekTest {
         assertEquals("이번 주", weeks[0].label)
         assertEquals("다음 주", weeks[1].label)
         assertTrue(weeks[2].label.endsWith("주"))
+    }
+
+    /** 기기 로컬 정오 — 주 계산이 기기 로컬 날짜 기준이라 같은 시간대로 만든다. */
+    private fun at(y: Int, m: Int, d: Int) =
+        LocalDate(y, m, d).atTime(LocalTime(12, 0)).toInstant(DateUtil.timeZone).toEpochMilliseconds()
+
+    @Test
+    fun 주_라벨은_올해가_아니면_연도를_붙인다() {
+        // 2026-11-04(수) 기준 — 셋째 주는 11/15 주, 올해라 연도 없음.
+        val nowNov = at(2026, 11, 4)
+        assertEquals("11월 15일 주", buildWeeks(emptyList(), nowNov, weeks = 3)[2].label)
+        // 다음 해 — 2027-01-03(일) 주.
+        val next = listOf(entry(at(2027, 1, 5)))
+        assertEquals("2027년 1월 3일 주", buildWeeks(next, nowNov, scheduleWeekCount(next, nowNov)).last().label)
+        // 연말 걸침 — 2026-12-27(일)~2027-01-02 주는 시작일 연도(올해)라 연도 없음, 보조 범위는 그대로.
+        val nowDec = at(2026, 12, 10)
+        val cross = buildWeeks(emptyList(), nowDec, weeks = 4)[3]
+        assertEquals("12월 27일 주", cross.label)
+        assertEquals("12/27 – 1/2", cross.rangeLabel)
     }
 
     @Test
@@ -202,5 +227,73 @@ class ScheduleWeekTest {
     @Test
     fun 이름이_없으면_빈_문자열() {
         assertEquals("", pickupNames(emptyList()))
+    }
+
+    // ---------------------------------------------------------------- 종료 미정 · 주 수 (12/01)
+
+    @Test
+    fun 주_수는_앞_4주_더하기_그_뒤_일정이_있는_주() {
+        assertEquals(4, scheduleWeekCount(emptyList(), now))
+        assertEquals(4, scheduleWeekCount(listOf(entry(now + day)), now))
+        // 지난 항목은 세지 않는다.
+        assertEquals(4, scheduleWeekCount(listOf(entry(now - 30 * day)), now))
+        val far = now + 60 * day
+        val n = scheduleWeekCount(listOf(entry(now + day), entry(far)), now)
+        assertEquals(5, n)
+        val weeks = buildWeeks(listOf(entry(far)), now, n)
+        assertEquals(n, weeks.size)
+        assertEquals(1, weeks.last().entries.size)   // 마지막 일정이 마지막 주에 든다
+        assertTrue(weeks.dropLast(1).all { it.entries.isEmpty() })   // 앞 4주는 비어도 남는다
+    }
+
+    @Test
+    fun 먼_종료일이어도_빈_주를_잇지_않는다() {
+        // 2099 종료 이벤트 하나 — 예전엔 그 주까지 빈 주 수천 개를 만들었다(QA 12/01).
+        val y2099 = 4_070_908_800_000L
+        assertEquals(5, scheduleWeekCount(listOf(entry(y2099)), now))
+        val weeks = buildWeeks(listOf(entry(y2099)), now, scheduleWeekCount(listOf(entry(y2099)), now))
+        assertEquals(5, weeks.size)
+        assertEquals(DateUtil.startOfWeek(y2099), weeks.last().startMillis)
+        assertEquals(1, weeks.last().entries.size)
+        // 6개월 뒤 하나도 같다.
+        assertEquals(5, scheduleWeekCount(listOf(entry(now + 180 * day)), now))
+        // 4주 뒤 두 일정 사이 빈 주는 그리지 않는다 — 같은 주 둘은 한 주로.
+        val later = listOf(entry(now + 60 * day), entry(now + 60 * day + 1), entry(now + 120 * day))
+        val w = buildWeeks(later, now, scheduleWeekCount(later, now))
+        assertEquals(6, w.size)
+        assertEquals(listOf(2, 1), w.drop(4).map { it.entries.size })
+        // 화면이 주 수를 4보다 적게 청하면 앞에서 그만큼만.
+        assertEquals(3, buildWeeks(later, now, 3).size)
+    }
+
+    @Test
+    fun 종료_미정_이벤트는_보드에서_빼고_게임_순_시작_최근_순으로_따로() {
+        val ev = listOf(
+            GameEvent(game = "붕괴: 스타레일", name = "스타", endMillis = 0L, startMillis = now),
+            GameEvent(game = "원신", name = "원-옛", endMillis = 0L, startMillis = now - 9 * day),
+            GameEvent(game = "원신", name = "원-0", endMillis = 0L),
+            GameEvent(game = "원신", name = "원-새", endMillis = 0L, startMillis = now - day),
+            GameEvent(game = "원신", name = "날짜", endMillis = now + day),
+        )
+        val ch = listOf(GameChallenge(game = "원신", name = "콘", typeName = "t", endMillis = 0L, startMillis = now - 5 * day))
+        assertEquals(listOf("날짜"), ScheduleLogic.buildSchedule(emptyList(), ev, ch).map { it.title })
+        assertEquals(
+            listOf("원-새", "콘", "원-옛", "원-0", "스타"),
+            ScheduleLogic.undatedEntries(ev, ch).map { it.title },
+        )
+        // 요약 · 홈에 섞이지 않는다.
+        assertEquals(1, ScheduleLogic.summarize(emptyList(), ScheduleLogic.buildSchedule(emptyList(), ev, ch), now).extras)
+        assertEquals(listOf("날짜"), HomeLogic.weekSchedule(ev, ch, now).map { it.name })
+    }
+
+    @Test
+    fun 시트_기간_줄은_미정_쪽을_적고_둘_다_없으면_게임만() {
+        val start = DateUtil.shortDateTime(now)
+        val end = DateUtil.shortDateTime(now + day)
+        fun e(s: Long, t: Long) = entry(t).copy(startMillis = s)
+        assertEquals("원신 · $start ~ $end", scheduleSheetMeta(e(now, now + day)))
+        assertEquals("원신 · $start ~ 미정", scheduleSheetMeta(e(now, 0L)))
+        assertEquals("원신 · 미정 ~ $end", scheduleSheetMeta(e(0L, now + day)))
+        assertEquals("원신", scheduleSheetMeta(e(0L, 0L)))
     }
 }

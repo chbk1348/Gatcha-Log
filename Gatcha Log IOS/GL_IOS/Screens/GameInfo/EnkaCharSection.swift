@@ -632,7 +632,7 @@ private struct RosterFilterSheet: View {
     private let sorts: [RosterSort] = [.rarity, .rank, .original]
 
     var body: some View {
-        EnkaSheetFrame {
+        GldsSheetFrame {
             Text("필터")
                 .font(.pretendard(size: 17, weight: .bold))
                 .foregroundStyle(GLGColor.textPrimary)
@@ -718,37 +718,7 @@ private struct RosterFilterSheet: View {
     }
 }
 
-/**
- 앱 시트 틀(필터 시트에서 옮겼다, 11/30) — 흰 면 · 시스템 손잡이 · 모서리 시스템 기본 · 내용 높이에 맞춘 높이.
- 손잡이가 자리를 차지하지 않아 위 16 으로 Android 손잡이 자리(8 + 4 + 4)를 맞춘다. 아래 28.
- 큰 글씨 · 낮은 화면에서 넘치면 시트 안에서 스크롤한다(버튼까지 함께). 보유 캐릭터 필터 · 점수 기준 시트가 같이 쓴다.
- */
-private struct EnkaSheetFrame<Content: View>: View {
-    let content: Content
-    @State private var contentHeight: CGFloat = 0
-    @State private var chromeHeight: CGFloat = 0
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                content
-            }
-            .padding(.top, 16)
-            .padding(.bottom, 28)
-            // 스크롤 **안쪽** 고유 높이를 잰다 — 바깥(스크롤)에서 재면 시트가 준 높이가 되먹인다(HeaderButton 주석).
-            .glgSheetContentHeight($contentHeight)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .glgSheetChromeHeight($chromeHeight)
-        .presentationDetents([.height(contentHeight + chromeHeight)])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(.white)
-    }
-}
+// 앱 시트 틀(EnkaSheetFrame)은 공용으로 DesignSystem/HeaderButton.swift 의 `GldsSheetFrame` 으로 옮겼다(12/01, 게임 일정 상세 시트도 쓴다).
 
 /// 풀 스탯 페이지 — navigationDestination push(상단 back 자동).
 /**
@@ -1194,7 +1164,7 @@ struct EnkaStatPageBody: View {
     /// 유효옵션 기준 시트 — Android `KeyStatSheet` 와 같은 구성(11/30): 필터 시트 틀 · 제목 17 Bold(위 12 · 줄 32) ·
     /// 지표 12 · 편집 상태로 열리고 저장하면 닫힌다. 저장하면 overrides 가 바뀌어 링 · 라벨 · 강조가 곧바로 바뀐다.
     private var keyStatSheet: some View {
-        EnkaSheetFrame {
+        GldsSheetFrame {
             VStack(alignment: .leading, spacing: 0) {
                 Text("점수 기준")
                     .font(.pretendard(size: 17, weight: .bold))

@@ -4,7 +4,7 @@
 
 화면을 새로 그리거나 고칠 때는 **GLDS 가이드가 기준**이다. Android · iOS 코드, 시안 아티팩트 모두 해당한다.
 
-- 가이드: 「GLDS 가이드」, 현재 기준 2.2(55판, 2026-11-30). 디자인 작업 전에 읽는다.
+- 가이드: 「GLDS 가이드」, 현재 기준 2.2(56판, 2026-12-01). 디자인 작업 전에 읽는다.
   - **사본(정본):** 비공개 Vault 레포 `chbk1348/Gatcha-Log-vault` 의 `artifacts/glds-guide/index.html`. 받아서 그 폴더에서 `python3 -m http.server` 를 띄워 연다(폰트 · `inventory.html` 이 같은 폴더에 있다).
   - **원본 링크:** <https://claude.ai/artifact/ShrP9igsU2rBu89X5kw1i3> (옛 링크 N1Eh… 가 사라져 2026-11-30 Vault 사본을 이 링크에 올림 — Vault 를 고친 뒤 같이 올린다) — 이 링크는 claude.ai 계정에 묶여 있어 그 계정을 닫으면 열리지 않는다. 열리지 않으면 Vault 사본을 기준으로 이어서 작업한다.
   - 다른 시안(드롭다운 · 탭 · 칩 · 토스트 · 헤더 · 리딤코드 · 어드민 등)도 같은 레포 `artifacts/` 에 있다. 목록과 원본 링크는 `artifacts/README.md`.

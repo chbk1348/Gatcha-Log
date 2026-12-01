@@ -721,8 +721,9 @@ class SpendingViewModel : ViewModel() {
             // 이미 끝난 항목은 되살리지 않는다 — 캐시가 하루 이상 묵었을 때 지난 이벤트가 잠깐 보이는 걸 막는다.
             val now = currentTimeMillis()
             if (events.isNotEmpty() || challenges.isNotEmpty()) {
-                _gameEvents.value = events.filter { it.endMillis > now && it.game in SCHEDULE_GAMES }.sortedBy { it.endMillis }
-                _challenges.value = challenges.filter { it.endMillis > now && it.game in SCHEDULE_GAMES }.sortedBy { it.endMillis }
+                // 종료 미정(0)은 남긴다 — 파싱([com.gatcha.log.data.api.EnneadApi])과 같은 규칙(12/01).
+                _gameEvents.value = events.filter { it.endMillis !in 1..now && it.game in SCHEDULE_GAMES }.sortedBy { it.endMillis }
+                _challenges.value = challenges.filter { it.endMillis !in 1..now && it.game in SCHEDULE_GAMES }.sortedBy { it.endMillis }
                 _scheduleReady.value = true   // 캐시가 있으면 스켈레톤 없이 바로 그린다
             }
             if (news.isNotEmpty()) {

@@ -254,13 +254,11 @@ struct GameInfoView: View {
                                  onOpenClears: { showCombatClears = true },
                                  onOpenHoyoGacha: openHoyoGacha).id("NOTES")
                 // 호요랜드 — 「오늘 할 일」 바로 밑(미연동이면 데일리 자리의 연동 안내 밑). 바로가기 4칸이
-                // 하위 페이지로 곧장 들어간다. 폐막 뒤에는 섹션이 한 줄로 줄어든다(HoyolandSection).
-                // 입장권은 화면 폭을 꽉 채운다(10/1) — 좌우 여백 없이, 제목 · 종료 줄만 섹션 안에서 20 을 둔다.
+                // 하위 페이지로 곧장 들어간다. 폐막 뒤에는 상태 줄(+ 공지)로 줄어든다(HoyolandSection).
                 GiBand()
-                // 아래 20 — 입장권 안쪽 14 는 **면 안쪽** 여백이라 띠와의 간격에 셈하지 않는다.
-                // 6 으로 줄였더니 입장권 테두리가 띠에 붙어 보였다(10/6).
-                HoyolandSection(onOpen: { sub in hoyolandInitial = sub; showHoyoland = true })
-                    .padding(.top, 22).padding(.bottom, 20)
+                // 섹션 틀(좌우 20 · 위 22 · 아래 20)은 HoyolandSection 이 GldsSection 으로 스스로 갖는다(12/1).
+                HoyolandSection(onOpen: { sub in hoyolandInitial = sub; showHoyoland = true },
+                                entry: store.hoyolandEntry)
                 // 숙제 완주율은 별도 섹션을 두지 않는다 — 데일리의 게임 줄에 완주율까지 들어간다.
                 // 내 캐릭터(보유 전체 로스터) — 데일리 다음 핵심 콘텐츠로 상단 배치
                 // 미연동이면 섹션·상단 여백까지 통째 생략(빈 여백 방지).
@@ -633,6 +631,8 @@ struct GameSchedulePage: View {
     /// **줄이 아니라 페이지가 든다**(10/13). 줄은 `LazyVStack` 안에 있어 화면 밖으로 나가거나 목록이 다시 짜이면 새로 만들어지는데,
     /// 펼침을 줄의 `@State` 로 두면 그때 접힌 값으로 되돌아간다 — iOS 18 에서 「N개 더 보기」를 눌러도 펼쳐지지 않는다는 지적이 있었다.
     @State private var openRewards: Set<String> = []
+    /// 열려 있는 상세 시트(12/01) — 연 때의 일정 값을 그대로 든다.
+    @State private var sheetItem: ScheduleSheetItem? = nil
 
     private var scheduleTitle: some View {
         Text("시작 · 종료")
@@ -681,20 +681,14 @@ struct GameSchedulePage: View {
                 if sched.selectedEmpty {
                     gameEmpty
                 } else {
-                ForEach(Array(sched.weeks.enumerated()), id: \.offset) { i, w in
-                    Section {
-                        WeekEntries(week: w, openRewards: $openRewards)
-                        // 주 사이 띠는 **앞 주의 몸 끝**에 둔다(10/1) — 헤더 앞에 두면 고정 헤더와 같이 붙어 버린다.
-                        if i < sched.weeks.count - 1 { GiBand() }
-                    } header: {
-                        WeekHeader(week: w)
-                    }
-                }
+                    weekSections
                 }
                 }
             }
             // 아래 여분 없음 — 마지막 주(섹션)가 아래 20 을 둔다(GLDS 2.0, 10/1).
             .glgReadableWidth(640)
+            // 이벤트 · 콘텐츠 상세 시트(12/01) — 연 때의 값을 들고 있는다(새로고침돼도 유지). Android `ScheduleDetailSheet`.
+            .sheet(item: $sheetItem) { ScheduleDetailSheet(entry: $0.entry) }
         }
         .scrollIndicators(.hidden)
         .background(Color.white)
@@ -740,6 +734,34 @@ struct GameSchedulePage: View {
         }
     }
 
+    /// 주간 보드 + 「기간 미정」 섹션 — body 의 타입 검사를 가볍게 하려고 뺐다(12/01).
+    @ViewBuilder
+    private var weekSections: some View {
+        ForEach(Array(sched.weeks.enumerated()), id: \.offset) { i, w in
+            Section {
+                WeekEntries(entries: w.entries, openRewards: $openRewards, onOpen: openEntry)
+                // 주 사이 띠는 **앞 주의 몸 끝**에 둔다(10/1) — 헤더 앞에 두면 고정 헤더와 같이 붙어 버린다.
+                // 마지막 주도 「기간 미정」 섹션이 이어지면 띠를 둔다 — 띠와 섹션은 한 조건(12/01).
+                if i < sched.weeks.count - 1 || !sched.undatedEntries.isEmpty { GiBand() }
+            } header: {
+                WeekHeader(week: w)
+            }
+        }
+        // 「기간 미정」 — 머리도 Section 헤더(붙박이)다. 안 그러면 마지막 주 머리가 미정 줄 위에 계속 붙어 있다.
+        if !sched.undatedEntries.isEmpty {
+            Section {
+                WeekEntries(entries: sched.undatedEntries, openRewards: $openRewards, onOpen: openEntry)
+            } header: {
+                WeekHeader(title: "기간 미정", sub: "\(sched.undatedEntries.count)건")
+            }
+        }
+    }
+
+    /// 상세 시트 열기 — 이미 열려 있으면 다시 열지 않는다(빠른 중복 탭에도 시트 하나).
+    private func openEntry(_ e: ScheduleEntry) {
+        if sheetItem == nil { sheetItem = ScheduleSheetItem(entry: e) }
+    }
+
     /// 고른 게임 일정이 0건일 때 목록 자리 — 안내 한 줄 + 「전체 보기」. Android `ScheduleGameEmpty`.
     private var gameEmpty: some View {
         let name = GLGGames.all.first { $0.key == game }?.shortName ?? game
@@ -757,6 +779,8 @@ struct GameSchedulePage: View {
     struct SchedulePageData {
         var weeks: [ScheduleWeek] = []
         var undated: [GachaBanner] = []
+        /// 종료 미정 이벤트 · 콘텐츠 — 「기간 미정」 섹션(12/01).
+        var undatedEntries: [ScheduleEntry] = []
         var summary: ScheduleSummary? = nil
         /// 드롭다운 게임(「전체」 제외). 비면 알약을 숨긴다.
         var games: [Game] = []
@@ -792,16 +816,23 @@ struct GameSchedulePage: View {
                 banners: src.banners, events: src.events, challenges: src.challenges)
             + ScheduleLogicKt.buildStartEntries(banners: src.banners, nowMillis: now)
         ).sorted { $0.target < $1.target }
-        let weeks = ScheduleLogicKt.buildWeeks(entries: entries, nowMillis: now, weeks: 4)
+        // 주 수 — 앞 4주(빈 주 포함) + 그 뒤 일정이 있는 주만(12/01). Android 와 같은 함수.
+        let weeks = ScheduleLogicKt.buildWeeks(
+            entries: entries, nowMillis: now,
+            weeks: ScheduleLogicKt.scheduleWeekCount(entries: entries, nowMillis: now))
         let undated = ScheduleLogic.shared.undatedPickups(banners: src.banners)
+        // 종료 미정 이벤트 · 콘텐츠 — 마지막 주 아래 「기간 미정」 섹션(12/01). 요약 · 주 건수에는 넣지 않는다.
+        let undatedEntries = ScheduleLogic.shared.undatedEntries(events: src.events, challenges: src.challenges)
         return SchedulePageData(
             weeks: weeks,
             undated: undated,
+            undatedEntries: undatedEntries,
             summary: ScheduleLogic.shared.summarize(banners: src.banners, entries: entries, nowMillis: now),
             games: ScheduleLogic.shared.scheduleGames(
                 banners: store.activeBanners, events: store.gameEvents, challenges: store.challenges,
                 selected: game, nowMillis: now),
-            selectedEmpty: ScheduleLogic.shared.isSelectedEmpty(gameKey: game, weeks: weeks, undated: undated)
+            selectedEmpty: ScheduleLogic.shared.isSelectedEmpty(
+                gameKey: game, weeks: weeks, undated: undated, undatedEntries: undatedEntries)
         )
     }
 }
@@ -812,28 +843,45 @@ struct GameSchedulePage: View {
 /// 무엇인지는 아래 목록([WeekEntries])이 말한다. 목록이 길어도 이 표가 붙어 있어야
 /// "지금 보는 줄이 몇 일자인지"를 되짚으러 위로 올라가지 않는다.
 private struct WeekHeader: View {
-    let week: ScheduleWeek
+    let title: String
+    let sub: String
+    /// 일~토 7칸 — nil 이면 그리드 없이 머리만(「기간 미정」 섹션, 12/01 — 주 머리에서 7칸 그리드만 뺀 모양). Android `ScheduleSectionHeader`.
+    let days: [WeekDay]?
     @Environment(\.glgAccent) private var accent
 
     /// 지금 **고정돼 있는가.** 붙어 있는 동안만 아래 헤어라인에 강조색을 준다 —
     /// 흐르는 헤더와 붙어 있는 헤더를 색 하나로 구분한다.
     @State private var pinned = false
 
+    init(week: ScheduleWeek) {
+        title = week.label
+        sub = "\(week.rangeLabel) · \(week.entries.isEmpty ? "일정 없음" : "\(week.entries.count)건")"
+        days = week.days
+    }
+
+    init(title: String, sub: String) {
+        self.title = title
+        self.sub = sub
+        days = nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 // 주 라벨이 이 섹션의 제목이다 — 섹션 제목 규격 17 굵게, 보조 글자 13(10/1).
                 HStack(alignment: .bottom, spacing: 8) {
-                    Text(week.label).font(.pretendard(size: 17, weight: .bold))
+                    Text(title).font(.pretendard(size: 17, weight: .bold))
                         .foregroundStyle(GLGColor.textPrimary)
-                    Text("\(week.rangeLabel) · \(week.entries.isEmpty ? "일정 없음" : "\(week.entries.count)건")")
+                    Text(sub)
                         .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
                 }
-                .padding(.bottom, 10)
+                .padding(.bottom, days == nil ? 0 : 10)
 
-                HStack(spacing: 4) {
-                    ForEach(Array(week.days.enumerated()), id: \.offset) { _, d in
-                        WeekCell(day: d)
+                if let days {
+                    HStack(spacing: 4) {
+                        ForEach(Array(days.enumerated()), id: \.offset) { _, d in
+                            WeekCell(day: d)
+                        }
                     }
                 }
             }
@@ -863,9 +911,12 @@ private struct WeekHeader: View {
 
 /// 한 주의 **몸** — 그 주 항목 목록. 헤더가 고정된 채 이쪽만 흐른다.
 private struct WeekEntries: View {
-    let week: ScheduleWeek
+    /// 그 주 항목 — 「기간 미정」 섹션도 같은 몸을 쓴다(12/01).
+    let entries: [ScheduleEntry]
     /// 보상 목록을 펼쳐 둔 일정들 — 페이지가 들고 있다(`GameSchedulePage.openRewards`).
     @Binding var openRewards: Set<String>
+    /// 이벤트 · 콘텐츠 줄을 눌렀을 때 — 상세 시트(12/01).
+    let onOpen: (ScheduleEntry) -> Void
 
     /// 한 일정의 펼침 — 페이지의 묶음에서 그 열쇠만 읽고 쓴다.
     private func rewardsOpen(_ e: ScheduleEntry) -> Binding<Bool> {
@@ -880,7 +931,7 @@ private struct WeekEntries: View {
         // 빈 주도 **말을 해야 한다.** buildWeeks 는 일부러 빈 주를 남기는데(언제 한가한지도 정보다)
         // 본문이 그냥 비어 있으면 헤더 카드 사이 여백처럼 읽힌다.
         // (Android `WeekEntries` 와 같이 고쳐야 한다)
-        if week.entries.isEmpty {
+        if entries.isEmpty {
             Text("예정된 일정이 없어요")
                 .font(.pretendard(size: 13))
                 .foregroundStyle(GLGColor.textSecondary)
@@ -890,9 +941,9 @@ private struct WeekEntries: View {
             // 카드 나열 대신 헤어라인 목록(10/1) — 줄 위아래 12 + 끝 8 = 섹션 아래 20.
             // 일정과 일정 사이는 **한 단 진한 선**(`glEntryHair`)으로 가른다(10/13) — 일정 안쪽의 옅은 선과 급을 나눈다.
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(week.entries.enumerated()), id: \.offset) { i, e in
+                ForEach(Array(entries.enumerated()), id: \.offset) { i, e in
                     if i > 0 { Rectangle().fill(glEntryHair).frame(height: 1) }
-                    ScheduleRow(entry: e, rewardsOpen: rewardsOpen(e))
+                    ScheduleRow(entry: e, rewardsOpen: rewardsOpen(e), onOpen: onOpen)
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 8)
@@ -1153,12 +1204,33 @@ private struct ScheduleRow: View {
     @Environment(\.glgAccent) private var accent
     /// 보상 목록 펼침 — 일정마다 따로 기억한다(접힌 채가 기본). 값은 페이지가 들고 있다(`GameSchedulePage.openRewards`).
     @Binding var rewardsOpen: Bool
+    /// 이벤트 · 콘텐츠 줄 전체를 누르면 상세 시트(12/01). 픽업 줄은 반응 없음.
+    let onOpen: (ScheduleEntry) -> Void
 
     var body: some View {
+        // 이벤트 · 콘텐츠 줄은 전체가 버튼 — 누르면 상세 시트(12/01). `.plain` 이라 누르는 동안 시스템 흐림 · VoiceOver 버튼 특성.
+        // 「N개 더 보기」는 버튼 label **밖**에 둔다 — 안에 두면 VoiceOver 가 줄 버튼 하나로 합쳐 펼침 버튼에 닿지 못한다.
+        // 픽업 줄은 버튼이 아니다(반응 없음).
+        let hasMore = entry.rewardItems.count > Int(ScheduleLogicKt.REWARD_COLLAPSED_COUNT)
+        VStack(alignment: .leading, spacing: 0) {
+            if entry.kind != "패치" {
+                Button { onOpen(entry) } label: {
+                    rowContent.padding(.top, 12).padding(.bottom, hasMore ? 0 : 12).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                rowContent.padding(.top, 12).padding(.bottom, hasMore ? 0 : 12)
+            }
+            if hasMore { RewardMoreButton(count: entry.rewardItems.count, expanded: $rewardsOpen).padding(.bottom, 12) }
+        }
+    }
+
+    /// 줄 본문 — 배지 · 제목 · 남은 시간 + 보상 두 열 + 픽업 단. 카드 면을 걷고 헤어라인 목록의 한 줄로(10/1) — 좌우는 섹션 20 이 준다.
+    private var rowContent: some View {
         let mark = ScheduleLogicKt.scheduleMarkOf(entry: entry)
         // 4성 박스 묶음 — 아이콘을 못 받은 옛 캐시면 비고, 그때는 아래 글자 부제를 그대로 쓴다.
         let lineupGroups = ScheduleLogicKt.pickupLineup(pickups: entry.pickups)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 0) {
             // 리딩 — 게임색 약칭 배지(지출 행과 같은 규격). 일정은 여섯 게임이 섞여 흐르므로
             // 어느 게임 건지가 **가장 먼저** 읽혀야 한다.
@@ -1199,6 +1271,9 @@ private struct ScheduleRow: View {
             //
             // 날짜를 아래 붙이는 이유 — "D-3"은 상대값이라 달력을 다시 떠올려야 한다. 픽업 마감일을
             // 실제 날짜로 알아야 저축·천장 계획이 선다.
+            if entry.isEndUnknown {
+                undatedTrailing
+            } else {
             VStack(alignment: .trailing, spacing: 3) {
                 HStack(spacing: 4) {
                     // 종류는 **남은 시간 바로 앞**에 붙인다. 앞서 게임 배지 옆에 따로 세워 봤는데,
@@ -1213,7 +1288,8 @@ private struct ScheduleRow: View {
                         let hot = imminent || (d >= 0 && d <= 3)
                         Text(imminent ? hmsLabel(targetMillis: entry.target, nowMillis: now)
                                       : (d <= 0 ? "종료" : "D-\(d)"))
-                            .font(.pretendard(size: 12, weight: .black))
+                            // Black → Bold(12/01) — Android `GlgBadgeText` 기본 Bold 와 같게.
+                            .font(.pretendard(size: 12, weight: .bold))
                             // 임박 색은 **종류 색**을 따른다. 예전엔 무조건 빨강이라, 곧 시작하는 픽업이
                             // 마감 임박과 같은 경고색으로 떴다 — 시작은 다급한 일이 아니다. 앞의
                             // "시작까지" 라벨과도 색이 갈려 한 덩어리로 안 읽혔다.
@@ -1234,8 +1310,9 @@ private struct ScheduleRow: View {
                     .font(.pretendard(size: 12, weight: .semibold))
                     .foregroundStyle(GLGColor.textSecondary.opacity(0.75)).lineLimit(1)
             }
+            }
         }
-        if !entry.rewardItems.isEmpty { RewardList(items: entry.rewardItems, expanded: $rewardsOpen) }
+        if !entry.rewardItems.isEmpty { RewardList(items: entry.rewardItems, expanded: rewardsOpen) }
         // 픽업은 **한 단 아래**로 내린다(카드는 하나 그대로다 — 구분선으로만 가른다).
         // 제목 칸 안에 두면 초상 44 가 제목·D-day 와 같은 줄에 얹혀 카드가 세로로 눌린 것처럼
         // 보이고, 얼굴이 글자 사이에 끼여 잘 안 읽힌다.
@@ -1270,8 +1347,25 @@ private struct ScheduleRow: View {
             }
         }
         }
-        // 카드 면을 걷고 헤어라인 목록의 한 줄로(10/1) — 좌우는 섹션 20 이 준다.
-        .padding(.vertical, 12)
+    }
+
+    /// 「기간 미정」 줄의 트레일링(12/01) — 「종료 미정」 배지(D-day 알약의 평소 상태 그대로) → 3 → 「MM/DD HH:mm 시작」.
+    /// 시작이 0 이면 배지만. 「종료까지」 라벨 · 명멸 · 임박 색은 없다. Android `UndatedTrailing`.
+    private var undatedTrailing: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Text("종료 미정")
+                .font(.pretendard(size: 12, weight: .bold))
+                .foregroundStyle(GLGColor.textSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(Color(hex: 0xFFE0E0E0), in: RoundedRectangle(cornerRadius: 6))
+            if entry.startMillis > 0 {
+                Text("\(DateUtil.shared.shortDateTime(millis: entry.startMillis)) 시작")
+                    .font(.pretendard(size: 12, weight: .semibold))
+                    .foregroundStyle(GLGColor.textSecondary.opacity(0.75)).lineLimit(1)
+            }
+        }
     }
 
     private func markLabel(_ m: ScheduleMark) -> String {
@@ -1286,47 +1380,68 @@ private struct ScheduleRow: View {
 /// 이름이 안 보여 낯선 아이콘이 무엇인지 알 수 없었다. `REWARD_COLLAPSED_COUNT` 개까지만 보이고
 /// 넘치면 「N개 더 보기」로 편다. 시작선은 제목 글자(게임 배지 + 간격 10).
 /// 수치는 Android `RewardList` 와 같다 — 박스 28 · 모서리 8 · 아이콘 22 · 이름 12 · 수량 12 Bold · 열 사이 12 · 줄 사이 6 · 위 8.
+/// 「N개 더 보기」 버튼은 줄 버튼 label 밖에 서야 해서(12/01) `RewardMoreButton` 으로 따로 둔다 — 위치 · 값은 그대로.
 private struct RewardList: View {
     let items: [RewardItem]
-    @Binding var expanded: Bool
-
-    /// 제목 시작선 = 배지 + 10. iOS 일정 줄 배지는 small(28)이라 38 — Android 는 30 배지라 40.
-    private let lead = GameTagSize.small.box + 10
+    let expanded: Bool
 
     var body: some View {
-        let limit = Int(ScheduleLogicKt.REWARD_COLLAPSED_COUNT)
-        let shown = expanded ? items : Array(items.prefix(limit))
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(stride(from: 0, to: shown.count, by: 2)), id: \.self) { i in
-                    HStack(alignment: .center, spacing: 12) {
-                        cell(shown[i])
-                        if i + 1 < shown.count { cell(shown[i + 1]) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
-                    }
+        let shown = expanded ? items : Array(items.prefix(Int(ScheduleLogicKt.REWARD_COLLAPSED_COUNT)))
+        RewardColumns(items: shown)
+            .padding(.leading, rewardLead)
+            .padding(.top, 8)
+    }
+}
+
+/// 보상 「N개 더 보기」 · 「접기」 — 보상이 `REWARD_COLLAPSED_COUNT` 개를 넘을 때만 줄이 세운다. 목록 아래 4.
+private struct RewardMoreButton: View {
+    let count: Int
+    @Binding var expanded: Bool
+
+    var body: some View {
+        // 버튼 글자가 목록 시작선에 서도록 버튼 좌우 여백만큼 당긴다.
+        GldsButton(title: expanded ? "접기" : "\(count - Int(ScheduleLogicKt.REWARD_COLLAPSED_COUNT))개 더 보기",
+                   variant: .text, size: .xs, fullWidth: false) {
+            // 접고 펼 때 높이를 이어 준다 — 뚝 끊기면 아래 줄들이 순간 이동해 어디가 늘었는지 놓친다.
+            withAnimation(.easeInOut(duration: 0.22)) { expanded.toggle() }
+        }
+            .padding(.leading, rewardLead - GldsSize.xs.padH)
+            .padding(.top, 4)
+    }
+}
+
+/// 보상 목록 시작선 = 제목 시작선 = 배지 + 10. iOS 일정 줄 배지는 small(28)이라 38 — Android 는 30 배지라 40.
+/// (12/01 — Android 도 small 28 배지로 바꿔 둘 다 38.)
+private let rewardLead = GameTagSize.small.box + 10
+
+/// 보상 두 열 — 열 사이 12 · 줄 사이 6. 일정 줄(`RewardList`)과 상세 시트(`ScheduleDetailSheet`)가 같이 쓴다(12/01). Android `RewardColumns`.
+private struct RewardColumns: View {
+    let items: [RewardItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { i in
+                HStack(alignment: .center, spacing: 12) {
+                    RewardCell(r: items[i])
+                    if i + 1 < items.count { RewardCell(r: items[i + 1]) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
-            }
-            .padding(.leading, lead)
-            if items.count > limit {
-                // 버튼 글자가 목록 시작선에 서도록 버튼 좌우 여백만큼 당긴다.
-                GldsButton(title: expanded ? "접기" : "\(items.count - limit)개 더 보기",
-                           variant: .text, size: .xs, fullWidth: false) {
-                    // 접고 펼 때 높이를 이어 준다 — 뚝 끊기면 아래 줄들이 순간 이동해 어디가 늘었는지 놓친다.
-                    withAnimation(.easeInOut(duration: 0.22)) { expanded.toggle() }
-                }
-                    .padding(.leading, lead - GldsSize.xs.padH)
-                    .padding(.top, 4)
             }
         }
-        .padding(.top, 8)
     }
+}
 
-    /// 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(상류가 빈 icon 을 준 항목)은 선물 아이콘을 세운다.
-    private func cell(_ r: RewardItem) -> some View {
+/// 보상 한 칸 — 박스(아이콘) + 이름 + 수량. 아이콘이 없는 보상(상류가 빈 icon 을 준 항목)은 선물 아이콘을 세운다.
+/// (12/01 — `RewardList` 의 `cell` 을 상세 시트와 같이 쓰려고 뺐다. Android `RewardCell`.)
+private struct RewardCell: View {
+    let r: RewardItem
+
+    var body: some View {
         HStack(spacing: 8) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(glRewardBox)
                 if r.iconUrl.isEmpty {
-                    Image(systemName: "gift").font(.system(size: 14, weight: .semibold))
+                    // 14 → 16(12/01) — Android `RewardCell` 과 같게.
+                    Image(systemName: "gift").font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(GLGColor.textSecondary)
                 } else {
                     AsyncImage(url: URL(string: r.iconUrl)) { phase in
@@ -1352,6 +1467,82 @@ private struct RewardList: View {
 
 /// 보상 박스 · 4성 박스의 면 — Android `RewardBoxBg`.
 private let glRewardBox = Color(hex: 0xFFF7F8FA)
+
+/// 열려 있는 상세 시트의 일정 — `.sheet(item:)` 용. 연 때의 값을 그대로 들어 새로고침돼도 시트 내용이 바뀌지 않는다(12/01).
+private struct ScheduleSheetItem: Identifiable {
+    let id = UUID()
+    let entry: ScheduleEntry
+}
+
+/**
+ 이벤트 · 콘텐츠 상세 시트(12/01) — 이미지 → 16 → 제목 → 4 → 게임 · 기간 → 20 → 설명 → 「보상」 + 두 열 목록 → 아래 28.
+ 틀은 공용 `GldsSheetFrame`(내용 높이 · 반쯤 펼침 없음 · 넘치면 이미지까지 시트 전체 스크롤). 닫기는 손잡이 · 덮개 · 끌어내리기만.
+ Android `ScheduleDetailSheet` 와 같은 값.
+ */
+private struct ScheduleDetailSheet: View {
+    let entry: ScheduleEntry
+    /// 이미지 높이 상한(폭 × 0.75)을 정하려고 본문 폭을 잰다.
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        GldsSheetFrame {
+            VStack(alignment: .leading, spacing: 0) {
+                if !entry.imageUrl.isEmpty { image }
+                Text(entry.title)
+                    .font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                    .lineSpacing(4)   // 행 24 ≈ Pretendard 17 줄 상자 + 4
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(ScheduleLogicKt.scheduleSheetMeta(entry: entry))
+                    .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+                    .padding(.top, 4)
+                descriptionText.padding(.top, 20)
+                // 보상 0개면 라벨과 목록을 함께 숨긴다. 라벨은 필터 시트 축 라벨과 같은 값(13 SemiBold · 위 20 · 아래 10).
+                if !entry.rewardItems.isEmpty {
+                    Text("보상")
+                        .font(.pretendard(size: 13, weight: .semibold)).foregroundStyle(GLGColor.textSecondary)
+                        .padding(.top, 20).padding(.bottom, 10)
+                    RewardColumns(items: entry.rewardItems)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // 위 12 — Android 틀(GldsBottomSheet)이 두는 본문 위 12 와 같다(필터 시트 · 점수 기준 시트와 같은 자리).
+            .padding(.horizontal, 20).padding(.top, 12)
+        }
+    }
+
+    @ViewBuilder
+    private var descriptionText: some View {
+        if entry.description_.isEmpty {
+            Text("상세 설명이 없어요")
+                .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
+        } else {
+            Text(entry.description_)
+                .font(.pretendard(size: 14)).foregroundStyle(GLGColor.textPrimary)
+                .lineSpacing(3)   // 행 20 ≈ Pretendard 14 줄 상자 + 3
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// 폭 꽉 · 원본 비율, 세로가 폭 × 0.75 를 넘으면 가운데 기준으로 잘라 채운다 · 모서리 18 · 면 없음.
+    /// 받는 동안은 아무것도 그리지 않고(자리 없음), 실패하면 아래 간격 16 까지 함께 숨긴다.
+    /// 높이 = min(원본 비율 높이, 폭 × 0.75) — 숨긴 fit 이미지로 자리를 재고 그 위에 fill 이미지를 얹어 자른다.
+    private var image: some View {
+        AsyncImage(url: URL(string: entry.imageUrl)) { phase in
+            if case .success(let img) = phase {
+                img.resizable().aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .frame(maxHeight: width > 0 ? width * 0.75 : .infinity)
+                    .hidden()
+                    .overlay { img.resizable().aspectRatio(contentMode: .fill) }
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                    .padding(.bottom, 16)
+                    // 장식 이미지 — VoiceOver 는 제목부터 읽는다(12/01).
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
 
 /// 픽업 줄의 4성 — **5성과 같은 배열 규칙**으로 세운다(10/13): 하나면 초상 옆에 이름, 그 밖은 한 줄 `pickupLineSlots` 칸
 /// 균등 분할(초상 위 · 이름 아래 · 가운데). 처음엔 이름을 옆에 둔 두 열 목록이었는데, 바로 위 5성 줄과 칸이 어긋나

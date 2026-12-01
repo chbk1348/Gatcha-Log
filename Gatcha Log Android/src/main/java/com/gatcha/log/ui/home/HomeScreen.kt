@@ -70,6 +70,7 @@ import com.gatcha.log.ui.game.GameInfoScreen
 import com.gatcha.log.ui.game.GiHairline
 import com.gatcha.log.ui.game.HoyolandDetailPage
 import com.gatcha.log.ui.game.rememberFeaturedHoyoland
+import com.gatcha.log.ui.game.rememberStageNow
 import com.gatcha.log.ui.profile.MyPageScreen
 import com.gatcha.log.ui.spending.AddSpendingModal
 import com.gatcha.log.data.GameInfoAnchor
@@ -372,7 +373,9 @@ fun HomeContent(
     val newsReady by viewModel.newsReady.collectAsStateWithLifecycle()
     // 호요랜드 — 개막이 가까울 때만 값이 있다(평소 null → 카드 자체가 안 그려진다).
     // 게임정보 탭과 같은 로더를 타므로 어느 탭을 먼저 켜든 같은 값을 본다.
-    val featuredHoyoland = rememberFeaturedHoyoland()
+    // 호요랜드 시각 하나 — 노출 판정과 홈 섹션 히어로가 같이 쓴다(분 경계 틱).
+    val hoyolandNow = rememberStageNow()
+    val featuredHoyoland = rememberFeaturedHoyoland(hoyolandNow)
     val notices = rememberAppNotices()
     val hoyoTokenExpired by viewModel.hoyoTokenExpired.collectAsStateWithLifecycle()
     val gameEvents by viewModel.gameEvents.collectAsStateWithLifecycle()
@@ -587,13 +590,15 @@ fun HomeContent(
         }
         // ── 게임 ──
         glgCardItem() { HomeGroupHeader("게임", "오늘 · 이번 주", top = 26.dp) }
-        // 호요랜드 — 개막 D-60 이내에만 끼어드는 한시 카드(끝나면 스스로 빠진다). 위 18 · 양옆 12 · 아래 4.
+        // 호요랜드 — 개막 D-60 이내에만 끼어드는 한시 섹션(끝나면 스스로 빠진다). 일반 홈 섹션(위 18 · 좌우 20 · 아래 20)이고,
+        // 아래 헤어라인은 이 섹션이 갖는다 — 섹션과 함께 빠진다(12/1).
         featuredHoyoland?.let { hoyoland ->
             glgCardItem() {
-                Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 4.dp)) { DashHoyolandCard(hoyoland) { showHoyoland = true } }
+                DashHoyolandCard(hoyoland, hoyolandNow) { showHoyoland = true }
+                HomeSectionLine()
             }
         }
-        // 헤어라인은 앞에 섹션이 있을 때만 — 묶음 머리 · 입장권 바로 다음엔 긋지 않는다(빠진 섹션이 선을 남기지 않게).
+        // 헤어라인은 앞에 섹션이 있을 때만 — 묶음 머리 · 호요랜드(아래 선을 스스로 갖는다) 바로 다음엔 긋지 않는다(빠진 섹션이 선을 남기지 않게).
         val showToday = !gameInfoReady || todayTasks.isNotEmpty()
         if (showToday) {
             glgCardItem() {
