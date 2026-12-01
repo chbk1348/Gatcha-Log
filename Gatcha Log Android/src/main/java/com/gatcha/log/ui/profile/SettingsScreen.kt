@@ -329,7 +329,7 @@ fun SettingsScreen(viewModel: SpendingViewModel, onBack: () -> Unit) {
                     viewModel.setSpendingCompact(it)
                 }
                 SetHair()
-                NotifyRow(Icons.Default.Bolt, Tint.pink.first, Tint.pink.second, "캐릭터 속성 연출", "캐릭터 상세에 들어갈 때 속성 효과를 한 번 재생", charElementFx) {
+                NotifyRow(Icons.Default.Bolt, Tint.pink.first, Tint.pink.second, "캐릭터 속성 연출", "캐릭터 상세의 속성 효과와 풀돌파 캐릭터 빛 연출을 재생", charElementFx) {
                     viewModel.setCharElementFx(it)
                 }
                 SetHair()

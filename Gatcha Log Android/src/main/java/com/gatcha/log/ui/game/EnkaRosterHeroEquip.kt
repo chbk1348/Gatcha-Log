@@ -25,6 +25,29 @@ import com.gatcha.log.data.api.specialBadge
 import com.gatcha.log.data.api.rankTicks
 import com.gatcha.log.data.api.rosterMeta
 import com.gatcha.log.data.api.RANK_STEPS
+import com.gatcha.log.data.api.isFullRank
+import com.gatcha.log.data.api.hasFullRankShine
+import com.gatcha.log.data.api.FULL_RANK_BADGE
+import com.gatcha.log.data.api.FULL_RANK_HERO_DELAY_MS
+import com.gatcha.log.data.api.FULL_RANK_HERO_END_MS
+import com.gatcha.log.data.api.FULL_RANK_MOTES
+import com.gatcha.log.data.api.FULL_RANK_MOTE_RISE
+import com.gatcha.log.data.api.fullRankHeroSweep
+import com.gatcha.log.data.api.fullRankMoteAlpha
+import com.gatcha.log.data.api.fullRankMoteRise
+import com.gatcha.log.data.api.fullRankMoteX
+import com.gatcha.log.data.api.fullRankMoteY
+import com.gatcha.log.data.api.fullRankShineSweep
+import com.gatcha.log.data.api.fullRankShineWaitMs
+import com.gatcha.log.ui.components.GldsBadgeTone
+import com.gatcha.log.ui.theme.LocalReduceMotion
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,12 +191,23 @@ private fun MoreSlot(rest: Int, accent: Color, onClick: () -> Unit) {
 private val RankTickOn = Color(0xFF1A1C1E)
 private val RankTickOff = Color(0xFFC8CBD3)
 
+/** 풀돌파 글자(눈금 옆 숫자 · 히어로 돌파 줄) — 짙은 금(12/1). iOS 와 같은 값. */
+private val FullRankText = Color(0xFF7A5810)
+
+/** 풀돌파 상세 히어로 「풀돌」 뱃지 면 — 색 면 위라 불투명(12/1). */
+private val FullRankHeroBadgeBg = Color(0xFFFAF2E2)
+
+/** 풀돌파 빛 띠 가운데 색 rgba(255,244,214) — 양끝은 같은 색 투명. */
+private val FullRankShineInk = Color(0xFFFFF4D6)
+
 /**
  * 돌파 눈금 6칸 — 높이 4 · 칸 사이 2 · 반경 2, 켜짐 #1A1C1E · 꺼짐 #C8CBD3. 목록 줄은 폭 48, 상세 히어로는 96.
+ * 풀돌파(6)면 여섯 칸 모두 등급 금 #D8A12E(12/1).
  * 칸 6개를 Box 로 세우지 않고 한 번에 그린다 — 줄마다 노드가 여섯씩 늘지 않게.
  */
 @Composable
 internal fun RankTickBar(on: Int, width: Dp, modifier: Modifier = Modifier) {
+    val full = isFullRank(on)
     Box(
         modifier.size(width = width, height = 4.dp).drawBehind {
             val gap = 2.dp.toPx()
@@ -181,7 +215,7 @@ internal fun RankTickBar(on: Int, width: Dp, modifier: Modifier = Modifier) {
             val r = CornerRadius(2.dp.toPx())
             for (i in 0 until RANK_STEPS) {
                 drawRoundRect(
-                    if (i < on) RankTickOn else RankTickOff,
+                    if (full) Gold else if (i < on) RankTickOn else RankTickOff,
                     topLeft = Offset(i * (w + gap), 0f), size = Size(w, size.height), cornerRadius = r,
                 )
             }
@@ -197,12 +231,25 @@ internal fun RankTickBar(on: Int, width: Dp, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RosterListRow(c: EnkaChar, game: String, onClick: () -> Unit) {
+internal fun RosterListRow(
+    c: EnkaChar,
+    game: String,
+    /** 풀돌파 빛의 공유 시계 — null 이면 빛 없음(속성 연출 꺼짐 · 동작 줄이기). 5성 · S급 풀돌파 줄만 쓴다. */
+    shine: FullRankShineClock? = null,
+    onClick: () -> Unit,
+) {
     val base = elementColor(c.element)
     // 스크롤 중 매 줄에서 색을 다시 섞지 않는다.
     val ink = remember(base) { lerp(base, Color.Black, 0.62f) }
     val badge = specialBadge(game, c)
     val on = rankTicks(c.rank)
+    val full = isFullRank(c.rank)
+    val shineClock = shine?.takeIf { hasFullRankShine(c.rarity, c.rank) }
+    // 이 줄이 화면에 붙어 있는 동안만 시계를 붙든다 — LazyColumn 이 화면 밖 줄을 내리면 놓는다.
+    if (shineClock != null) DisposableEffect(shineClock) {
+        shineClock.users++
+        onDispose { shineClock.users-- }
+    }
     Row(
         Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -210,7 +257,12 @@ internal fun RosterListRow(c: EnkaChar, game: String, onClick: () -> Unit) {
     ) {
         Box(
             // 초상은 읽지 않는다 — 옆 이름 글자가 읽는다(아이콘 설명 · 첫 글자 폴백이 겹쳐 들렸다).
-            Modifier.size(48.dp).clip(CircleShape).background(base.copy(alpha = 0.16f)).clearAndSetSemantics { },
+            // 풀돌파 금테는 48 바깥에 흰 2 + 금 2 — 자르기(clip) 앞에서 그려 줄 높이 · 간격이 그대로다.
+            Modifier.size(48.dp)
+                .then(if (full) Modifier.fullRankRingOutside() else Modifier)
+                .clip(CircleShape).background(base.copy(alpha = 0.16f))
+                .then(if (shineClock != null) Modifier.fullRankListShine(shineClock) else Modifier)
+                .clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
             if (c.iconUrl != null) {
@@ -226,7 +278,11 @@ internal fun RosterListRow(c: EnkaChar, game: String, onClick: () -> Unit) {
                     c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 20.sp,
                     style = LocalTextStyle.current.copy(lineBreak = LineBreak.Simple.copy(wordBreak = LineBreak.WordBreak.Phrase)),
                 )
-                if (badge != null) GldsBadge(badge)
+                // 뱃지는 한 덩어리 — 자리가 없으면 둘이 함께 다음 줄로(iOS ViewThatFits 와 같은 구성, 12/1).
+                if (badge != null || full) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (badge != null) GldsBadge(badge)
+                    if (full) GldsBadge(FULL_RANK_BADGE, tone = GldsBadgeTone.Gold)
+                }
             }
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (c.element.isNotBlank()) {
@@ -245,9 +301,105 @@ internal fun RosterListRow(c: EnkaChar, game: String, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RankTickBar(on, 48.dp)
                 Spacer(Modifier.width(6.dp))
-                Text("$on", fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+                Text(
+                    "$on", fontSize = 12.sp, maxLines = 1,
+                    color = if (full) FullRankText else TextSecondary,
+                    fontWeight = if (full) FontWeight.Bold else FontWeight.Normal,
+                )
             }
         }
+    }
+}
+
+/**
+ * 목록 풀돌파 빛의 **공유 시계**(12/1) — 화면 하나에 하나. 빛을 그리는 줄이 하나라도 붙어 있을 때만 프레임을 받고,
+ * 띠가 지나가지 않는 대기 구간(주기의 80% 앞 · 92% 뒤)은 프레임 없이 기다린다. 줄은 [sweep] 을 그리기 단계에서만 읽는다(재구성 없음).
+ * 앱이 뒤로 가면 Compose 프레임 시계가 멈춰 같이 선다. iOS `FullRankShineClock` 과 같은 계산(Shared `fullRankShineSweep`).
+ */
+@Stable
+internal class FullRankShineClock {
+    var users by mutableIntStateOf(0)
+    val sweep = mutableFloatStateOf(0f)
+}
+
+@Composable
+internal fun rememberFullRankShineClock(): FullRankShineClock {
+    val clock = remember { FullRankShineClock() }
+    LaunchedEffect(clock) {
+        while (true) {
+            snapshotFlow { clock.users > 0 }.first { it }
+            while (clock.users > 0) {
+                val now = withFrameMillis { it }
+                val wait = fullRankShineWaitMs(now)
+                if (wait > 0) {
+                    clock.sweep.floatValue = 0f
+                    delay(wait)
+                } else {
+                    clock.sweep.floatValue = fullRankShineSweep(now)
+                }
+            }
+            clock.sweep.floatValue = 0f
+        }
+    }
+    return clock
+}
+
+/** 목록 풀돌파 초상 테 — 48 바깥에 흰 2 + 금 2(레이아웃 크기는 그대로). iOS 와 같은 값. */
+private fun Modifier.fullRankRingOutside(): Modifier = drawWithCache {
+    val w = 2.dp.toPx()
+    val stroke = Stroke(w)
+    val r = size.minDimension / 2
+    onDrawBehind {
+        drawCircle(Color.White, radius = r + w / 2, style = stroke)
+        drawCircle(Gold, radius = r + w * 1.5f, style = stroke)
+    }
+}
+
+/** 목록 빛 — 초상 위를 띠(폭 40% · -60% → 130%)가 훑는다. 붓은 크기마다 한 번만 만든다. */
+private fun Modifier.fullRankListShine(clock: FullRankShineClock): Modifier = drawWithCache {
+    val bandW = size.width * 0.4f
+    val brush = shineBrush(bandW, 0.75f)
+    onDrawWithContent {
+        drawContent()
+        drawShineBand(clock.sweep.floatValue, -0.6f, 1.3f, bandW, brush)
+    }
+}
+
+private fun shineBrush(bandW: Float, peak: Float): Brush =
+    Brush.horizontalGradient(
+        listOf(FullRankShineInk.copy(alpha = 0f), FullRankShineInk.copy(alpha = peak), FullRankShineInk.copy(alpha = 0f)),
+        startX = 0f, endX = bandW,
+    )
+
+/**
+ * 빛 띠 하나 — 왼쪽 끝이 폭의 [from] → [to] 로 가고, 높이 140%(위 -20%) · 12° 기울기. [p] 가 0 이하 · 1 이상이면 그리지 않는다.
+ * 자르기는 부르는 쪽 몫(초상 원). iOS `drawFullRankShine` 과 같은 값.
+ */
+private fun DrawScope.drawShineBand(p: Float, from: Float, to: Float, bandW: Float, brush: Brush) {
+    if (p <= 0f || p >= 1f) return
+    val h = size.height
+    translate(left = size.width * (from + (to - from) * p)) {
+        rotate(12f, pivot = Offset(bandW / 2, h / 2)) {
+            drawRect(brush, topLeft = Offset(0f, -0.2f * h), size = Size(bandW, 1.4f * h))
+        }
+    }
+}
+
+/** 상세 금빛 입자 — 초상 중심 기준 자리에서 70 위로 떠오르며 사라진다(지름 5 · 크기 0.6 → 1). iOS 와 같은 값. */
+private fun DrawScope.drawFullRankMotes(ms: Long) {
+    val r = 2.5.dp.toPx()
+    for (i in 0 until FULL_RANK_MOTES) {
+        val rise = fullRankMoteRise(i, ms)
+        if (rise < 0f) continue
+        drawCircle(
+            Gold,
+            radius = r * (0.6f + 0.4f * rise),
+            center = Offset(
+                center.x + fullRankMoteX(i).dp.toPx(),
+                center.y + (fullRankMoteY(i) - FULL_RANK_MOTE_RISE * rise).dp.toPx(),
+            ),
+            alpha = fullRankMoteAlpha(i, ms),
+        )
     }
 }
 
@@ -289,6 +441,22 @@ internal fun CharHero(
     val scored = usesArtifactScore(game) && c.detailed
     val progress = if (scored) ArtifactScoring.excellenceProgress(score.average, score.metric).toFloat() else 0f
     val badge = heroBadge(game, c, camp)
+    val full = isFullRank(c.rank)
+    // 연출(속성 · 풀돌파 빛)은 설정이 켜지고 동작 줄이기가 꺼졌을 때만(12/1).
+    val fxOn = elementFxEnabled && !LocalReduceMotion.current
+    val fullFx = full && fxOn
+    // 풀돌파 빛 시계 — 상세가 뜬 뒤 흐른 ms, -1 이면 그리지 않는다. 그리기 단계에서만 읽는다.
+    val fullFxMs = remember(c.id) { mutableLongStateOf(-1L) }
+    if (fullFx) LaunchedEffect(c.id) {
+        val start = withFrameMillis { it }
+        delay(FULL_RANK_HERO_DELAY_MS.toLong())
+        while (true) {
+            val e = withFrameMillis { it } - start
+            if (e >= FULL_RANK_HERO_END_MS) break
+            fullFxMs.longValue = e
+        }
+        fullFxMs.longValue = -1L
+    }
 
     // 연출 기준점 — 히어로 상단과 초상 중심의 실제 화면 좌표. 둘 다 재서 뺀다.
     var heroTopRootY by remember { mutableFloatStateOf(0f) }
@@ -306,7 +474,7 @@ internal fun CharHero(
         // 바뀔 때마다 더한 식이 조용히 어긋났다 — 궤도가 썸네일보다 아래에서 돌았다(2026-09-08 양자 제보).
         ElementFxOverlay(
             c.element,
-            animated = elementFxEnabled,
+            animated = fxOn,
             focusY = (portraitCenterRootY - heroTopRootY).coerceAtLeast(0f),
             modifier = Modifier.matchParentSize(),
         )
@@ -344,13 +512,16 @@ internal fun CharHero(
                         )
                     }
                 }
-                // 초상 120 — 흰색 75% 바탕 · 등급 금테.
+                // 초상 120 — 흰색 75% 바탕 · 등급 금테. 풀돌파는 안쪽으로 금 3 + 흰 2 가 등급 테를 대신한다(4성도 금, 12/1).
                 Box(
                     Modifier
                         .size(120.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.75f))
-                        .border(2.5.dp, rarityColor, CircleShape),
+                        .then(
+                            if (full) Modifier.border(3.dp, Gold, CircleShape).padding(3.dp).border(2.dp, Color.White, CircleShape)
+                            else Modifier.border(2.5.dp, rarityColor, CircleShape),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (c.iconUrl != null) {
@@ -363,6 +534,22 @@ internal fun CharHero(
                     } else {
                         GlgBadgeText(c.name.take(1), fontSize = 46.sp, color = ink)
                     }
+                    // 풀돌파 빛 훑기 — 이미지 110 원 안에서 한 번(띠 폭 45% · -70% → 140%).
+                    if (fullFx) Box(
+                        Modifier.size(110.dp).clip(CircleShape).drawWithCache {
+                            val bandW = size.width * 0.45f
+                            val brush = shineBrush(bandW, 0.8f)
+                            onDrawBehind {
+                                val ms = fullFxMs.longValue
+                                if (ms >= 0) drawShineBand(fullRankHeroSweep(ms), -0.7f, 1.4f, bandW, brush)
+                            }
+                        },
+                    )
+                }
+                // 금빛 입자 — 초상 중심 기준. 시안은 초상 뒤(반투명 면 너머로 비침)지만 앱 초상은 불투명이라 위에 그린다.
+                if (fullFx) Canvas(Modifier.matchParentSize()) {
+                    val ms = fullFxMs.longValue
+                    if (ms >= 0) drawFullRankMotes(ms)
                 }
             }
             if (scored) {
@@ -392,10 +579,18 @@ internal fun CharHero(
                     }
                     Text(heroMeta(game, c), fontSize = 12.sp, color = HeroSubText)
                 }
-                if (badge != null) GldsBadge(badge, Modifier.align(Alignment.CenterVertically), surface = Color.White)
+                // 뱃지는 한 덩어리 — 자리가 없으면 둘이 함께 다음 줄로(iOS ViewThatFits 와 같은 구성, 12/1).
+                if (badge != null || full) Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (badge != null) GldsBadge(badge, surface = Color.White)
+                    if (full) GldsBadge(FULL_RANK_BADGE, tone = GldsBadgeTone.Gold, surface = FullRankHeroBadgeBg)
+                }
             }
             RankTickBar(rankTicks(c.rank), 96.dp, Modifier.padding(top = 12.dp))
-            Text(rankLine(game, c.rank), fontSize = 12.sp, color = HeroSubText, modifier = Modifier.padding(top = 6.dp))
+            Text(
+                rankLine(game, c.rank), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                color = if (full) FullRankText else HeroSubText,
+                fontWeight = if (full) FontWeight.Bold else FontWeight.Normal,
+            )
         }
     }
 }

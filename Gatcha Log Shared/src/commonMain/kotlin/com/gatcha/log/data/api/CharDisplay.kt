@@ -118,6 +118,15 @@ const val RANK_STEPS = 6
 /** 보유 캐릭터 줄의 돌파 눈금 켜진 칸 수(숫자도 이 값) — 비공개(rank -1)는 0, 넘치면 [RANK_STEPS]. */
 fun rankTicks(rank: Int): Int = rank.coerceIn(0, RANK_STEPS)
 
+/** 풀돌파(운명의 자리 · 성혼 · 형상 시네마 6) — 눈금 금색 · 「풀돌」 뱃지 · 초상 금테의 판정은 이것 하나(12/1). 비공개(-1)는 아니다. */
+fun isFullRank(rank: Int): Boolean = rankTicks(rank) >= RANK_STEPS
+
+/** 풀돌파 뱃지 글자 — 특별 · 소속 뱃지 다음에 붙는다. */
+const val FULL_RANK_BADGE = "풀돌"
+
+/** 목록 초상 빛 연출 대상 — 풀돌파 중 5성 · S급만(4성 · A급 풀돌파는 테 · 뱃지 · 눈금만). */
+fun hasFullRankShine(rarity: Int, rank: Int): Boolean = rarity >= 5 && isFullRank(rank)
+
 /** 보유 캐릭터 줄 둘째 줄 「물 · 5성」(젠레스 「얼음 · S급」) — 속성이 비었거나 모르는 등급이면 그 칸만 뺀다. */
 fun rosterMeta(gameKey: String, char: EnkaChar): String =
     listOf(char.element, rarityShort(gameKey, char.rarity)).filter { it.isNotBlank() }.joinToString(" · ")

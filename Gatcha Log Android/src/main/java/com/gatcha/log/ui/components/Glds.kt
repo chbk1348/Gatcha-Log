@@ -454,29 +454,44 @@ fun GldsChip(
 
 private val GldsChipLine = Color(0xFFE3E5EA)
 
-/** [GldsBadge] 톤 — iOS `GldsBadgeTone` 과 같다. */
-enum class GldsBadgeTone { Neutral, Accent }
+/** [GldsBadge] 톤 — iOS `GldsBadgeTone` 과 같다. Gold 는 풀돌파 「풀돌」(12/1) — 등급 금 #D8A12E 14% 면 + #7A5810 Bold. */
+enum class GldsBadgeTone { Neutral, Accent, Gold }
+
+private val GldsBadgeGold = Color(0xFFD8A12E)
+private val GldsBadgeGoldText = Color(0xFF7A5810)
 
 /**
  * GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. iOS `GldsBadge` 와 같은 값.
  * 높이 20 고정 · 반경 6 · 좌우 7 · 12. Neutral 은 #F2F4F6 면 + #4A5159 SemiBold, Accent 는 강조색 12% 면 + deep Bold.
  * 말줄임 없음 — 여러 개는 FlowRow(사이 6 · 줄 사이 6)로 감싼다. 10sp `GlgBadge` 와는 다른 부품이다.
- * [surface] 는 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30). null 이면 톤의 면.
+ * [surface] 는 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30 · Gold 는 #FAF2E2, 12/1). null 이면 톤의 면.
  */
 @Composable
 fun GldsBadge(label: String, modifier: Modifier = Modifier, tone: GldsBadgeTone = GldsBadgeTone.Neutral, surface: Color? = null) {
     val accent = tone == GldsBadgeTone.Accent
+    val gold = tone == GldsBadgeTone.Gold
     Box(
         modifier
             .height(20.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(surface ?: if (accent) LocalAccent.current.copy(alpha = 0.12f) else Color(0xFFF2F4F6))
+            .background(
+                surface ?: when (tone) {
+                    GldsBadgeTone.Accent -> LocalAccent.current.copy(alpha = 0.12f)
+                    GldsBadgeTone.Gold -> GldsBadgeGold.copy(alpha = 0.14f)
+                    GldsBadgeTone.Neutral -> Color(0xFFF2F4F6)
+                },
+            )
             .padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            label, fontSize = 12.sp, fontWeight = if (accent) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (accent) LocalAccentDeep.current else Color(0xFF4A5159), maxLines = 1, softWrap = false,
+            label, fontSize = 12.sp, fontWeight = if (accent || gold) FontWeight.Bold else FontWeight.SemiBold,
+            color = when (tone) {
+                GldsBadgeTone.Accent -> LocalAccentDeep.current
+                GldsBadgeTone.Gold -> GldsBadgeGoldText
+                GldsBadgeTone.Neutral -> Color(0xFF4A5159)
+            },
+            maxLines = 1, softWrap = false,
         )
     }
 }

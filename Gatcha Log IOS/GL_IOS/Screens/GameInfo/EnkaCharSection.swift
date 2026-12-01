@@ -244,9 +244,16 @@ private struct RosterStateCell: ViewModifier {
 private struct EnkaRosterListRow: View {
     let c: EnkaChar
     let game: String
+    /// 풀돌파 빛의 공유 시계 — nil 이면 빛 없음(속성 연출 꺼짐 · 동작 줄이기). 5성 · S급 풀돌파 줄만 쓴다(Android `shine` 과 같다).
+    var shine: FullRankShineClock? = nil
 
     private var base: Color { enkaElementColor(c.element) }
     private var on: Int { Int(CharDisplayKt.rankTicks(rank: c.rank)) }
+    /// 풀돌파(6) — 눈금 금 · 「풀돌」 뱃지 · 초상 금테(Shared `isFullRank`).
+    private var full: Bool { CharDisplayKt.isFullRank(rank: c.rank) }
+    private var shineClock: FullRankShineClock? {
+        CharDisplayKt.hasFullRankShine(rarity: c.rarity, rank: c.rank) ? shine : nil
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -277,26 +284,49 @@ private struct EnkaRosterListRow: View {
             }
         }
         .frame(width: 48, height: 48)
+        .overlay {
+            if let shineClock {
+                FullRankListShine(clock: shineClock).clipShape(Circle())
+            }
+        }
+        // 풀돌파 금테 — 48 바깥에 흰 2 + 금 2. background 라 줄 높이 · 간격이 그대로다(Android 와 같은 값).
+        .background {
+            if full {
+                ZStack {
+                    Circle().strokeBorder(enkaGold, lineWidth: 2).padding(-4)
+                    Circle().strokeBorder(Color.white, lineWidth: 2).padding(-2)
+                }
+            }
+        }
         // 초상은 읽지 않는다 — 옆 이름 글자가 읽는다(첫 글자 폴백이 겹쳐 들린다 · Android 와 같다).
         .accessibilityHidden(true)
     }
 
     /// 이름은 줄 제한 없이 다 보인다(자르지도 「…」도 없음). 뱃지는 이름 바로 옆 6, 자리가 없으면 뱃지째 다음 줄(줄 사이 6).
+    /// 뱃지 순서 — 특별 뱃지 다음 「풀돌」(12/1).
     @ViewBuilder
     private var nameLine: some View {
-        if let badge = CharDisplayKt.specialBadge(gameKey: game, char: c) {
+        let badge = CharDisplayKt.specialBadge(gameKey: game, char: c)
+        if badge != nil || full {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     nameText.fixedSize()
-                    GldsBadge(label: badge)
+                    nameBadges(badge)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     nameText
-                    GldsBadge(label: badge)
+                    nameBadges(badge)
                 }
             }
         } else {
             nameText
+        }
+    }
+
+    private func nameBadges(_ special: String?) -> some View {
+        HStack(spacing: 6) {
+            if let special { GldsBadge(label: special) }
+            if full { GldsBadge(label: CharDisplayKt.FULL_RANK_BADGE, tone: .gold) }
         }
     }
 
@@ -331,9 +361,10 @@ private struct EnkaRosterListRow: View {
                 .lineLimit(1)
             HStack(spacing: 6) {
                 EnkaRankTicks(on: on)
+                // 풀돌파면 #7A5810 Bold(12/1).
                 Text(rank)
-                    .font(.pretendard(size: 12))
-                    .foregroundStyle(GLGColor.textSecondary)
+                    .font(.pretendard(size: 12, weight: full ? .bold : .regular))
+                    .foregroundStyle(full ? enkaFullRankText : GLGColor.textSecondary)
                     .lineLimit(1)
             }
         }
@@ -342,19 +373,170 @@ private struct EnkaRosterListRow: View {
 }
 
 /// 돌파 눈금 6칸 — 높이 4 · 칸 사이 2 · 반경 2. 켜짐 #1A1C1E · 꺼짐 #C8CBD3. 목록 줄은 폭 48, 상세 히어로는 96.
-/// Android `RankTickBar` 와 같은 값.
+/// 풀돌파(6)면 여섯 칸 모두 등급 금 #D8A12E(12/1). Android `RankTickBar` 와 같은 값.
 struct EnkaRankTicks: View {
     let on: Int
     var width: CGFloat = 48
 
     var body: some View {
+        let full = CharDisplayKt.isFullRank(rank: Int32(on))
         HStack(spacing: 2) {
             ForEach(0..<EnkaConstellationSteps, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(i < on ? Color(hex: 0xFF1A1C1E) : Color(hex: 0xFFC8CBD3))
+                    .fill(full ? enkaGold : (i < on ? Color(hex: 0xFF1A1C1E) : Color(hex: 0xFFC8CBD3)))
             }
         }
         .frame(width: width, height: 4)
+    }
+}
+
+/// 풀돌파 글자(눈금 옆 숫자 · 히어로 돌파 줄) — 짙은 금(12/1). Android `FullRankText` 와 같은 값.
+private let enkaFullRankText = Color(hex: 0xFF7A5810)
+
+/**
+ 목록 풀돌파 빛의 **공유 시계**(12/1) — 화면 하나에 하나. 빛을 그리는 줄이 하나라도 화면에 있을 때만 돌고,
+ 띠가 지나가지 않는 대기 구간(주기의 80% 앞 · 92% 뒤)은 잠들어 기다린다. 빛 뷰만 [sweep] 을 읽어 그 뷰만 다시 그린다.
+ Android `FullRankShineClock` 과 같은 계산(Shared `fullRankShineSweep`).
+ */
+@MainActor
+@Observable
+final class FullRankShineClock {
+    private(set) var sweep: Float = 0
+    @ObservationIgnored private var users = 0
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func acquire() {
+        users += 1
+        if task == nil { start() }
+    }
+
+    func release() {
+        users = max(0, users - 1)
+        guard users == 0 else { return }
+        task?.cancel()
+        task = nil
+        if sweep != 0 { sweep = 0 }
+    }
+
+    private func start() {
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                // 시계가 사라졌으면 멈춘다(놓지 못한 채 화면이 내려간 경우).
+                guard let self else { return }
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                let wait = FullRankFxKt.fullRankShineWaitMs(ms: now)
+                if wait > 0 {
+                    if self.sweep != 0 { self.sweep = 0 }
+                    try? await Task.sleep(for: .milliseconds(wait))
+                } else {
+                    self.sweep = FullRankFxKt.fullRankShineSweep(ms: now)
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
+        }
+    }
+}
+
+/// 목록 빛 — 초상 위를 띠(폭 40% · -60% → 130%)가 훑는다. 화면에 있고 앱이 앞에 있을 때만 시계를 붙든다.
+private struct FullRankListShine: View {
+    let clock: FullRankShineClock
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var holding = false
+    /// 화면에 붙어 있는가 — 가려진(onDisappear) 줄이 앱 복귀(scenePhase)로 시계를 다시 붙들지 않게.
+    @State private var visible = false
+
+    var body: some View {
+        let p = clock.sweep
+        Canvas { ctx, size in
+            drawFullRankShine(ctx, size: size, p: p, from: -0.6, to: 1.3, width: 0.4, peak: 0.75)
+        }
+        .allowsHitTesting(false)
+        .onAppear { visible = true; hold(scenePhase == .active) }
+        .onDisappear { visible = false; hold(false) }
+        .onChange(of: scenePhase) { _, phase in hold(visible && phase == .active) }
+    }
+
+    private func hold(_ on: Bool) {
+        guard on != holding else { return }
+        holding = on
+        if on { clock.acquire() } else { clock.release() }
+    }
+}
+
+/**
+ 빛 띠 하나 — 왼쪽 끝이 폭의 [from] → [to] 로 가고, 높이 140%(위 -20%) · 12° 기울기 · 가운데 rgba(255,244,214,[peak]).
+ [p] 가 0 이하 · 1 이상이면 그리지 않는다. 자르기는 부르는 쪽 몫(초상 원). Android `drawShineBand` 와 같은 값.
+ */
+private func drawFullRankShine(_ ctx: GraphicsContext, size: CGSize, p: Float, from: CGFloat, to: CGFloat, width: CGFloat, peak: Double) {
+    guard p > 0, p < 1 else { return }
+    var ctx = ctx
+    let bandW = size.width * width
+    let h = size.height
+    let ink = Color(red: 1, green: 244.0 / 255, blue: 214.0 / 255)
+    ctx.translateBy(x: size.width * (from + (to - from) * CGFloat(p)) + bandW / 2, y: h / 2)
+    ctx.rotate(by: .degrees(12))
+    ctx.translateBy(x: -bandW / 2, y: -h / 2)
+    ctx.fill(
+        Path(CGRect(x: 0, y: -0.2 * h, width: bandW, height: 1.4 * h)),
+        with: .linearGradient(
+            Gradient(colors: [ink.opacity(0), ink.opacity(peak), ink.opacity(0)]),
+            startPoint: .zero, endPoint: CGPoint(x: bandW, y: 0)
+        )
+    )
+}
+
+/**
+ 상세 풀돌파 빛(12/1) — 속성 연출이 끝난 뒤 이미지 110 원 안을 한 번 훑고(띠 폭 45% · -70% → 140%),
+ 금빛 입자 6개가 초상 중심 기준 자리에서 70 위로 떠오르며 사라진 뒤 멈춘다. 시간은 Shared `FullRankFx`. Android `CharHero` 와 같은 값.
+ 입자는 초상 위에 그린다 — 시안은 초상 뒤(반투명 면 너머로 비침)지만 앱 초상은 불투명이다.
+ */
+struct FullRankHeroFx: View {
+    @State private var start = Date()
+    @State private var done = false
+
+    var body: some View {
+        if !done {
+            TimelineView(.animation) { tl in
+                let ms = Int64(tl.date.timeIntervalSince(start) * 1000)
+                ZStack {
+                    Canvas { ctx, size in
+                        drawFullRankShine(ctx, size: size, p: FullRankFxKt.fullRankHeroSweep(ms: ms),
+                                          from: -0.7, to: 1.4, width: 0.45, peak: 0.8)
+                    }
+                    .frame(width: 110, height: 110)
+                    .clipShape(Circle())
+                    // 입자는 중심에서 최대 72 위까지 오른다 — 링 없는 120 틀(젠레스 · 미공개)에서도 잘리지 않게
+                    // 캔버스만 사방 16 넓힌다(음수 여백이라 틀 크기 · 중심은 그대로, Android 는 자르지 않아 같다).
+                    Canvas { ctx, size in
+                        drawFullRankMotes(ctx, size: size, ms: ms)
+                    }
+                    .padding(-16)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task {
+                start = Date()
+                try? await Task.sleep(for: .milliseconds(Int64(FullRankFxKt.FULL_RANK_HERO_END_MS)))
+                done = true
+            }
+        }
+    }
+}
+
+/// 상세 금빛 입자 — 초상 중심 기준 자리에서 70 위로 · 지름 5 · 크기 0.6 → 1 · #D8A12E. Android `drawFullRankMotes` 와 같은 값.
+private func drawFullRankMotes(_ ctx: GraphicsContext, size: CGSize, ms: Int64) {
+    let cx = size.width / 2
+    let cy = size.height / 2
+    for i in 0..<FullRankFxKt.FULL_RANK_MOTES {
+        let rise = FullRankFxKt.fullRankMoteRise(i: i, ms: ms)
+        if rise < 0 { continue }
+        let r = 2.5 * (0.6 + 0.4 * CGFloat(rise))
+        let x = cx + CGFloat(FullRankFxKt.fullRankMoteX(i: i))
+        let y = cy + CGFloat(FullRankFxKt.fullRankMoteY(i: i) - FullRankFxKt.FULL_RANK_MOTE_RISE * rise)
+        let alpha = Double(FullRankFxKt.fullRankMoteAlpha(i: i, ms: ms))
+        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                 with: .color(enkaGold.opacity(alpha)))
     }
 }
 
@@ -374,6 +556,9 @@ struct EnkaRosterPage: View {
     @State private var sort: RosterSort
     @State private var query = ""
     @State private var showFilter = false
+    /// 풀돌파 빛의 공유 시계(12/1) — 화면에 하나, 줄이 나눠 쓴다.
+    @State private var shineClock = FullRankShineClock()
+    @Environment(\.glgReduceMotion) private var reduceMotion
 
     init(store: SpendingStore, game: String) {
         self.store = store
@@ -473,7 +658,8 @@ struct EnkaRosterPage: View {
             if i > 0 { GldsHairline().padding(.leading, 80).padding(.trailing, 20) }
             // 갈린 상태에선 push 하지 않는다 — 우측 패널만 바꾼다.
             Button { statChar = c; if !isWide { showStat = true } } label: {
-                EnkaRosterListRow(c: c, game: game)
+                // 풀돌파 빛은 속성 연출 설정이 켜지고 동작 줄이기가 꺼졌을 때만(12/1).
+                EnkaRosterListRow(c: c, game: game, shine: store.charElementFx && !reduceMotion ? shineClock : nil)
             }
             .buttonStyle(.plain)
         }
@@ -827,6 +1013,7 @@ struct EnkaStatPageBody: View {
     }
 
     @Environment(\.glgAccent) private var accent
+    @Environment(\.glgReduceMotion) private var reduceMotion
     @State private var editingKeyStats = false
     @State private var picked: Set<String> = []
 
@@ -941,6 +1128,10 @@ struct EnkaStatPageBody: View {
     private var heroSurface: Color { enkaElementColor(char.element).mix(with: .white, by: 0.82) }
     /// 히어로 위 보조 글자(점수 라벨 · 메타 · 돌파 줄) — 색 면 위라 #6C727A 보다 한 단 짙게.
     private var heroSub: Color { Color(hex: 0xFF4A5159) }
+    /// 풀돌파(6) — 눈금 금 · 「풀돌」 뱃지 · 초상 금테 · 빛(Shared `isFullRank`, 12/1).
+    private var heroFull: Bool { CharDisplayKt.isFullRank(rank: char.rank) }
+    /// 연출(속성 · 풀돌파 빛)은 설정이 켜지고 동작 줄이기가 꺼졌을 때만(12/1, Android 와 같다).
+    private var heroFxOn: Bool { elementFxEnabled && !reduceMotion }
     /// 링 · 점수 라벨 — 젠레스(점수 미사용)와 미공개(잴 유물이 없음)는 없다.
     private var heroScored: Bool { CharDisplayKt.usesArtifactScore(gameKey: game) && char.detailed }
     private var heroProgress: CGFloat {
@@ -975,8 +1166,8 @@ struct EnkaStatPageBody: View {
             heroMetaLine.padding(.top, 6)
             EnkaRankTicks(on: Int(CharDisplayKt.rankTicks(rank: char.rank)), width: 96).padding(.top, 12)
             Text(CharDisplayKt.rankLine(gameKey: game, rank: char.rank))
-                .font(.pretendard(size: 12))
-                .foregroundStyle(heroSub)
+                .font(.pretendard(size: 12, weight: heroFull ? .bold : .regular))
+                .foregroundStyle(heroFull ? enkaFullRankText : heroSub)
                 .padding(.top, 6)
         }
         .padding(.horizontal, 20)
@@ -995,7 +1186,7 @@ struct EnkaStatPageBody: View {
             Rectangle().fill(heroSurface).padding(.top, -800)
             // 속성 연출은 **히어로 안에서만** — 화면을 가득 채우는 형상이 밖으로 새면 안 된다.
             // 초상 중심 y 는 잰 값이다(링 유무로 자리가 달라져 더한 식이 어긋났다).
-            ElementFxOverlay(element: char.element, animated: elementFxEnabled, focusY: portraitCenterY)
+            ElementFxOverlay(element: char.element, animated: heroFxOn, focusY: portraitCenterY)
                 .clipped()
         }
         // 가로 안전영역도 무시한다 — 바가 **옆에 서는 기기**(펼친 iPhone Duo)에서는 히어로가
@@ -1017,7 +1208,18 @@ struct EnkaStatPageBody: View {
             }
             heroAvatar
                 .frame(width: 120, height: 120)
-                .overlay(Circle().stroke(rarityColor, lineWidth: 2.5))
+                .overlay {
+                    // 풀돌파는 안쪽으로 금 3 + 흰 2 가 등급 테를 대신한다(4성도 금, 12/1 · Android border 와 같은 안쪽).
+                    if heroFull {
+                        Circle().strokeBorder(enkaGold, lineWidth: 3)
+                        Circle().inset(by: 3).strokeBorder(Color.white, lineWidth: 2)
+                    } else {
+                        Circle().stroke(rarityColor, lineWidth: 2.5)
+                    }
+                }
+            if heroFull && heroFxOn {
+                FullRankHeroFx()
+            }
         }
         .frame(width: side, height: side)
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -1041,22 +1243,31 @@ struct EnkaStatPageBody: View {
         }
     }
 
-    /// 메타 줄 — 원소 점 8 + 「물 · 5성 · Lv.90」, 오른쪽 6 에 흰 면 뱃지 하나. 자리가 없으면 뱃지째 다음 줄(줄 사이 6).
+    /// 메타 줄 — 원소 점 8 + 「물 · 5성 · Lv.90」, 오른쪽 6 에 흰 면 뱃지 하나 · 풀돌파면 그 다음 「풀돌」(불투명 #FAF2E2, 12/1).
+    /// 자리가 없으면 뱃지째 다음 줄(줄 사이 6).
     @ViewBuilder
     private var heroMetaLine: some View {
-        if let badge = CharDisplayKt.heroBadge(gameKey: game, char: char, camp: camp) {
+        let badge = CharDisplayKt.heroBadge(gameKey: game, char: char, camp: camp)
+        if badge != nil || heroFull {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     heroMetaText.fixedSize()
-                    GldsBadge(label: badge, surface: .white)
+                    heroBadges(badge)
                 }
                 VStack(spacing: 6) {
                     heroMetaText
-                    GldsBadge(label: badge, surface: .white)
+                    heroBadges(badge)
                 }
             }
         } else {
             heroMetaText
+        }
+    }
+
+    private func heroBadges(_ badge: String?) -> some View {
+        HStack(spacing: 6) {
+            if let badge { GldsBadge(label: badge, surface: .white) }
+            if heroFull { GldsBadge(label: CharDisplayKt.FULL_RANK_BADGE, tone: .gold, surface: Color(hex: 0xFFFAF2E2)) }
         }
     }
 

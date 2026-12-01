@@ -176,7 +176,7 @@ struct SettingsView: View {
                          isOn: bind(\.spendingCompact, store.setSpendingCompact))
             SetDivider()
             SetToggleRow(symbol: "bolt.fill", tint: .pink, title: "캐릭터 속성 연출",
-                         desc: "캐릭터 상세에 들어갈 때 속성 효과를 한 번 재생",
+                         desc: "캐릭터 상세의 속성 효과와 풀돌파 캐릭터 빛 연출을 재생",
                          isOn: bind(\.charElementFx, store.setCharElementFx))
             SetDivider()
             // 20색이 되어 카드 안 그리드로는 길어져 전용 페이지로 옮겼다.

@@ -255,6 +255,10 @@ fun EnkaRosterPage(
     val loadingGames by viewModel.enkaLoadingGames.collectAsStateWithLifecycle()
     val result = results[game]
     val loading = game in loadingGames
+    // 풀돌파 빛(12/1) — 속성 연출 설정이 켜지고 동작 줄이기가 꺼졌을 때만. 시계는 화면에 하나, 줄이 나눠 쓴다.
+    val elementFxOn by viewModel.charElementFx.collectAsStateWithLifecycle()
+    val shineClock = rememberFullRankShineClock()
+    val shine = if (elementFxOn && !com.gatcha.log.ui.theme.LocalReduceMotion.current) shineClock else null
     var rarityFilter by rememberSaveable { mutableStateOf(0) } // 0=전체, 5, 4
     var elementFilter by rememberSaveable { mutableStateOf("") } // ""=전체
     var pathFilter by rememberSaveable { mutableStateOf("") } // ""=전체 (HSR)
@@ -332,7 +336,7 @@ fun EnkaRosterPage(
                 // 소속은 도감에서 오느라 늦다. **목록에서 미리** 받아 두면 상세에 들어설 때
                 // 이미 손에 있다(캐시가 있으면 요청은 나가지 않는다).
                 LaunchedEffect(c.id) { viewModel.loadCharCamp(game, c.id) }
-                RosterListRow(c, game) { onOpenStats(c, game) }
+                RosterListRow(c, game, shine) { onOpenStats(c, game) }
             }
         }
     }

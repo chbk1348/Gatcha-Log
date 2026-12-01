@@ -202,25 +202,41 @@ private struct GldsChipPress: ButtonStyle {
 // 말줄임 없음 — 여러 개는 FlowLayout(spacing 6 · lineSpacing 6)으로 감싼다.
 // ════════════════════════════════════════════════════════════════════════════
 
-enum GldsBadgeTone { case neutral, accent }
+/// gold 는 풀돌파 「풀돌」(12/1) — 등급 금 #D8A12E 14% 면 + #7A5810 Bold.
+enum GldsBadgeTone { case neutral, accent, gold }
 
 struct GldsBadge: View {
     let label: String
     var tone: GldsBadgeTone = .neutral
-    /// 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30). nil 이면 톤의 면(Android `surface` 와 같다).
+    /// 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30 · gold 는 #FAF2E2, 12/1). nil 이면 톤의 면(Android `surface` 와 같다).
     var surface: Color? = nil
     @Environment(\.glgAccent) private var accent
 
+    private var fill: Color {
+        switch tone {
+        case .accent: accent.primary.opacity(0.12)
+        case .gold: Color(hex: 0xFFD8A12E).opacity(0.14)
+        case .neutral: Color(hex: 0xFFF2F4F6)
+        }
+    }
+
+    private var ink: Color {
+        switch tone {
+        case .accent: accent.deep
+        case .gold: Color(hex: 0xFF7A5810)
+        case .neutral: Color(hex: 0xFF4A5159)
+        }
+    }
+
     var body: some View {
-        let isAccent = tone == .accent
         Text(label)
-            .font(.pretendard(size: 12, weight: isAccent ? .bold : .semibold))
-            .foregroundStyle(isAccent ? accent.deep : Color(hex: 0xFF4A5159))
+            .font(.pretendard(size: 12, weight: tone == .neutral ? .semibold : .bold))
+            .foregroundStyle(ink)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 7)
             .frame(height: 20)
-            .background(surface ?? (isAccent ? accent.primary.opacity(0.12) : Color(hex: 0xFFF2F4F6)), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(surface ?? fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
