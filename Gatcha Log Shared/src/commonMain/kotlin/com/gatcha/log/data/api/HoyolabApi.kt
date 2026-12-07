@@ -715,8 +715,8 @@ object HoyolabApi {
     private const val GACHA_HOST = "https://sg-act-public-api.hoyolab.com"
     private const val GACHA_GAP_MS = 300L
 
-    /** 조회를 멈출 사유 — 아래 두 조회 함수 안에서만 던지고 받는다. */
-    private class GachaStop(val failure: HoyoGachaFailure) : Exception()
+    /** 조회를 멈출 사유 — 아래 조회 함수들 안에서만 던지고 받는다(테스트가 사유를 보려고 internal). */
+    internal class GachaStop(val failure: HoyoGachaFailure) : Exception()
 
     private fun gachaHeaders(cookie: String) = HoyoHeaders().withCookie(cookie).withActOrigin()
         .put("x-rpc-lang", LANG).put("x-rpc-language", LANG).withUserAgent(UA_WEB).build()
@@ -736,6 +736,15 @@ object HoyolabApi {
         http == 429 || retcode == 10101 -> HoyoGachaFailure.RATE_LIMITED
         else -> HoyoGachaFailure.FAILED
     }
+
+    /** 간격(300ms)을 두고 요청 하나 — 뽑기 기록 조회는 순차 · 사이 300ms. */
+    private suspend fun gachaGetPaced(url: String, cookie: String): Triple<Int, Int, JSONObject?> {
+        delay(GACHA_GAP_MS)
+        return gachaGet(url, cookie)
+    }
+
+    /** 성공이면 data, 아니면 사유를 담아 조회를 멈춘다([GachaStop]). */
+    private fun Triple<Int, Int, JSONObject?>.dataOrStop(): JSONObject = third ?: throw GachaStop(gachaFailure(first, second))
 
     /**
      * 배지 로그인 — 받은 게임 전용 쿠키(`이름=값`). 쿠키는 **메모리에만** 둔다(부른 쪽이 이 조회 동안만 들고 있다).
@@ -772,20 +781,23 @@ object HoyolabApi {
         val base = "$GACHA_HOST/event/rpg_gacha_record/"
         // gacha_type 을 빼면 retcode 0 에 빈 목록이 온다 — 요청마다 반드시 붙인다.
         val q = "game_biz=hkrpg_global&badge_region=$region&badge_uid=$uid&region=$region&uid=$uid&lang=$LANG"
+        val started = currentTimeMillis()
+        var requests = 0
         return try {
+            requests++
             var cookie = mergeCookies(webCookie, gachaBadge(webCookie, "hkrpg_global", region, uid))
             var badgeRetried = false
             suspend fun call(path: String, extra: String): JSONObject {
-                delay(GACHA_GAP_MS)
-                var res = gachaGet("$base$path?$q$extra", cookie)
+                requests++
+                var res = gachaGetPaced("$base$path?$q$extra", cookie)
                 if (res.second == -100 && !badgeRetried) {
                     badgeRetried = true
                     delay(GACHA_GAP_MS)
+                    requests += 2
                     cookie = mergeCookies(webCookie, gachaBadge(webCookie, "hkrpg_global", region, uid))
-                    delay(GACHA_GAP_MS)
-                    res = gachaGet("$base$path?$q$extra", cookie)
+                    res = gachaGetPaced("$base$path?$q$extra", cookie)
                 }
-                return res.third ?: throw GachaStop(gachaFailure(res.first, res.second))
+                return res.dataOrStop()
             }
             val pools = JSONArray()
             for (type in HoyoGachaLogic.HSR_TYPES) {
@@ -813,36 +825,110 @@ object HoyolabApi {
             GachaFetch(JSONObject().put("pools", pools), null)
         } catch (e: GachaStop) {
             GachaFetch(null, e.failure)
+        } finally {
+            println("GatchaHoyo: 뽑기 기록 hsr 요청 ${requests}회 · ${currentTimeMillis() - started}ms")
         }
     }
 
     /**
-     * 젠레스 변조 기록 — index 1 + cur_pool_stat 2 · 102 · 3 · 103 · 1 · 5(7회 고정). 배지 없이 webCookie 그대로.
-     * -100 은 재시도 없이 다시 연동. 필수 필드(type_stats · list)가 없으면 실패. 지난 배너(hist_pool_stat)는 받지 않는다.
+     * 젠레스 변조 기록 — index 1 + cur_pool_stat(기록이 있는 종류만, [HoyoGachaLogic.zzzFetchTypes]), 이어서 종류마다
+     * hist_pool_stat([zzzPools]). 배지 없이 webCookie 그대로. -100 은 재시도 없이 다시 연동. index · cur 의 필수 필드
+     * (type_stats · list)가 없으면 실패, hist 는 일부만 받아도 성공.
+     *
+     * @param prev 같은 UID 의 직전 raw — 거기서 받아 둔 지난 버전(histVers)은 다시 요청하지 않는다. null 이면 전부 받는다.
+     * @param onPartial index · cur 까지 받은 중간 raw(hist 없음)를 받는다 — 첫 진입에 먼저 그릴 때만 넘긴다.
      */
-    suspend fun fetchZzzGachaRecord(webCookie: String, uid: String): GachaFetch {
+    suspend fun fetchZzzGachaRecord(
+        webCookie: String,
+        uid: String,
+        prev: JSONObject? = null,
+        onPartial: (suspend (JSONObject) -> Unit)? = null,
+    ): GachaFetch {
         if (webCookie.isBlank()) return GachaFetch(null, HoyoGachaFailure.RELINK)
         if (uid.isBlank()) return GachaFetch(null, HoyoGachaFailure.FAILED)
         val region = inferServer("zzz", uid)
         val base = "$GACHA_HOST/event/nap_gacha_record/api/zzz/"
         val q = "uid=$uid&region=$region&lang=$LANG"
-        suspend fun call(path: String, extra: String): JSONObject {
-            val res = gachaGet("$base$path?$q$extra", webCookie)
-            return res.third ?: throw GachaStop(gachaFailure(res.first, res.second))
-        }
+        val started = currentTimeMillis()
+        var requests = 0
         return try {
-            val index = call("index", "")
+            requests++
+            val index = gachaGet("${base}index?$q", webCookie).dataOrStop()
             if (index.optJSONArray("type_stats") == null) throw GachaStop(HoyoGachaFailure.FAILED)
-            val pools = JSONArray()
-            for (type in HoyoGachaLogic.ZZZ_TYPES) {
-                delay(GACHA_GAP_MS)
-                val list = call("cur_pool_stat", "&gacha_type=$type").optJSONArray("list") ?: throw GachaStop(HoyoGachaFailure.FAILED)
-                pools.put(JSONObject().put("type", type).put("list", list))
+            val cur = HoyoGachaLogic.zzzFetchTypes(index).map { type ->
+                requests++
+                type to (gachaGetPaced("${base}cur_pool_stat?$q&gacha_type=$type", webCookie).dataOrStop().optJSONArray("list")
+                    ?: throw GachaStop(HoyoGachaFailure.FAILED))
+            }
+            onPartial?.invoke(JSONObject().put("index", index).put("pools", JSONArray().apply { cur.forEach { (type, list) -> put(JSONObject().put("type", type).put("list", list)) } }))
+            val pools = zzzPools(index, cur, prev) { type, vers ->
+                requests++
+                gachaGetPaced("${base}hist_pool_stat?$q&gacha_type=$type&vers=$vers", webCookie)
             }
             GachaFetch(JSONObject().put("index", index).put("pools", pools), null)
         } catch (e: GachaStop) {
             GachaFetch(null, e.failure)
+        } finally {
+            println("GatchaHoyo: 뽑기 기록 zzz 요청 ${requests}회 · ${currentTimeMillis() - started}ms")
         }
+    }
+
+    /**
+     * 젠레스 raw 의 pools — 종류마다 `{type, list}` 에 지난 버전 배너 `hist` 와 받은 버전 `histVers` 를 붙인다.
+     * 지난 버전은 [HoyoGachaLogic.zzzHistVers](cur_ver 미만). [prev] 의 같은 종류 histVers 에 있는 버전은 요청하지 않고
+     * 그 배너를 이어 쓴다(옛 캐시 · histVers 없음이면 전부 받는다). 나머지는 10개씩 묶어 [hist] 한 번(쉼표 그대로).
+     * has_data_vers 가 없으면 hist · histVers 키를 두지 않는다. histVers 에는 배너가 실제로 온 버전만 넣고, 이번 cur 배너 버전 ·
+     * cur_ver 없는 조회는 넣지 않는다([HoyoGachaLogic.zzzOpenVers]).
+     * 묶음 실패(-400005 · list 없음 · 기타)는 그 묶음만 건너뛰고 `histFailed` — 그 버전은 histVers 에 넣지 않아 다음에 다시 받는다.
+     * 429 · 10101 이면 남은 hist 를 모두 멈추고 못 받은 종류에 `histFailed`. -100 이면 전체를 다시 연동으로 멈춘다([GachaStop]).
+     */
+    internal suspend fun zzzPools(
+        index: JSONObject,
+        cur: List<Pair<Int, JSONArray>>,
+        prev: JSONObject? = null,
+        hist: suspend (type: Int, vers: String) -> Triple<Int, Int, JSONObject?>,
+    ): JSONArray {
+        val prevPools = prev?.optJSONArray("pools")
+        val open = HoyoGachaLogic.zzzOpenVers(index, cur.map { it.second })
+        val pools = JSONArray()
+        var stopped = false
+        for ((type, list) in cur) {
+            val pool = JSONObject().put("type", type).put("list", list)
+            HoyoGachaLogic.zzzHistVers(index, type)?.let { want ->
+                val old = (0 until (prevPools?.length() ?: 0)).mapNotNull { prevPools?.optJSONObject(it) }.firstOrNull { it.optInt("type") == type }
+                val oldVers = old?.optJSONArray("histVers")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()
+                val ask = want.filterNot { it in oldVers }
+                val got = JSONArray()
+                // 이번에 요청하지 않는 버전의 캐시 배너는 이어 쓴다 — 같은 버전을 새로 받으면 새 것만 남는다.
+                old?.optJSONArray("hist")?.let { h -> for (i in 0 until h.length()) h.optJSONObject(i)?.takeIf { it.optString("version") !in ask }?.let { got.put(it) } }
+                val gotVers = JSONArray()
+                fun record(v: String) { if (open != null && v !in open) gotVers.put(v) }
+                want.filter { it in oldVers }.forEach(::record)
+                var failed = false
+                for (vers in ask.chunked(HoyoGachaLogic.ZZZ_HIST_VERS_MAX)) {
+                    if (stopped) { failed = true; break }
+                    val (http, rc, data) = hist(type, vers.joinToString(","))
+                    val banners = data?.optJSONArray("list")
+                    if (banners == null) {
+                        when (gachaFailure(http, rc)) {
+                            HoyoGachaFailure.RELINK -> throw GachaStop(HoyoGachaFailure.RELINK)
+                            HoyoGachaFailure.RATE_LIMITED -> stopped = true
+                            HoyoGachaFailure.FAILED -> Unit
+                        }
+                        failed = true
+                        continue
+                    }
+                    val came = mutableSetOf<String>()
+                    for (i in 0 until banners.length()) banners.optJSONObject(i)?.let { got.put(it); came += it.optString("version").trim() }
+                    // 배너가 실제로 온 버전만 — 빈 list(rc 0)면 다음 조회에서 다시 받는다.
+                    vers.filter { it in came }.forEach(::record)
+                }
+                pool.put("hist", got).put("histVers", gotVers)
+                if (failed) pool.put("histFailed", true)
+            }
+            pools.put(pool)
+        }
+        return pools
     }
 
     /** 쿠키 문자열을 이름 → 값으로 — 같은 이름은 뒤의 것이 이긴다. */

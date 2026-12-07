@@ -132,7 +132,7 @@ internal fun HoyoGachaPage(viewModel: SpendingViewModel, onBack: () -> Unit, onL
             }
             HoyoGachaScreen.EMPTY -> GrState("아직 뽑기 기록이 없어요")
             HoyoGachaScreen.LOADING -> GrSkeleton()
-            HoyoGachaScreen.CONTENT -> if (view != null) GrContent(game, view)
+            HoyoGachaScreen.CONTENT -> if (view != null) GrContent(game, view, state.fetchedAt)
         }
     }
 }
@@ -175,9 +175,14 @@ private fun GrSkeleton() {
 }
 
 @Composable
-private fun GrContent(game: String, view: HoyoGachaView) {
+private fun GrContent(game: String, view: HoyoGachaView, fetchedAt: Long?) {
+    // 받은 시각 — 30분 캐시라 옛 값일 수 있어 「N분 전 기준」을 단다(분마다 다시 센다).
+    val fetched = HoyoGachaLogic.fetchedLabel(fetchedAt, rememberStageNow())
     Column(Modifier.fillMaxWidth()) {
-        GldsSection(title = "현재 천장", bottom = 8.dp) {
+        GldsSection(
+            title = "현재 천장", bottom = 8.dp,
+            trailing = if (fetched.isEmpty()) null else ({ Text(fetched, fontSize = 12.sp, color = TextSecondary, maxLines = 1, style = tnum()) }),
+        ) {
             view.pity.forEachIndexed { i, row ->
                 if (i > 0) GldsHairline()
                 GrPityRow(row)

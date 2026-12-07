@@ -49,7 +49,8 @@ struct GldsSection<Content: View, Trailing: View>: View {
                 HStack {
                     Text(title).font(.pretendard(size: 17, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
                     Spacer(minLength: 8)
-                    trailing
+                    // Android 와 같게 — trailing 은 줄지 않고, 길면 제목이 먼저 줄바꿈한다.
+                    trailing.fixedSize(horizontal: true, vertical: false)
                 }
                 .padding(.bottom, titleGap)
             }

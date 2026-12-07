@@ -927,21 +927,26 @@ class GatchaRepository(
 
     // ------------------------------------------------- HoYoLAB 뽑기 기록 캐시 (로컬 전용)
     /**
-     * 게임 키(hsr · zzz) → `{v, uid, fetchedAt, raw}`([HoyoGachaLogic.cacheEntry]). 응답 본문만 담고 토큰 · 쿠키는 없다.
-     * 백업 · 클라우드 동기화에 싣지 않는다([SNAPSHOT_KEYS] 밖). 깨졌으면 없는 것으로 본다.
+     * 게임마다 키 하나(`hoyo_gacha_records_hsr` · `_zzz`) → `{v, uid, fetchedAt, raw}`([HoyoGachaLogic.cacheEntry]).
+     * 응답 본문만 담고 토큰 · 쿠키는 없다. 백업 · 클라우드 동기화에 싣지 않는다([SNAPSHOT_KEYS] 밖). 깨졌으면 없는 것으로 본다.
+     * 옛 한 덩어리 키([KEY_HOYO_GACHA])는 읽지 않는다 — 첫 저장 · 비우기 때 지우고, 다음 조회에서 다시 받는다.
      */
     fun loadHoyoGacha(game: String): JSONObject? =
-        runCatching { prefs.getString(KEY_HOYO_GACHA, null)?.let { JSONObject(it).optJSONObject(game) } }.getOrNull()
+        runCatching { prefs.getString(hoyoGachaKey(game), null)?.let { JSONObject(it) } }.getOrNull()
 
     /** 한 게임치를 통째로 갈아끼운다. [entry] 가 null 이면 그 게임만 지운다. */
     fun saveHoyoGacha(game: String, entry: JSONObject?) {
-        val all = runCatching { prefs.getString(KEY_HOYO_GACHA, null)?.let { JSONObject(it) } }.getOrNull() ?: JSONObject()
-        if (entry == null) all.remove(game) else all.put(game, entry)
-        prefs.putString(KEY_HOYO_GACHA, all.toString())
+        prefs.remove(KEY_HOYO_GACHA)
+        if (entry == null) prefs.remove(hoyoGachaKey(game)) else prefs.putString(hoyoGachaKey(game), entry.toString())
     }
 
-    /** 연동 해제 · 계정 전환 — 다른 사람 기록이 되므로 통째로 지운다. */
-    fun clearHoyoGacha() { prefs.remove(KEY_HOYO_GACHA) }
+    /** 연동 해제 · 계정 전환 — 다른 사람 기록이 되므로 통째로 지운다(옛 한 덩어리 키 포함). */
+    fun clearHoyoGacha() {
+        prefs.remove(KEY_HOYO_GACHA)
+        listOf("hsr", "zzz").forEach { prefs.remove(hoyoGachaKey(it)) }
+    }
+
+    private fun hoyoGachaKey(game: String) = "${KEY_HOYO_GACHA}_$game"
 
     // ---------------------------------------------------------------- 캐릭터 소속 캐시 (로컬 전용)
     /**
@@ -1595,7 +1600,7 @@ class GatchaRepository(
         const val KEY_BANNERS = "active_banners"  // 로컬 전용(픽업 마감 알림 점검 캐시)
         const val KEY_COMBAT = "combat_modes"     // 로컬 전용(전투 시즌 마감 알림 점검 캐시)
         const val KEY_COMBAT_CLEAR = "combat_clears" // 로컬 전용(엔드 콘텐츠 클리어 편성 캐시)
-        const val KEY_HOYO_GACHA = "hoyo_gacha_records" // 로컬 전용(HoYoLAB 뽑기 기록 캐시 — 백업 · 동기화 제외)
+        const val KEY_HOYO_GACHA = "hoyo_gacha_records" // 로컬 전용(HoYoLAB 뽑기 기록 캐시 — 백업 · 동기화 제외). 옛 한 덩어리 키 — 지금은 뒤에 `_hsr` · `_zzz` 를 붙인 게임별 키
         const val KEY_NOTES = "live_notes"        // 로컬 전용(재화 가득참 예약 알림 계산 캐시)
         const val KEY_CHAR_CAMPS = "char_camps"   // 로컬 전용(도감에서 받은 캐릭터 소속)
         const val KEY_EVENTS = "game_events"      // 로컬 전용(홈 '이번주 일정' 즉시 표출 캐시)
