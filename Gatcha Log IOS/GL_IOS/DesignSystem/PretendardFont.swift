@@ -4,8 +4,9 @@ import SwiftUI
 // 일괄 치환해 적용한다(시그니처 동일 — size/weight/design). design 은 커스텀 폰트라 무시.
 // 가중치 4종 번들(Regular/Medium/SemiBold/Bold). heavy/black 은 Bold 로 매핑.
 //
-// `.custom(_:size:)` 로 생성해 기기 글꼴 크기(Dynamic Type)에 따라 스케일한다 — Android 가
-// 기기 fontScale 을 그대로 따르는 것과 같다. `size` 는 기본 크기(텍스트 크기 기본값 .large)에서의 값이다.
+// `.custom(_:size:)` 로 생성해 본문체 기준으로 스케일한다 — 앱은 텍스트 크기를 `.medium` 으로 고정하므로([glgFixedTypography])
+// 기기 설정과 무관하게 항상 `size` 의 94%(본문 17 → 16)로 그린다. Android `GLG_FONT_SCALE`(16f / 17f)와 같은 비율이다.
+// `size` 는 텍스트 크기 기본값(.large)에서의 값이다 — 100% 로 그려야 하는 곳(호요랜드 배치도)은 국소 `.dynamicTypeSize(.large)`.
 extension Font {
     static func pretendard(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         let name: String
@@ -25,17 +26,16 @@ extension Font {
 // MARK: - 기기 글자 설정 잠금
 
 /**
- 기기의 **굵은 텍스트** 설정을 앱 안으로 들이지 않고, 기본 글꼴을 Pretendard 로 세운다(2026-10-07).
- 글자 **크기**는 기기 설정(Dynamic Type)을 따르되, 손쉬운 사용 크기는 `accessibility1` 까지다(Android 최대 200% 에 맞춤).
- Android 가 기기 fontScale 을 그대로 따르고 Pretendard 를 앱 뿌리(GatchaLogTheme)에서 세우는 것과 같은 일이다.
- (이름의 「Fixed」는 이제 크기 고정이 아니라 굵기 · 글꼴 · 크기 상한을 뜻한다 — 호출부 호환을 위해 이름은 그대로 둔다.)
+ 기기의 글자 설정(크기 · 굵은 텍스트)을 **앱 안으로 들이지 않고**, 기본 글꼴을 Pretendard 로 세운다(2026-10-07).
+ 글자 크기는 기기 글꼴 크기와 무관하게 항상 94%(텍스트 크기 `.medium`, 본문 17 → 16)로 고정한다 — Android 가
+ `GLG_FONT_SCALE`(16f / 17f)를 앱 뿌리(MainActivity.attachBaseContext · GatchaLogTheme)에서 고정하는 것과 같은 일이다.
 
- 굵은 텍스트를 막는 길:
-  - SwiftUI 글자 — 환경값 `legibilityWeight`
+ 막는 길:
+  - SwiftUI 글자 — 환경값 `dynamicTypeSize` · `legibilityWeight`
   - 시스템이 띄우는 알림창 · 메뉴 · 날짜 고르기(UIKit) — 창의 trait 로 잠근다([GLGTypographyLock])
 
  잠그는 값:
-  - 글자 크기 상한  `dynamicTypeSize(...accessibility1)` — UIKit 쪽은 창의 trait 로 `.accessibilityMedium`(= accessibility1)까지
+  - 글자 크기  `dynamicTypeSize(.medium)` — UIKit 쪽도 창의 trait 로 `.medium`
   - 굵은 텍스트  `legibilityWeight(.regular)` — 설정의 「굵은 텍스트」를 켜도 굵어지지 않는다
   - 기본 글꼴  Pretendard 17 — 글꼴을 지정하지 않은 글자도 시스템체가 아니라 Pretendard 로 선다(17 = 본문체 기본 크기라
     글꼴 없는 SF Symbols 의 크기는 그대로다)
@@ -43,7 +43,7 @@ extension Font {
 extension View {
     func glgFixedTypography() -> some View {
         self
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .dynamicTypeSize(.medium)
             .environment(\.legibilityWeight, .regular)
             .environment(\.font, .pretendard(size: 17))
             .onAppear { GLGTypographyLock.apply() }
@@ -51,20 +51,15 @@ extension View {
     }
 }
 
-/// SwiftUI 환경값이 닿지 않는 UIKit 쪽(알림창 · 메뉴 · 시트의 시스템 글자)의 굵은 텍스트와 글자 크기 상한을 **창 단위로** 건다.
+/// SwiftUI 환경값이 닿지 않는 UIKit 쪽(알림창 · 메뉴 · 시트의 시스템 글자)의 굵은 텍스트와 글자 크기(.medium)를 **창 단위로** 잠근다.
 enum GLGTypographyLock {
     @MainActor static func apply() {
         for scene in UIApplication.shared.connectedScenes {
             guard let windows = (scene as? UIWindowScene)?.windows else { continue }
             for window in windows {
                 window.traitOverrides.legibilityWeight = .regular
-                // 크기 상한 — 시스템 값이 accessibility1(= .accessibilityMedium)보다 클 때만 덮고, 아니면 시스템 값을 그대로 둔다.
-                // 설정을 바꾸고 돌아오면 장면 활성화(didActivate)에서 다시 불려 갱신된다.
-                if UIApplication.shared.preferredContentSizeCategory > .accessibilityMedium {
-                    window.traitOverrides.preferredContentSizeCategory = .accessibilityMedium
-                } else if window.traitOverrides.contains(UITraitPreferredContentSizeCategory.self) {
-                    window.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
-                }
+                // 크기 고정 — 기기 설정과 무관하게 항상 .medium(94%, Android GLG_FONT_SCALE 과 같다).
+                window.traitOverrides.preferredContentSizeCategory = .medium
             }
         }
     }

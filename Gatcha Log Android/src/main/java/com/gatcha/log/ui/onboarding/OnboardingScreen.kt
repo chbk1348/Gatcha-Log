@@ -695,12 +695,12 @@ internal fun BudgetAmountEditor(budget: Long, custom: Boolean, onBudget: (Long, 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PRESETS.forEach { (amt, label) ->
                 val on = !custom && value == amt
-                AmountChip(label, on, Modifier.weight(1f).height(48.dp)) { typing = false; onBudget(amt, false) }
+                AmountChip(label, on, Modifier.weight(1f).heightIn(min = 48.dp)) { typing = false; onBudget(amt, false) }
             }
         }
         Spacer(Modifier.height(8.dp))
         val customOn = custom || (value > 0 && PRESETS.none { it.first == value })
-        AmountChip("직접 입력", customOn, Modifier.fillMaxWidth().height(40.dp), icon = Icons.Filled.Edit, fg = Teal) {
+        AmountChip("직접 입력", customOn, Modifier.fillMaxWidth().heightIn(min = 40.dp), icon = Icons.Filled.Edit, fg = Teal) {
             onBudget(value, true); runCatching { focus.requestFocus() }
         }
     }

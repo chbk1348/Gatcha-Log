@@ -924,16 +924,17 @@ struct SpendingButtonPair: View {
     var verticalPadding: CGFloat = 12
     let onSecondary: () -> Void
     let onPrimary: () -> Void
+    /// 줄 폭 — 비율 나눔용. 높이는 버튼 최소 높이를 따른다(큰 글꼴에서 커진다).
+    @State private var width: CGFloat = 0
 
     var body: some View {
-        GeometryReader { g in
-            HStack(spacing: 12) {
-                GldsButton(title: secondary, variant: .secondary, action: onSecondary)
-                    .frame(width: (g.size.width - 12) / (1 + ratio))
-                GldsButton(title: primary, action: onPrimary).disabled(!primaryEnabled)
-            }
+        HStack(spacing: 12) {
+            GldsButton(title: secondary, variant: .secondary, action: onSecondary)
+                .frame(width: width > 0 ? (width - 12) / (1 + ratio) : nil)
+            GldsButton(title: primary, action: onPrimary).disabled(!primaryEnabled)
         }
-        .frame(height: GldsSize.m.height)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, 20).padding(.vertical, verticalPadding)
         .glgReadableWidth(640)
         .background(Color.white)

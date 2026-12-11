@@ -152,6 +152,9 @@ final class GldsToastCenter: ObservableObject {
     static let maxWidth: CGFloat = 480
     /// 토스트 높이(최소) — 겹침을 볼 때 쓴다. 설명이 있어도 이 높이 안에 든다.
     private static let minHeight: CGFloat = 60
+    /// 떠 있는 토스트의 실제 높이 — 큰 글꼴 · 두 줄이면 60 보다 크다. 겹침은 max(이 값, 60)으로 본다(Android `toastHeightPx` 와 같다).
+    /// 다시 재는 타이머(0.2초)가 이 값으로 자리를 고친다 — 그리기를 다시 부르지 않게 @Published 로 두지 않는다.
+    fileprivate var toastHeight: CGFloat = 0
 
     private init() {
         let nc = NotificationCenter.default
@@ -244,7 +247,7 @@ final class GldsToastCenter: ObservableObject {
 
         var limit = h - app.safeAreaInsets.bottom - Self.safeGap   // 토스트 아랫변의 y
         for _ in 0..<12 {
-            let toastTop = limit - Self.minHeight
+            let toastTop = limit - max(toastHeight, Self.minHeight)
             // 가로로 겹치고, 세로로 위아래 간격 안쪽까지 닿는 것 중 가장 높은 것.
             let hit = frames.filter {
                 $0.maxX > left && $0.minX < right &&
@@ -341,6 +344,7 @@ private struct GldsToastHost: View {
             Color.clear
             if let toast = center.current {
                 GldsToastView(toast: toast, accent: center.accent)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { center.toastHeight = $0 }
                     // 듀오 · 아이패드처럼 넓은 화면에서도 폰 폭을 넘지 않는다(10/15) — 온보딩이 내용을 모으는 폭(480)과 같다.
                     .frame(maxWidth: GldsToastCenter.maxWidth)
                     .frame(maxWidth: .infinity)

@@ -755,15 +755,14 @@ struct BudgetAmountEditor: View {
 
             HStack(spacing: 8) {
                 ForEach(OB.presets, id: \.0) { amt, label in
-                    chip(label, on: !custom && value == amt) { pick(amt) }.frame(height: 48)
+                    chip(label, on: !custom && value == amt, minHeight: 48) { pick(amt) }
                 }
             }
             .padding(.top, 14)
             let customOn = custom || (value > 0 && !OB.presets.contains { $0.0 == value })
-            chip("직접 입력", on: customOn, icon: "pencil", fg: OB.teal) {
+            chip("직접 입력", on: customOn, icon: "pencil", fg: OB.teal, minHeight: 40) {
                 custom = true; focused = true
             }
-            .frame(height: 40)
             .padding(.top, 8)
         }
         .animation(.easeOut(duration: 0.3), value: warn)
@@ -816,13 +815,13 @@ struct BudgetAmountEditor: View {
         }
     }
 
-    private func chip(_ label: String, on: Bool, icon: String? = nil, fg: Color = OB.ink, action: @escaping () -> Void) -> some View {
+    private func chip(_ label: String, on: Bool, icon: String? = nil, fg: Color = OB.ink, minHeight: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.teal) }
                 Text(label).font(.pretendard(size: 13, weight: .bold)).foregroundStyle(on ? OB.teal : fg)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: minHeight)   // 최소 높이 — 기기 글꼴이 커지면 칸도 커진다(기본 크기에선 같다)
             .background(on ? OB.tealTint : OB.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? OB.tealBright : .clear, lineWidth: 2))
             .contentShape(Rectangle())

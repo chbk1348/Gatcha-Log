@@ -213,7 +213,7 @@ fun HomeScreen(
             System.currentTimeMillis() - lastBackAt < 2000L -> (context as? Activity)?.finish()
             else -> {
                 lastBackAt = System.currentTimeMillis()
-                viewModel.showStatus("한 번 더 누르면 종료돼요")
+                viewModel.showStatus("뒤로 한 번 더 누르면 앱이 닫혀요")
             }
         }
     }

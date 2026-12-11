@@ -792,6 +792,8 @@ private struct RosterFilterSheet: View {
     @State private var rarity: Int
     @State private var element: String
     @State private var path: String
+    /// 버튼 줄 폭 — 1 : 1.4 나눔용. 높이는 버튼 최소 높이를 따른다(큰 글꼴에서 커진다).
+    @State private var buttonsWidth: CGFloat = 0
 
     init(game: String, all: [EnkaChar], query: String, elements: [String], paths: [String],
          sort: RosterSort, rarity: Int, element: String, path: String,
@@ -864,18 +866,17 @@ private struct RosterFilterSheet: View {
     private var buttons: some View {
         let n: Int = Int(CharDisplayKt.rosterFilter(chars: all, rarity: Int32(rarity), element: element, path: path, query: query).count)
         let title: String = n == 0 ? "0명" : "\(n)명 보기"
-        return GeometryReader { g in
-            HStack(spacing: 10) {
-                // 초기화는 시트 안 고른 **필터만** 되돌린다 — 정렬은 그대로(11/30), 닫지 않는다.
-                GldsButton(title: "초기화", variant: .neutral, size: .l) {
-                    rarity = 0; element = ""; path = ""
-                }
-                .frame(width: (g.size.width - 10) / 2.4)
-                GldsButton(title: title, size: .l) { onApply(sort, rarity, element, path) }
-                    .disabled(n == 0)
+        return HStack(spacing: 10) {
+            // 초기화는 시트 안 고른 **필터만** 되돌린다 — 정렬은 그대로(11/30), 닫지 않는다.
+            GldsButton(title: "초기화", variant: .neutral, size: .l) {
+                rarity = 0; element = ""; path = ""
             }
+            .frame(width: buttonsWidth > 0 ? (buttonsWidth - 10) / 2.4 : nil)
+            GldsButton(title: title, size: .l) { onApply(sort, rarity, element, path) }
+                .disabled(n == 0)
         }
-        .frame(height: GldsSize.l.height)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { buttonsWidth = $0 }
         .padding(.horizontal, 20)
         .padding(.top, 24)
     }

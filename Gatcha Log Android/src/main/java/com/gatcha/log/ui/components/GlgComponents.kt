@@ -1014,7 +1014,8 @@ fun GldsTabs(
                     .border(1.dp, DividerColor, pill),
             )
         }
-        Row(Modifier.fillMaxWidth()) {
+        // 칸이 줄 높이를 채우고 내용은 세로 가운데 — 큰 글꼴에서 subLabel 있는 칸이 줄을 키워도 짧은 칸 글자가 위로 붙지 않는다(iOS HStack 과 같다).
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { i, label ->
                 val labelColor by animateColorAsState(
                     if (i == sel) selText else TextSecondary,
@@ -1024,6 +1025,7 @@ fun GldsTabs(
                 Column(
                     Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .heightIn(min = cellHeight)
                         .clip(RoundedCornerShape(11.dp))
                         .clickable { onSelect(i) },

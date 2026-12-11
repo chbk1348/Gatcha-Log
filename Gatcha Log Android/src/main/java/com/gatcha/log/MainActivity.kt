@@ -10,8 +10,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -45,6 +47,7 @@ import com.gatcha.log.ui.home.UpdateFailureDialog
 import com.gatcha.log.ui.home.UpdateProgressOverlay
 import com.gatcha.log.ui.onboarding.OnboardingScreen
 import com.gatcha.log.data.SpendingViewModel
+import com.gatcha.log.ui.theme.GLG_FONT_SCALE
 import com.gatcha.log.ui.theme.GatchaLogTheme
 import com.gatcha.log.data.AndroidInAppUpdateProvider
 import com.gatcha.log.data.AppSettings
@@ -57,6 +60,16 @@ import androidx.compose.runtime.remember
 import com.gatcha.log.ui.game.ElementFxContactSheet
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * 기기 글꼴 크기(접근성 폰트 스케일)와 무관하게 앱 전체를 고정 크기([GLG_FONT_SCALE], 94%)로 렌더한다.
+     * base context 의 fontScale 을 고정하면, 메인 화면은 물론 거기서 파생되는
+     * 모든 다이얼로그·바텀시트·팝업(별도 윈도우)까지 시스템 글꼴 크기 영향을 받지 않는다.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        val config = Configuration(newBase.resources.configuration).apply { fontScale = GLG_FONT_SCALE }
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
 
     /** 알림 탭으로 들어온 딥링크(예: "news:123"). onCreate/onNewIntent 양쪽에서 채운다. */
     private var pendingLink by mutableStateOf<String?>(null)
