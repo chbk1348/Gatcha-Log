@@ -924,7 +924,7 @@ struct SpendingButtonPair: View {
     var verticalPadding: CGFloat = 12
     let onSecondary: () -> Void
     let onPrimary: () -> Void
-    /// 줄 폭 — 비율 나눔용. 높이는 버튼 최소 높이를 따른다(큰 글꼴에서 커진다).
+    /// 줄 폭 — 비율 나눔용. 높이는 버튼 최소 높이를 따른다(글자가 칸보다 커지면 커진다).
     @State private var width: CGFloat = 0
 
     var body: some View {

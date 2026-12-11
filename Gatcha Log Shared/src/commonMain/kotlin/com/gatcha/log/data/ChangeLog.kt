@@ -61,7 +61,7 @@ object ChangeLog {
     val GROUP_ORDER: List<ChangeKind> = listOf(ChangeKind.NEW, ChangeKind.FIX, ChangeKind.IMP, ChangeKind.SEC)
 
     /** 헤더 메타 — 업데이트 기간 라벨. */
-    const val periodLabel: String = "2026.05.23 ~ 11.30"
+    const val periodLabel: String = "2026.05.23 ~ 12.11"
 
     /**
      * 강제 업데이트 최소 지원 버전코드(version.json 의 minVersionCode 와 동일하게 유지).
@@ -70,6 +70,15 @@ object ChangeLog {
     const val minSupportedVersionCode: Long = 275100
 
     val entries: List<ChangeEntry> = buildList {
+        // 날짜는 잠정이다 — 배포일이 정해지면 맞춘다. 빌드 도구(AGP) 갱신은 뺐다.
+        add(ChangeEntry("27.70.0", "2026.12.11", items = listOf(
+            // ── 신규 ──
+            new("젠레스 뽑기 기록에 지난 버전 S급 기록 추가"),
+            // ── 개선 ──
+            imp("뽑기 기록 「현재 천장」에 기록을 받은 시각 표시 (방금 · N분 전 · N시간 전 기준)"),
+            imp("앱 글자 크기를 조금 작게 조정 (기기 글자 크기 설정과 관계없이 같은 크기)"),
+            imp("홈에서 뒤로가기를 누르면 나오는 종료 안내 문구 정리"),
+        )))
         // 날짜는 잠정이다 — 배포일이 정해지면 맞춘다. 전투 콘텐츠 진행도 · 클리어 편성 확장판.
         // 이 사이클에서 생겼다 고친 것(이상 중재 파서 · 접힌 칸 이름 폭)과 개발자 메뉴 · 빌드 도구 갱신은 뺐다.
         add(ChangeEntry("27.60.0", "2026.12.01", items = listOf(

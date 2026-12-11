@@ -25,7 +25,7 @@ struct GLGSelectableText: UIViewRepresentable {
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.dataDetectorTypes = [.link] // 공지 본문의 URL 은 탭으로 열리게
-        tv.adjustsFontForContentSizeCategory = true   // 기기 글자 크기를 바꾸면 본문도 따라간다(UIFontMetrics 글꼴)
+        tv.adjustsFontForContentSizeCategory = true   // 창 trait(.medium 고정)를 따른다 — 앱 94% 고정과 같은 크기(UIFontMetrics 글꼴)
         tv.setContentCompressionResistancePriority(.required, for: .vertical)
         tv.setContentHuggingPriority(.required, for: .vertical)
         return tv

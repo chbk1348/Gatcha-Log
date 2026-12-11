@@ -152,7 +152,7 @@ final class GldsToastCenter: ObservableObject {
     static let maxWidth: CGFloat = 480
     /// 토스트 높이(최소) — 겹침을 볼 때 쓴다. 설명이 있어도 이 높이 안에 든다.
     private static let minHeight: CGFloat = 60
-    /// 떠 있는 토스트의 실제 높이 — 큰 글꼴 · 두 줄이면 60 보다 크다. 겹침은 max(이 값, 60)으로 본다(Android `toastHeightPx` 와 같다).
+    /// 떠 있는 토스트의 실제 높이 — 두 줄이면 60 보다 크다(글자는 앱 94% 고정). 겹침은 max(이 값, 60)으로 본다(Android `toastHeightPx` 와 같다).
     /// 다시 재는 타이머(0.2초)가 이 값으로 자리를 고친다 — 그리기를 다시 부르지 않게 @Published 로 두지 않는다.
     fileprivate var toastHeight: CGFloat = 0
 
@@ -311,6 +311,8 @@ final class GldsToastCenter: ObservableObject {
         w.windowLevel = .alert + 1
         w.backgroundColor = .clear
         w.isUserInteractionEnabled = false
+        // 첫 토스트 때 만들어지는 창이라 앱 뿌리의 잠금이 닿지 않는다 — 여기서 같은 값(.medium)으로 잠근다.
+        GLGTypographyLock.lock(w)
         let host = GldsToastHostController(rootView: GldsToastHost(center: self))
         host.view.backgroundColor = .clear
         w.rootViewController = host

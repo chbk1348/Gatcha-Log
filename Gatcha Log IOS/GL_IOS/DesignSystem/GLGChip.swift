@@ -98,7 +98,7 @@ struct GldsTabs: View {
             // 선택 표시는 **면 하나를 옮긴다**(칸마다 배경을 켜고 끄지 않는다).
             // `matchedGeometryEffect` 로 하면 뷰가 지워졌다 생기는 전환이라 빠르게 두 칸을
             // 건너뛸 때 깜빡였다. 폭을 재서 offset 을 주면 언제 눌러도 이어져 미끄러진다.
-            // 칸 높이는 최소값이다 — 기기 글꼴이 커지면 칸 줄이 커지고, 알약은 그 줄의 실제 높이를 따른다(Android 와 같다).
+            // 칸 높이는 최소값이다 — subLabel 로 칸 줄이 커지면, 알약은 그 줄의 실제 높이를 따른다(Android 와 같다).
             HStack(spacing: 0) {
                 ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
                     VStack(spacing: 0) {

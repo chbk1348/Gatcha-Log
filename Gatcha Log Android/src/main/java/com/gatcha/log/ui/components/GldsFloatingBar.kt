@@ -66,7 +66,7 @@ fun GldsFloatingBar(
                 .fillMaxWidth()
                 // 토스트의 가리는 것 — 바 면 자체(위 12 · 아래 여백은 빼고). 토스트는 이 바 위 12 에 선다(10/15).
                 .gldsToastObstacle()
-                .heightIn(min = 56.dp)   // 최소 높이 — 기기 글꼴이 커지면 바도 커진다(기본 크기에선 같다)
+                .heightIn(min = 56.dp)   // 최소 높이 — 글자가 바보다 커지면 바도 커진다(글자는 앱 94% 고정)
                 .glgHeaderSurface()
                 .clip(RoundedCornerShape(50))   // 56 에서 28 — 바가 커져도 캡슐
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),

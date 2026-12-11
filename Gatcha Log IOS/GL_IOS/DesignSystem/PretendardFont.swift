@@ -56,11 +56,14 @@ enum GLGTypographyLock {
     @MainActor static func apply() {
         for scene in UIApplication.shared.connectedScenes {
             guard let windows = (scene as? UIWindowScene)?.windows else { continue }
-            for window in windows {
-                window.traitOverrides.legibilityWeight = .regular
-                // 크기 고정 — 기기 설정과 무관하게 항상 .medium(94%, Android GLG_FONT_SCALE 과 같다).
-                window.traitOverrides.preferredContentSizeCategory = .medium
-            }
+            for window in windows { lock(window) }
         }
+    }
+
+    /// 창 하나를 잠근다 — 나중에 따로 만드는 창(토스트 창)도 만들 때 이것을 부른다.
+    @MainActor static func lock(_ window: UIWindow) {
+        window.traitOverrides.legibilityWeight = .regular
+        // 크기 고정 — 기기 설정과 무관하게 항상 .medium(94%, Android GLG_FONT_SCALE 과 같다).
+        window.traitOverrides.preferredContentSizeCategory = .medium
     }
 }

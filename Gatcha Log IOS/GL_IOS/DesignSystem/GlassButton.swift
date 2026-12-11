@@ -86,7 +86,7 @@ struct GldsButton: View {
             }
             .padding(.horizontal, size.padH)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(minHeight: size.height)   // 최소 높이 — 기기 글꼴이 커지면 칸도 커진다(기본 크기에선 같다)
+            .frame(minHeight: size.height)   // 최소 높이 — 글자가 칸보다 커지면 칸도 커진다(글자는 앱 94% 고정)
         }
         .buttonStyle(GldsButtonStyle(variant: variant, size: size))
         .disabled(loading)

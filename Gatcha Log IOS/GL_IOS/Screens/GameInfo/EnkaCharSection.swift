@@ -792,7 +792,7 @@ private struct RosterFilterSheet: View {
     @State private var rarity: Int
     @State private var element: String
     @State private var path: String
-    /// 버튼 줄 폭 — 1 : 1.4 나눔용. 높이는 버튼 최소 높이를 따른다(큰 글꼴에서 커진다).
+    /// 버튼 줄 폭 — 1 : 1.4 나눔용. 높이는 버튼 최소 높이를 따른다(글자가 칸보다 커지면 커진다).
     @State private var buttonsWidth: CGFloat = 0
 
     init(game: String, all: [EnkaChar], query: String, elements: [String], paths: [String],

@@ -136,7 +136,7 @@ fun GldsButton(
 
     Box(
         modifier = modifier
-            .heightIn(min = size.height)   // 최소 높이 — 기기 글꼴이 커지면 칸도 커진다(기본 크기에선 같다)
+            .heightIn(min = size.height)   // 최소 높이 — 글자가 칸보다 커지면 칸도 커진다(글자는 앱 94% 고정)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(bg)

@@ -1002,7 +1002,7 @@ fun GldsTabs(
     ) {
         val cellWidth = maxWidth / labels.size
         val slide by animateDpAsState(cellWidth * sel, glgStandardSpec(), label = "segmentSlide")
-        // 알약은 칸 줄의 실제 높이를 따른다 — 기기 글꼴이 커져 칸이 최소 높이보다 커져도 같이 커진다.
+        // 알약은 칸 줄의 실제 높이를 따른다 — subLabel 로 칸이 최소 높이보다 커져도 같이 커진다.
         Box(Modifier.matchParentSize()) {
             Box(
                 Modifier
@@ -1014,7 +1014,7 @@ fun GldsTabs(
                     .border(1.dp, DividerColor, pill),
             )
         }
-        // 칸이 줄 높이를 채우고 내용은 세로 가운데 — 큰 글꼴에서 subLabel 있는 칸이 줄을 키워도 짧은 칸 글자가 위로 붙지 않는다(iOS HStack 과 같다).
+        // 칸이 줄 높이를 채우고 내용은 세로 가운데 — subLabel 있는 칸이 줄을 키워도 짧은 칸 글자가 위로 붙지 않는다(iOS HStack 과 같다).
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { i, label ->
                 val labelColor by animateColorAsState(

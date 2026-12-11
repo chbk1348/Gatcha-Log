@@ -821,7 +821,7 @@ struct BudgetAmountEditor: View {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.teal) }
                 Text(label).font(.pretendard(size: 13, weight: .bold)).foregroundStyle(on ? OB.teal : fg)
             }
-            .frame(maxWidth: .infinity, minHeight: minHeight)   // 최소 높이 — 기기 글꼴이 커지면 칸도 커진다(기본 크기에선 같다)
+            .frame(maxWidth: .infinity, minHeight: minHeight)   // 최소 높이 — 글자가 칸보다 커지면 칸도 커진다(글자는 앱 94% 고정)
             .background(on ? OB.tealTint : OB.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? OB.tealBright : .clear, lineWidth: 2))
             .contentShape(Rectangle())
