@@ -12,9 +12,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,12 +66,13 @@ fun GldsFloatingBar(
                 .fillMaxWidth()
                 // 토스트의 가리는 것 — 바 면 자체(위 12 · 아래 여백은 빼고). 토스트는 이 바 위 12 에 선다(10/15).
                 .gldsToastObstacle()
-                .height(56.dp)
+                .heightIn(min = 56.dp)   // 최소 높이 — 기기 글꼴이 커지면 바도 커진다(기본 크기에선 같다)
                 .glgHeaderSurface()
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(50))   // 56 에서 28 — 바가 커져도 캡슐
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), content = text)
                 Spacer(Modifier.width(3.dp))
                 actions()
@@ -108,14 +108,14 @@ fun GldsFloatingBarPill(icon: ImageVector?, label: String, enabled: Boolean, onC
     val fg = if (enabled) Color.White else BarOffInk
     val press = remember { MutableInteractionSource() }
     Box(
-        Modifier.padding(start = 3.dp).height(48.dp)
+        Modifier.padding(start = 3.dp).heightIn(min = 48.dp)
             .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
-                .height(36.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .heightIn(min = 36.dp)
+                .clip(RoundedCornerShape(50))
                 .background(if (enabled) LocalAccentDeep.current else BarOffFill)
                 .indication(press, LocalIndication.current)
                 .padding(horizontal = 14.dp),

@@ -25,6 +25,7 @@ struct GLGSelectableText: UIViewRepresentable {
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.dataDetectorTypes = [.link] // 공지 본문의 URL 은 탭으로 열리게
+        tv.adjustsFontForContentSizeCategory = true   // 기기 글자 크기를 바꾸면 본문도 따라간다(UIFontMetrics 글꼴)
         tv.setContentCompressionResistancePriority(.required, for: .vertical)
         tv.setContentHuggingPriority(.required, for: .vertical)
         return tv
@@ -36,7 +37,8 @@ struct GLGSelectableText: UIViewRepresentable {
         tv.attributedText = NSAttributedString(
             string: text,
             attributes: [
-                .font: UIFont(name: "Pretendard-Regular", size: size) ?? .systemFont(ofSize: size),
+                // 기기 글자 크기를 따른다 — 기본 크기(.large)에선 `size` 그대로(Android sp 와 같다). 상한은 창 trait(GLGTypographyLock).
+                .font: UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(name: "Pretendard-Regular", size: size) ?? .systemFont(ofSize: size)),
                 .foregroundColor: UIColor(GLGColor.textPrimary),
                 .paragraphStyle: paragraph,
             ]

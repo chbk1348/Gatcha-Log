@@ -1002,15 +1002,18 @@ fun GldsTabs(
     ) {
         val cellWidth = maxWidth / labels.size
         val slide by animateDpAsState(cellWidth * sel, glgStandardSpec(), label = "segmentSlide")
-        Box(
-            Modifier
-                .offset(x = slide)
-                .width(cellWidth)
-                .height(cellHeight)
-                .dropShadow(pill, LiftShadow)
-                .background(Color.White, pill)
-                .border(1.dp, DividerColor, pill),
-        )
+        // 알약은 칸 줄의 실제 높이를 따른다 — 기기 글꼴이 커져 칸이 최소 높이보다 커져도 같이 커진다.
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .offset(x = slide)
+                    .width(cellWidth)
+                    .fillMaxHeight()
+                    .dropShadow(pill, LiftShadow)
+                    .background(Color.White, pill)
+                    .border(1.dp, DividerColor, pill),
+            )
+        }
         Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, label ->
                 val labelColor by animateColorAsState(
@@ -1021,7 +1024,7 @@ fun GldsTabs(
                 Column(
                     Modifier
                         .weight(1f)
-                        .height(cellHeight)
+                        .heightIn(min = cellHeight)
                         .clip(RoundedCornerShape(11.dp))
                         .clickable { onSelect(i) },
                     horizontalAlignment = Alignment.CenterHorizontally,

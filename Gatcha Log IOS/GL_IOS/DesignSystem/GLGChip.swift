@@ -98,40 +98,40 @@ struct GldsTabs: View {
             // 선택 표시는 **면 하나를 옮긴다**(칸마다 배경을 켜고 끄지 않는다).
             // `matchedGeometryEffect` 로 하면 뷰가 지워졌다 생기는 전환이라 빠르게 두 칸을
             // 건너뛸 때 깜빡였다. 폭을 재서 offset 을 주면 언제 눌러도 이어져 미끄러진다.
-            GeometryReader { geo in
-                let cell = geo.size.width / CGFloat(labels.count)
-                ZStack(alignment: .topLeading) {
+            // 칸 높이는 최소값이다 — 기기 글꼴이 커지면 칸 줄이 커지고, 알약은 그 줄의 실제 높이를 따른다(Android 와 같다).
+            HStack(spacing: 0) {
+                ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
+                    VStack(spacing: 0) {
+                        Text(label)
+                            .font(.pretendard(size: 14, weight: i == sel ? .bold : .semibold))
+                            .foregroundStyle(i == sel ? selText : GLGColor.textSecondary)
+                            .lineLimit(1)
+                        if let sub = subLabels?[safe: i], !sub.isEmpty {
+                            Text(sub)
+                                .font(.pretendard(size: 12, weight: .medium))
+                                .foregroundStyle(Color(hex: 0xFF8A9491))
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: height)
+                    .contentShape(Rectangle())
+                    .onTapGesture { selection = i }
+                }
+            }
+            .animation(.easeInOut(duration: 0.22), value: sel)
+            .background(alignment: .topLeading) {
+                GeometryReader { geo in
+                    let cell = geo.size.width / CGFloat(labels.count)
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(Color.white)
                         .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color(hex: 0xFFF0F0F0), lineWidth: 1))
                         .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
-                        .frame(width: cell, height: height)
+                        .frame(width: cell, height: geo.size.height)
                         .offset(x: cell * CGFloat(sel))
                         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: sel)
-                    HStack(spacing: 0) {
-                        ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
-                            VStack(spacing: 0) {
-                                Text(label)
-                                    .font(.pretendard(size: 14, weight: i == sel ? .bold : .semibold))
-                                    .foregroundStyle(i == sel ? selText : GLGColor.textSecondary)
-                                    .lineLimit(1)
-                                if let sub = subLabels?[safe: i], !sub.isEmpty {
-                                    Text(sub)
-                                        .font(.pretendard(size: 12, weight: .medium))
-                                        .foregroundStyle(Color(hex: 0xFF8A9491))
-                                        .lineLimit(1)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: height)
-                            .contentShape(Rectangle())
-                            .onTapGesture { selection = i }
-                        }
-                    }
-                    .animation(.easeInOut(duration: 0.22), value: sel)
                 }
             }
-            .frame(height: height)
             .padding(3)
             .background(Color(hex: 0xFFF2F4F6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

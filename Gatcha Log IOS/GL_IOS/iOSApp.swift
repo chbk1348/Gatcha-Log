@@ -235,7 +235,7 @@ struct iOSApp: App {
             ContentView()
             #endif
             }
-            // 기기의 글자 설정(글자 크기 · 굵은 텍스트)을 앱 안으로 들이지 않는다 — 아래 [glgFixedTypography].
+            // 기기의 글자 설정(굵은 텍스트)을 앱 안으로 들이지 않는다 — 아래 [glgFixedTypography].
             .glgFixedTypography()
         }
     }

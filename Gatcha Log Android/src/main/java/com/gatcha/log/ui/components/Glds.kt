@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -136,7 +136,7 @@ fun GldsButton(
 
     Box(
         modifier = modifier
-            .height(size.height)
+            .heightIn(min = size.height)   // 최소 높이 — 기기 글꼴이 커지면 칸도 커진다(기본 크기에선 같다)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(bg)
@@ -288,7 +288,7 @@ fun GldsTextField(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (singleLine) Modifier.height(size.height) else Modifier)
+                .then(if (singleLine) Modifier.heightIn(min = size.height) else Modifier)
                 .clip(shape)
                 .background(bg)
                 .border(1.5.dp, borderColor, shape)
@@ -433,7 +433,7 @@ fun GldsChip(
     val shape = RoundedCornerShape(50)
     Row(
         modifier
-            .height(40.dp)
+            .heightIn(min = 40.dp)
             .clip(shape)
             .background(Color.White.copy(alpha = 1f - t))
             .background(accent.copy(alpha = 0.12f * t))
@@ -472,7 +472,7 @@ fun GldsBadge(label: String, modifier: Modifier = Modifier, tone: GldsBadgeTone 
     val gold = tone == GldsBadgeTone.Gold
     Box(
         modifier
-            .height(20.dp)
+            .heightIn(min = 20.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(
                 surface ?: when (tone) {

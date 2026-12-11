@@ -86,7 +86,7 @@ struct GldsButton: View {
             }
             .padding(.horizontal, size.padH)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(height: size.height)
+            .frame(minHeight: size.height)   // 최소 높이 — 기기 글꼴이 커지면 칸도 커진다(기본 크기에선 같다)
         }
         .buttonStyle(GldsButtonStyle(variant: variant, size: size))
         .disabled(loading)
@@ -162,7 +162,7 @@ struct GldsChipLabel: View {
         }
         .foregroundStyle(fg)
         .padding(.horizontal, 16)
-        .frame(height: 40)
+        .frame(minHeight: 40)
         // 색끼리 섞지 않고 불투명도만 옮긴다(Android GldsChip 과 같다) — 반투명 12% ↔ 흰 면 · clear(투명 검정) ↔ 회색 테두리를
         // 색으로 보간하면 중간에 진한 면 · 검은 테두리가 비쳐 이전 칩에 잔상이 남는다.
         .background(Capsule().fill(tint.opacity(0.12)).opacity(selected ? 1 : 0))
@@ -235,7 +235,7 @@ struct GldsBadge: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 7)
-            .frame(height: 20)
+            .frame(minHeight: 20)
             .background(surface ?? fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }

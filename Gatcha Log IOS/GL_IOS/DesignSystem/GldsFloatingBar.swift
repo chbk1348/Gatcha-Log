@@ -43,7 +43,7 @@ struct GldsFloatingBar<Actions: View>: View {
             actions
         }
         .padding(.leading, 20).padding(.trailing, 12)
-        .frame(height: 56)
+        .frame(minHeight: 56)   // 최소 높이 — 기기 글꼴이 커지면 바도 커진다(기본 크기에선 같다)
         .overlay { progressLine }
         .modifier(SystemGlassBar())
         // 토스트의 가리는 것 — 바 면 자체(바깥 여백은 빼고). 토스트는 이 바 위 12 에 선다.
@@ -136,7 +136,7 @@ struct GldsFloatingBarPill: View {
             }
             .foregroundStyle(fg)
             .padding(.horizontal, 14)
-            .frame(height: 36)
+            .frame(minHeight: 36)
             .background(on ? accent.deep : Color(hex: 0xFFECEFF4), in: Capsule(style: .continuous))
             .frame(minHeight: 48)
             .contentShape(Rectangle())
