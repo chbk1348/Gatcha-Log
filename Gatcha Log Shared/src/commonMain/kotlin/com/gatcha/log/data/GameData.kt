@@ -94,7 +94,10 @@ enum class Game(
     ZZZ("zzz", "젠레스 존 제로", "젠레스", "ZZZ", 0xFFF5A623L, "폴리크롬 +60", launchYmd = "2024-07-04", newsSlug = "zenless", englishName = "ZENLESS ZONE ZERO", newsSource = NewsSource.ENNEAD),
     WUWA("wuwa", "명조", "명조", "WW", 0xFFE5007FL, "", launchYmd = "2024-05-23", englishName = "WUTHERING WAVES", newsSource = NewsSource.WUWA),
     ENDFIELD("endfield", "명일방주: 엔드필드", "엔드필드", "EF", 0xFF1CB8A8L, "", launchYmd = "2026-01-22", englishName = "ARKNIGHTS: ENDFIELD", newsSource = NewsSource.ENDFIELD),
-    NTE("nte", "이환", "이환", "NTE", 0xFF6C5CE7L, "", launchYmd = "2026-04-29", englishName = "NEVERNESS TO EVERNESS");
+    NTE("nte", "이환", "이환", "NTE", 0xFF6C5CE7L, "", launchYmd = "2026-04-29", englishName = "NEVERNESS TO EVERNESS"),
+    // 12/13 추가(1단계 — 지출 관리용). 공식 확률표 · 상점 가격이 아직 없어 확률표([GachaRateData]) · 충전 상품([PackageCatalog]) ·
+    // 공지([newsSource])는 비워 둔다. 출시 후 공식 수치로 채운다. 출시일은 글로벌 2026-12-14.
+    SILVER("silver", "실버팰리스", "실버팰리스", "SP", 0xFF5C6FA8L, "", launchYmd = "2026-12-14", englishName = "SILVER PALACE");
 
     /** 출석체크가 지원되는 게임(원신·스타레일·젠레스) */
     val supportsAttendance: Boolean get() = attendanceReward.isNotEmpty()
@@ -153,7 +156,7 @@ object GameData {
         if (myGames.isEmpty()) games to emptyList()
         else games.partition { it.key in myGames }
 
-    /** 온보딩 ②에 나오는 게임 — 설정 ▸ 내 게임과 같은 6게임(9/29 이환 추가). */
+    /** 온보딩 ②에 나오는 게임 — 설정 ▸ 내 게임과 같은 7게임(9/29 이환 · 12/13 실버팰리스 추가). */
     val onboardingGames: List<Game> = games
 
     /** 결제 수단 — 카드 + 한국 간편결제 + 기타 (Android·iOS 공통). 레거시 값은 GatchaRepository 로드에서 정규화. */

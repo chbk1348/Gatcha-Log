@@ -24,7 +24,7 @@ private enum OB {
     static let hoyoKeys: Set<String> = ["genshin", "hsr", "zzz"]
     static let presets: [(Int64, String)] = [(50_000, "5만원"), (100_000, "10만원"), (150_000, "15만원"), (300_000, "30만원")]
     static let warnBudget: Int64 = 500_000
-    /// 온보딩 ② 게임 — 설정 ▸ 내 게임과 같은 6게임(9/29 이환 추가). GameData.onboardingGames 와 같다.
+    /// 온보딩 ② 게임 — 설정 ▸ 내 게임과 같은 7게임(9/29 이환 · 12/13 실버팰리스 추가). GameData.onboardingGames 와 같다.
     static let games: [Game] = GameData.shared.onboardingGames
 }
 

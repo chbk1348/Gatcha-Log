@@ -84,7 +84,11 @@ object GameAnniversary {
             val launch = LocalDate.parse(ymd)
             // 올해 주년일이 아직 안 지났으면 올해, 지났으면 내년.
             val thisYear = LocalDate(today.year, launch.month, launch.day)
-            val next = if (thisYear >= today) thisYear else LocalDate(today.year + 1, launch.month, launch.day)
+            // 첫 주년은 출시 1년 뒤 — 출시 전 · 출시 당일 · 출시한 해에는 「0주년」이 아니라 다음 해로 센다.
+            val next = maxOf(
+                if (thisYear >= today) thisYear else LocalDate(today.year + 1, launch.month, launch.day),
+                LocalDate(launch.year + 1, launch.month, launch.day),
+            )
             val md = "${pad2(next.month.number)}.${pad2(next.day)} (${next.dayOfWeek.koLabel})"
             AnniversaryInfo(
                 game = g,

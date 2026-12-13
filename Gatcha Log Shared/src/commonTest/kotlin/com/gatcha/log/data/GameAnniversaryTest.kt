@@ -39,6 +39,17 @@ class GameAnniversaryTest {
     }
 
     @Test
+    fun firstAnniversaryIsOneYearAfterLaunch() {
+        // 실버팰리스(2026-12-14 출시) — 출시 전날 · 출시 당일에도 「0주년」이 아니라 2027-12-14 1주년.
+        for (now in listOf(at(2026, 12, 13), at(2026, 12, 14))) {
+            val sp = GameAnniversary.upcoming(now).first { it.game == Game.SILVER }
+            assertEquals(1, sp.ordinal)
+            assertEquals("2027.12.14 (화)", sp.nextFullLabel)
+        }
+        assertEquals(366, GameAnniversary.upcoming(at(2026, 12, 13)).first { it.game == Game.SILVER }.daysUntil)
+    }
+
+    @Test
     fun todayIsDayZeroAndSoon() {
         val gi = GameAnniversary.upcoming(at(2026, 9, 28)).first()
         assertEquals(Game.GENSHIN, gi.game)
