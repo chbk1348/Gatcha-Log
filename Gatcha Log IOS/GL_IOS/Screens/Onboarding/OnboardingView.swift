@@ -49,6 +49,7 @@ private struct GlyphTile {
     var labelColor: Color = .white
 }
 
+// TODO(silver): 환영 화면 부채꼴은 6장 그대로다 — 실버팰리스 글리프(GlyphSilver)와 7장 배치가 정해지면 Android TILES 와 같이 더한다.
 private let obTiles: [GlyphTile] = [
     GlyphTile(key: "genshin", asset: "GlyphGenshin", label: "원신", from: Color(hex: 0xFF6FA5FA), to: Color(hex: 0xFF3E76E0)),
     GlyphTile(key: "hsr", asset: "GlyphHsr", label: "스타레일", from: Color(hex: 0xFFC48CFF), to: Color(hex: 0xFF9350F0)),

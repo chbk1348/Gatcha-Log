@@ -18,6 +18,7 @@ object GameVersions {
         "zzz" to Game.ZZZ,
         "ww" to Game.WUWA,
         "nte" to Game.NTE,
+        // TODO(silver): nanoka 매니페스트에 실버팰리스 키가 생기면 여기에 더한다(없으면 엔드필드처럼 빠진다).
     )
 
     /**

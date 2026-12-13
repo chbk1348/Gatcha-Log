@@ -116,7 +116,7 @@ object PackagePick {
             p.count > 0 -> "${p.count}개"
             else -> ""
         }
-        val pulls = if (p.count > 0) {
+        val pulls = if (p.count > 0 && rate.isKnown) {
             val n = rate.pullsOf(p.count + p.bonusCount)
             if (n >= 1) "약 ${n}뽑" else "1뽑 미만"
         } else null

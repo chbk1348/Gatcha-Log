@@ -441,6 +441,7 @@ private fun Title(text: String, sub: String? = null) {
 
 private data class GlyphTile(val key: String, @DrawableRes val icon: Int, val label: String, val from: Color, val to: Color, val labelColor: Color = Color.White)
 
+// TODO(silver): 환영 화면 부채꼴은 6장 그대로다 — 실버팰리스 글리프(ic_glyph_silver)와 7장 배치가 정해지면 iOS obTiles 와 같이 더한다.
 private val TILES = listOf(
     GlyphTile("genshin", R.drawable.ic_glyph_genshin, "원신", Color(0xFF6FA5FA), Color(0xFF3E76E0)),
     GlyphTile("hsr", R.drawable.ic_glyph_hsr, "스타레일", Color(0xFFC48CFF), Color(0xFF9350F0)),

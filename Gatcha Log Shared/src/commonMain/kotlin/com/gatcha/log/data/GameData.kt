@@ -97,6 +97,7 @@ enum class Game(
     NTE("nte", "이환", "이환", "NTE", 0xFF6C5CE7L, "", launchYmd = "2026-04-29", englishName = "NEVERNESS TO EVERNESS"),
     // 12/13 추가(1단계 — 지출 관리용). 공식 확률표 · 상점 가격이 아직 없어 확률표([GachaRateData]) · 충전 상품([PackageCatalog]) ·
     // 공지([newsSource])는 비워 둔다. 출시 후 공식 수치로 채운다. 출시일은 글로벌 2026-12-14.
+    // 남은 자리는 `grep -rn "TODO(silver)"` 로 모두 찾는다 — 확률표 · 1뽑 환산 · 충전 상품 · 공지 · 버전 · 온보딩 첫 화면 타일.
     SILVER("silver", "실버팰리스", "실버팰리스", "SP", 0xFF5C6FA8L, "", launchYmd = "2026-12-14", englishName = "SILVER PALACE");
 
     /** 출석체크가 지원되는 게임(원신·스타레일·젠레스) */
