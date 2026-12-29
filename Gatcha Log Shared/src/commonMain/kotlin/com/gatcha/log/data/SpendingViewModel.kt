@@ -150,6 +150,11 @@ class SpendingViewModel : ViewModel() {
         combine(_hoyolabConfig, _hoyoTokenExpired, _hoyoRedeemExpired) { cfg, token, redeem -> hoyoLinkAlertOf(cfg, token, redeem) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** HoYoLAB 연동 페이지의 상태. */
+    val hoyoLinkStatus: StateFlow<HoyoLinkStatus> =
+        combine(_hoyolabConfig, _hoyoTokenExpired, _hoyoRedeemExpired, HoyoLinkPage::status)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, HoyoLinkPage.status(_hoyolabConfig.value, _hoyoTokenExpired.value, _hoyoRedeemExpired.value))
+
     private var lastRedeemCheckAt = 0L
 
     /**

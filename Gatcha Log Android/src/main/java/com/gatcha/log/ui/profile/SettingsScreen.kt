@@ -241,6 +241,7 @@ fun SettingsScreen(viewModel: SpendingViewModel, onBack: () -> Unit) {
         } else if (page == 3) {
             HoyolabLinkScreen(
                 config = hoyolab,
+                status = viewModel.hoyoLinkStatus.collectAsStateWithLifecycle().value,
                 // 실패하면(안내는 VM 이 띄운다) 폼을 그대로 둔다.
                 onSave = { if (viewModel.updateHoyolabConfig(it)) showHoyolab.value = false },
                 onBack = { showHoyolab.value = false },

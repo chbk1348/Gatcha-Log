@@ -298,6 +298,8 @@ struct GlgDialog<Content: View>: View {
     var confirmText: String = "저장"
     var dismissText: String? = "취소"
     var dismissable: Bool = true
+    /// 되돌리기 어려운 확인 — 취소 Neutral · 확인 Danger.
+    var danger: Bool = false
     let onDismiss: () -> Void
     let onConfirm: () -> Void
     @ViewBuilder let content: () -> Content
@@ -336,9 +338,9 @@ struct GlgDialog<Content: View>: View {
             GeometryReader { geo in
                 let w = geo.size.width - 10
                 HStack(spacing: 10) {
-                    GldsButton(title: dismissText, variant: .secondary) { close(onDismiss) }
+                    GldsButton(title: dismissText, variant: danger ? .neutral : .secondary) { close(onDismiss) }
                         .frame(width: w / 2.4)
-                    GldsButton(title: confirmText) { close(onConfirm) }
+                    GldsButton(title: confirmText, variant: danger ? .danger : .primary) { close(onConfirm) }
                         .frame(width: w * 1.4 / 2.4)
                 }
             }

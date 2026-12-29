@@ -1078,6 +1078,8 @@ fun GlgDialog(
     confirmEnabled: Boolean = true,
     /** false 면 백버튼·외부 탭으로 닫히지 않는다(강제 업데이트 등 필수 다이얼로그용). */
     dismissable: Boolean = true,
+    /** 되돌리기 어려운 확인 — 취소 Neutral · 확인 Danger. */
+    danger: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // 화면이 짧은 단말에서 입력칸이 많으면 다이얼로그가 화면을 넘쳐 하단 버튼이 가려지던 문제 방지:
@@ -1120,8 +1122,8 @@ fun GlgDialog(
                     Spacer(Modifier.height(20.dp))
                     Row(Modifier.gldsToastObstacle(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (dismissText != null) {
-                            GldsButton(dismissText, onDismiss, Modifier.weight(1f), variant = GldsVariant.Secondary)
-                            GldsButton(confirmText, onConfirm, Modifier.weight(1.4f), enabled = confirmEnabled)
+                            GldsButton(dismissText, onDismiss, Modifier.weight(1f), variant = if (danger) GldsVariant.Neutral else GldsVariant.Secondary)
+                            GldsButton(confirmText, onConfirm, Modifier.weight(1.4f), variant = if (danger) GldsVariant.Danger else GldsVariant.Primary, enabled = confirmEnabled)
                         } else {
                             GldsButton(confirmText, onConfirm, Modifier.fillMaxWidth(), enabled = confirmEnabled)
                         }

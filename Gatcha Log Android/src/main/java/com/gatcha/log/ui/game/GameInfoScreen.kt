@@ -282,6 +282,7 @@ fun GameInfoScreen(
             when (page) {
             GiSub.HoyoLink -> HoyolabLinkScreen(
                 config = hoyolab,
+                status = viewModel.hoyoLinkStatus.collectAsStateWithLifecycle().value,
                 onSave = {
                     // 검증·저장에 실패하면(안내는 VM 이 띄운다) 폼을 닫지 않는다 — 입력을 다시 치게 하지 않는다.
                     if (viewModel.updateHoyolabConfig(it)) {

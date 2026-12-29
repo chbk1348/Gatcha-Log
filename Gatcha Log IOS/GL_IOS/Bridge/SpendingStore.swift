@@ -51,12 +51,13 @@ final class SpendingStore {
     @ObservationIgnored private var deferredSubscriptions: [@MainActor () -> Void] = []
 
     init() {
-        // 기본값을 둘 수 없는 셋(Kotlin 객체)만 여기서 직접 채운다 — 빠뜨리면 컴파일이 안 되므로 놓칠 일이 없다.
+        // 기본값을 둘 수 없는 넷(Kotlin 객체)만 여기서 직접 채운다 — 빠뜨리면 컴파일이 안 되므로 놓칠 일이 없다.
         // 나머지 초기값은 전부 아래 mirror 한 줄이 구독과 함께 맡는다.
         let vm = IosAppState.shared.viewModel
         account = vm.account.value
         profile = vm.profile.value
         hoyolabConfig = vm.hoyolabConfig.value
+        hoyoLinkStatus = vm.hoyoLinkStatus.value
         mirrorFirstFrame()
         mirrorAfterFirstFrame()
         // 첫 프레임이 그려진 뒤에 나머지를 건다.
@@ -136,6 +137,7 @@ final class SpendingStore {
         mirror(vm.newsReady, to: \.newsReady, .now)
         mirror(vm.newsFailed, to: \.newsFailed, .nowUnseeded)
         mirror(vm.hoyoLinkAlert, to: \.hoyoLinkAlert, .now)
+        mirror(vm.hoyoLinkStatus, to: \.hoyoLinkStatus, .now)
         mirror(vm.readAlerts, to: \.readAlerts, .now)
         mirror(vm.dismissedAlerts, to: \.dismissedAlerts, .now)
         mirror(vm.challenge, to: \.challenge, .nowUnseeded) { $0 }
@@ -434,6 +436,8 @@ final class SpendingStore {
     private(set) var hoyolabConfig: HoyolabConfig
     /// 홈 · 게임 정보 탭 맨 위의 연동 만료 배너. 없으면 nil.
     private(set) var hoyoLinkAlert: HoyoLinkAlert? = nil
+    /// HoYoLAB 연동 페이지의 상태.
+    private(set) var hoyoLinkStatus: HoyoLinkStatus
     private(set) var autoCheckIn: Bool = false
     private(set) var attendanceStreak: Int = 0
     private(set) var attendanceHistory: [String: Set<String>] = [:]
