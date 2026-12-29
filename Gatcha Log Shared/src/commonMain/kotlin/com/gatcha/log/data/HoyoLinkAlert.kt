@@ -7,11 +7,11 @@ data class HoyoLinkAlert(val title: String, val body: String)
  * 지금 띄울 만료 배너. 없으면 null.
  *
  * 토큰이 **두 벌**이라 따로 만료된다 — [tokenExpired] 는 ltoken(출석 · 행동력 · 전투), [redeemExpired] 는
- * 리딤코드 교환에만 쓰는 cookie_token. 뒤쪽만 끊긴 것을 「연동 만료」라고 하면 멀쩡한 출석까지 끊긴 줄 안다.
+ * 리딤코드 교환에만 쓰는 cookie_token. 뒤쪽만 끊기면 출석은 그대로 된다고 본문에 적는다.
  */
 fun hoyoLinkAlertOf(config: HoyolabConfig, tokenExpired: Boolean, redeemExpired: Boolean): HoyoLinkAlert? = when (hoyoLinkStateOf(config, tokenExpired, redeemExpired)) {
     HoyoLinkState.EXPIRED -> HoyoLinkAlert("HoYoLAB 연동이 만료되었어요", "다시 연동할 때까지 출석 · 행동력 · 리딤코드를 쓸 수 없어요")
-    HoyoLinkState.REDEEM_EXPIRED -> HoyoLinkAlert("리딤코드 교환 연동이 만료되었어요", "출석은 그대로 돼요. 코드를 받으려면 다시 연동해 주세요")
+    HoyoLinkState.REDEEM_EXPIRED -> HoyoLinkAlert("HoYoLAB 연동이 끊겼어요", "출석은 그대로 돼요. 리딤코드를 받으려면 다시 연동해 주세요")
     else -> null
 }
 
@@ -51,7 +51,7 @@ object HoyoLinkPage {
                 if (config.cookieToken.isBlank() && config.webCookie.isBlank()) "리딤코드 교환은 로그인으로 연동해야 쓸 수 있어요" else "리딤코드 교환까지 쓸 수 있어요",
                 "${count}개 연결됨",
             )
-            HoyoLinkState.REDEEM_EXPIRED -> HoyoLinkStatus(state, "리딤코드 연동이 끊겼어요", "출석은 그대로 돼요. 다시 연동해 주세요", "${count}개 연결됨")
+            HoyoLinkState.REDEEM_EXPIRED -> HoyoLinkStatus(state, "HoYoLAB 연동이 끊겼어요", "출석은 그대로 돼요. 리딤코드를 받으려면 다시 연동해 주세요", "${count}개 연결됨")
             HoyoLinkState.EXPIRED -> HoyoLinkStatus(state, "연동이 만료되었어요", "다시 연동할 때까지 아래 기능이 멈춰요", "${count}개 멈춤")
             HoyoLinkState.NOT_LINKED -> HoyoLinkStatus(state, "아직 연동하지 않았어요", "로그인하면 게임 UID 를 자동으로 찾아요", null)
         }

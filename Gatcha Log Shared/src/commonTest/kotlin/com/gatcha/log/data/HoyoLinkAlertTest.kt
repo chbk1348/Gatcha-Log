@@ -13,7 +13,7 @@ class HoyoLinkAlertTest {
     fun 전체_만료가_리딤코드_만료보다_먼저다() {
         assertNull(hoyoLinkAlertOf(linked, tokenExpired = false, redeemExpired = false))
         assertEquals("HoYoLAB 연동이 만료되었어요", hoyoLinkAlertOf(linked, tokenExpired = true, redeemExpired = true)?.title)
-        assertEquals("리딤코드 교환 연동이 만료되었어요", hoyoLinkAlertOf(linked, tokenExpired = false, redeemExpired = true)?.title)
+        assertEquals("HoYoLAB 연동이 끊겼어요", hoyoLinkAlertOf(linked, tokenExpired = false, redeemExpired = true)?.title)
         // 연동하지 않았으면 만료도 없다.
         assertNull(hoyoLinkAlertOf(HoyolabConfig(), tokenExpired = true, redeemExpired = true))
     }
