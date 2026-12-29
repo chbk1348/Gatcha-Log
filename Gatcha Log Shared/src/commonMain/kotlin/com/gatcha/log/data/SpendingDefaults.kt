@@ -79,10 +79,14 @@ object SpendingDefaults {
             .take(limit.coerceAtLeast(0))
 
     /**
-     * 항목명에서 수량 꼬리(`" ×3"`)를 떼어 낸 기본 이름.
-     * 수량 스텝퍼가 붙이는 형식이라 같은 상품이 횟수별로 갈라지는 걸 막는다.
+     * 항목명에서 수량 꼬리(`" ×3"`)와 첫 구매 꼬리(`" (첫 구매)"`)를 떼어 낸 기본 이름.
+     * 지출 추가 화면이 붙이는 형식이라 같은 상품이 횟수 · 첫 구매 여부로 갈라지는 걸 막는다.
      */
-    fun baseItemName(itemName: String): String {
+    fun baseItemName(itemName: String): String =
+        withoutQuantity(itemName).removeSuffix(SpendingEditLogic.FIRST_PURCHASE_TAIL).trim()
+
+    /** 수량 꼬리(`" ×3"`)만 뗀 이름 — 첫 구매 꼬리는 남는다. */
+    internal fun withoutQuantity(itemName: String): String {
         val idx = itemName.lastIndexOf('×')
         if (idx <= 0) return itemName.trim()
         val tail = itemName.substring(idx + 1).trim()

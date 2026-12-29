@@ -36,23 +36,8 @@ class PackagePickTest {
         assertNull(currencyPullsOrNull("명일방주: 엔드필드", "오리지늄 조각"))
         // 다른 게임은 그대로 160개 = 1뽑.
         assertEquals(PullRate(160), GachaRateData.pullRate("genshin"))
+        assertEquals(PullRate(160), GachaRateData.pullRate("silver"))
         assertEquals(PullRate(160), GachaRateData.pullRate(null))
-    }
-
-    @Test
-    fun 실버팰리스는_1뽑_비용을_몰라_환산_글자를_적지_않는다() {
-        // TODO(silver): 확률표에 넣으면 이 테스트를 실제 환산값으로 바꾼다.
-        assertEquals(PullRate.UNKNOWN, GachaRateData.pullRate("silver"))
-        assertFalse(PullRate.UNKNOWN.isKnown)
-        val pkgs = listOf(
-            GamePackage("재화 300", "+30", 5_900, PkgCategory.CURRENCY, 300, 30, "재화"),
-            GamePackage("재화 6480", null, 119_000, PkgCategory.CURRENCY, 6480, 0, "재화"),
-        )
-        val g = PackagePick.groups(Game.SILVER, pkgs).single()
-        assertNull(g.hint)
-        assertEquals(listOf(null, null), g.items.map { it.pulls })   // 「1뽑 미만」도 적지 않는다
-        assertEquals("330개", PackagePick.summary(Game.SILVER, pkgs[0], 1, 5_900).sub)
-        assertNull(currencyPullsOrNull("실버팰리스", "재화 6480"))
     }
 
     @Test

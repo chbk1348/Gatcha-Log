@@ -56,9 +56,6 @@ fun pityTierOf(count: Int, banner: GachaBannerRate?): PityTier {
  */
 data class PullRate(val perPull: Long, val gain: Long = 1) {
 
-    /** 환산 비율을 아는가 — 모르면([UNKNOWN]) 「약 N뽑」 · 「N개 = 1뽑」을 적지 않는다. */
-    val isKnown: Boolean get() = perPull > 0 && gain > 0
-
     /** 충전 재화 [count]개로 뽑을 수 있는 횟수(내림). */
     fun pullsOf(count: Long): Long = if (perPull > 0 && gain > 0 && count > 0) count * gain / perPull else 0L
 
@@ -77,9 +74,6 @@ data class PullRate(val perPull: Long, val gain: Long = 1) {
     companion object {
         /** 확률표에 없는 게임의 1뽑 재화 — 대부분의 게임이 160 이다. */
         const val DEFAULT_PER_PULL = 160
-
-        /** 1뽑 비용이 아직 공식으로 나오지 않은 게임 — 환산 글자를 모두 숨긴다(12/13 실버팰리스). */
-        val UNKNOWN = PullRate(0)
     }
 }
 
@@ -191,9 +185,9 @@ object GachaRateData {
             pass = null,
         ),
         // TODO(silver): 실버팰리스 — 출시 후 게임 안 「확률 상세」로 값을 채우고 주석을 푼다.
-        //  넣으면 가챠 확률표 · 비교표 · 천장 단계 · 「약 N뽑」 환산에 함께 오른다. 위 [unknownPullKeys] 에서도 뺀다.
+        //  넣으면 가챠 확률표 · 비교표 · 천장 단계 · 「약 N뽑」 환산에 함께 오른다.
         //  참고(출시 전 · 비공식, 12/13 조사): 5성 기본 0.8% · 픽업 5성 100회 확정(반천장 해석 엇갈림) ·
-        //  상시 · 무기 80회 설 · 1뽑 재화 160 또는 360 으로 엇갈림. 한국어 재화명 미확인.
+        //  상시 · 무기 80회 설 · 1뽑 재화는 현자의 돌 160(12/29 확인).
         // GachaGameRate(
         //     key = "silver", name = "실버팰리스", shortName = "실버팰리스", grade = "5★",
         //     color = 0xFF5C6FA8L, version = "1.x",
@@ -208,15 +202,8 @@ object GachaRateData {
 
     fun byKey(key: String): GachaGameRate? = games.firstOrNull { it.key == key }
 
-    /**
-     * 1뽑 비용을 아직 모르는 게임 — 확률표에 없다고 160개 = 1뽑으로 치면 틀린 「약 N뽑」이 뜬다.
-     * TODO(silver): 공식 1뽑 비용이 나오면 아래 [games] 에 실버팰리스를 넣고 이 집합에서 뺀다.
-     */
-    private val unknownPullKeys: Set<String> = setOf(Game.SILVER.key)
-
-    /** 그 게임의 충전 재화 → 뽑기 환산. 1뽑 비용을 모르는 게임은 [PullRate.UNKNOWN], 그 밖에 확률표에 없는 게임은 160개 = 1뽑으로 본다. */
-    fun pullRate(key: String?): PullRate = key?.let(::byKey)?.pullRate
-        ?: if (key != null && key in unknownPullKeys) PullRate.UNKNOWN else PullRate(PullRate.DEFAULT_PER_PULL.toLong())
+    /** 그 게임의 충전 재화 → 뽑기 환산. 확률표에 없는 게임은 160개 = 1뽑으로 본다. */
+    fun pullRate(key: String?): PullRate = key?.let(::byKey)?.pullRate ?: PullRate(PullRate.DEFAULT_PER_PULL.toLong())
 
     // 확률 계산(단일 뽑기 확률 · 최악 뽑기 수)은 여기 있었다 — 부르는 곳이 없어 걷어 냈다(27.52.0).
     // 확보 확률은 `GachaCalcContext.kt` 의 `pickupCdf` 가 맡는다.

@@ -77,6 +77,10 @@ object PackagePick {
 
     private val GamePackage.isPlan: Boolean get() = kind == PkgCategory.MONTHLY || kind == PkgCategory.PASS
 
+    /** 「첫 구매」 스위치를 보일 상품인가 — 모든 게임의 충전 재화(월정액 · 패스 · 개수 없는 상품 제외). */
+    fun canFirstPurchase(pkg: GamePackage): Boolean =
+        pkg.kind == PkgCategory.CURRENCY && pkg.count > 0
+
     /** [game] 의 상품 [packages] 를 묶음으로. 상품이 없으면 빈 목록. */
     fun groups(game: Game, packages: List<GamePackage>): List<PackagePickGroup> {
         val rate = GachaRateData.pullRate(game.key)
@@ -116,7 +120,7 @@ object PackagePick {
             p.count > 0 -> "${p.count}개"
             else -> ""
         }
-        val pulls = if (p.count > 0 && rate.isKnown) {
+        val pulls = if (p.count > 0) {
             val n = rate.pullsOf(p.count + p.bonusCount)
             if (n >= 1) "약 ${n}뽑" else "1뽑 미만"
         } else null
@@ -127,13 +131,14 @@ object PackagePick {
      * 고른 상품 [pkg] 를 [quantity]번 샀을 때의 요약. [amount] 는 지금 금액 칸의 값이다.
      *
      * 뽑기 1회에 못 미치면 재화량만 적는다(히어로의 환산 줄과 같은 규칙).
+     * [firstPurchase] 면 첫 번만 2배로 센다([GamePackage.totalCount]).
      */
-    fun summary(game: Game, pkg: GamePackage, quantity: Int, amount: Long): PackagePickSummary {
+    fun summary(game: Game, pkg: GamePackage, quantity: Int, amount: Long, firstPurchase: Boolean = false): PackagePickSummary {
         val qty = SpendingEditLogic.clampQuantity(quantity)
         val sub = when {
             pkg.isPlan -> pkg.kind.label
             pkg.count > 0 -> {
-                val total = (pkg.count + pkg.bonusCount) * qty
+                val total = pkg.totalCount(qty.toLong(), firstPurchase)
                 val pulls = GachaRateData.pullRate(game.key).pullsOf(total)
                 if (pulls >= 1) "${num(total)}개 · 약 ${pulls}뽑 가능" else "${num(total)}개"
             }

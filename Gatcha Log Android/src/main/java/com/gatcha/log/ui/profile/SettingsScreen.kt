@@ -869,7 +869,7 @@ internal fun BudgetScreen(
     var amount by remember { mutableLongStateOf(overall) }
     var custom by remember { mutableStateOf(overall > 0 && listOf(50_000L, 100_000L, 150_000L, 300_000L).none { it == overall }) }
     val limits = remember { mutableStateMapOf<String, Long>().apply { putAll(gameBudgets.filterValues { it > 0 }) } }
-    val order = remember(myGames) { GameData.pickerGames(myGames).let { it.first + it.second } }
+    val order = remember(myGames) { GameData.pickerGames(myGames) }
     val perGame: () -> Map<String, Long> = { limits.filterValues { it > 0 } }
     val listState = rememberLazyListState()
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }

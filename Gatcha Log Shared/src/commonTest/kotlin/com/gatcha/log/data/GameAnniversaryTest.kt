@@ -50,6 +50,14 @@ class GameAnniversaryTest {
     }
 
     @Test
+    fun pickerShowsEveryGameWithMineFirst() {
+        assertEquals(GameData.games, GameData.pickerGames(emptySet()))
+        // 실버팰리스가 생기기 전에 여섯 게임을 고른 계정 — 한 목록의 끝에 이어진다.
+        assertEquals(GameData.games, GameData.pickerGames(GameData.games.map { it.key }.toSet() - "silver"))
+        assertEquals(listOf(Game.ZZZ, Game.SILVER, Game.GENSHIN), GameData.pickerGames(setOf("silver", "zzz")).take(3))
+    }
+
+    @Test
     fun todayIsDayZeroAndSoon() {
         val gi = GameAnniversary.upcoming(at(2026, 9, 28)).first()
         assertEquals(Game.GENSHIN, gi.game)

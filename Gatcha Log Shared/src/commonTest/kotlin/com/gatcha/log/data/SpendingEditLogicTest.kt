@@ -151,6 +151,19 @@ class SpendingEditLogicTest {
         }
     }
 
+    @Test
+    fun 첫_구매_꼬리도_그대로_되읽히고_자주_사는_것은_한데_묶인다() {
+        for (qty in listOf(1, 3)) {
+            val applied = SpendingEditLogic.applyQuantity("현자의 돌 300", 5_900, qty, firstPurchase = true)
+            assertEquals(5_900L * qty, applied.amount)   // 값은 그대로
+            assertEquals(SpendingItemRestore("현자의 돌 300", qty, true), SpendingEditLogic.restoreItem("실버팰리스", applied.itemName))
+            // 다시 끄면 꼬리가 사라진다.
+            assertEquals(if (qty > 1) "현자의 돌 300 ×3" else "현자의 돌 300", SpendingEditLogic.applyQuantity(applied.itemName, 5_900, qty).itemName)
+            assertEquals("현자의 돌 300", SpendingDefaults.baseItemName(applied.itemName))
+        }
+        assertEquals(false, SpendingEditLogic.restoreItem("실버팰리스", "현자의 돌 300 ×3").firstPurchase)
+    }
+
     // ---------------------------------------------------------------- 태그 합치기
 
     @Test
