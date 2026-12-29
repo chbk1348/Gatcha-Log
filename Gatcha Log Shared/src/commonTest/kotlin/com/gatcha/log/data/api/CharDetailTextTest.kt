@@ -28,6 +28,7 @@ class CharDetailTextTest {
     @Test
     fun heroBadgePrefersSpecialThenCamp() {
         assertEquals("폰타인의 신", heroBadge("genshin", c(), "폰타인"))
+        assertEquals("스네즈나야의 신", heroBadge("genshin", c(name = "아나스타샤"), "스네즈나야"))
         assertEquals("몬드", heroBadge("genshin", c(name = "엠버"), "몬드"))
         assertEquals("빅토리아 하우스키핑", heroBadge("zzz", c(name = "엘렌", camp = "빅토리아 하우스키핑"), null))
         assertNull(heroBadge("hsr", c(name = "반디"), null))
