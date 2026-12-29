@@ -104,6 +104,11 @@ class AppSettings {
         get() = prefs.getBoolean(KEY_HOYO_EXPIRED, false)
         set(v) { prefs.putBoolean(KEY_HOYO_EXPIRED, v) }
 
+    /** 리딤코드 교환용 cookie_token 만 만료됐는가 — 위와 따로 만료된다([hoyoLinkAlertOf]). */
+    var hoyoRedeemExpired: Boolean
+        get() = prefs.getBoolean(KEY_HOYO_REDEEM_EXPIRED, false)
+        set(v) { prefs.putBoolean(KEY_HOYO_REDEEM_EXPIRED, v) }
+
     /**
      * OS 알림 권한 프롬프트를 **실제로 띄운 적** 있는지.
      *
@@ -334,6 +339,7 @@ class AppSettings {
         private const val KEY_CHAR_ELEMENT_FX = "char_element_fx"
         private const val KEY_NOTIFY_PICKUP = "notify_pickup"
         private const val KEY_HOYO_EXPIRED = "hoyo_token_expired"
+        private const val KEY_HOYO_REDEEM_EXPIRED = "hoyo_redeem_expired"
         private const val KEY_NUDGE = "nudge_overspend"
         private const val KEY_NUDGE_THRESHOLD = "nudge_threshold"
         private const val KEY_NOTIF_PERM_ASKED = "notif_perm_asked"

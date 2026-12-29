@@ -63,6 +63,7 @@ import com.gatcha.log.data.HomeLogic
 import com.gatcha.log.data.DateUtil
 import com.gatcha.log.data.GachaReport
 import com.gatcha.log.data.GachaStats
+import com.gatcha.log.data.HoyoLinkAlert
 import com.gatcha.log.data.HoyolabConfig
 import com.gatcha.log.data.LiveNote
 import com.gatcha.log.data.Spending
@@ -389,7 +390,7 @@ fun HomeContent(
     val hoyolandNow = rememberStageNow()
     val featuredHoyoland = rememberFeaturedHoyoland(hoyolandNow)
     val notices = rememberAppNotices()
-    val hoyoTokenExpired by viewModel.hoyoTokenExpired.collectAsStateWithLifecycle()
+    val hoyoLinkAlert by viewModel.hoyoLinkAlert.collectAsStateWithLifecycle()
     val gameEvents by viewModel.gameEvents.collectAsStateWithLifecycle()
     val gameChallenges by viewModel.challenges.collectAsStateWithLifecycle()
     val gameNews by viewModel.gameNews.collectAsStateWithLifecycle()
@@ -586,10 +587,10 @@ fun HomeContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = GlgTabHeaderHeight + topInset, bottom = glgTabContentBottom()),
     ) {
-        // HoYoLAB 토큰 만료 감지 시 최상단 배너.
-        if (hoyoTokenExpired) {
+        // HoYoLAB 연동 만료 감지 시 최상단 배너.
+        hoyoLinkAlert?.let { alert ->
             glgCardItem() {
-                TokenExpiredBanner(onReconnect = {
+                HoyoLinkBanner(alert, onReconnect = {
                     viewModel.requestOpenHoyolabLink()
                     onNavigateToMyPage()
                 })
@@ -878,14 +879,14 @@ private fun NotificationRow(
 }
 
 /**
- * 홈 최상단 만료 배너 — 자동 출석에서 HoYoLAB 쿠키 만료(AUTH 실패)가 감지되면 노출.
- * CTA "재연동" 클릭 → 마이페이지 ▸ 설정 ▸ HoYoLAB 연동까지 자동 진입(ViewModel 1회성 신호로).
+ * HoYoLAB 연동 만료 배너 — 홈 · 게임 정보 탭 맨 위. 글자는 공용 [HoyoLinkAlert] 가 정한다(iOS 와 같다).
+ * CTA "재연동" — 홈은 마이페이지 ▸ 설정 ▸ HoYoLAB 연동까지 자동 진입, 게임 정보는 그 탭의 연동 페이지로.
  */
 @Composable
-private fun TokenExpiredBanner(onReconnect: () -> Unit) {
+internal fun HoyoLinkBanner(alert: HoyoLinkAlert, onReconnect: () -> Unit) {
     HomeTopBanner(
         icon = Icons.Default.Warning, tint = LocalAccent.current,
-        title = "HoYoLAB 토큰이 만료된 것 같아요", body = "재연동하지 않으면 자동 출석이 안 돼요",
+        title = alert.title, body = alert.body,
         cta = "재연동", onCta = onReconnect,
     )
 }

@@ -30,6 +30,8 @@ internal class GiftCodeController(
     private val scope: CoroutineScope,
     private val repo: () -> GatchaRepository,
     private val hoyolab: () -> HoyolabConfig,
+    /** 교환 쿠키가 통했는가 — true 통함 · false 만료(-1071) · null 거절됐지만 만료인지 모름(-100). */
+    private val cookieResult: (Boolean?) -> Unit,
     private val status: (String, ToastKind) -> Unit,
 ) {
     private val _redeemState = MutableStateFlow<RedeemState>(RedeemState.Idle)
@@ -149,6 +151,11 @@ internal class GiftCodeController(
             return CodeResult(false, "HoYoLAB 재연동이 필요해요 — 교환 인증 쿠키가 없어요")
         }
         val r = HoyolabApi.redeemCode(cfg.ltuid, cfg.ltoken, cfg.cookieToken, cfg.webCookie, gameKey, uid, code)
+        when {
+            r.success || r.alreadyRedeemed -> cookieResult(true)
+            r.retcode == -1071 -> cookieResult(false)
+            r.retcode == -100 -> cookieResult(null)
+        }
         // 교환 성공 또는 이미 계정 귀속(retcode -2017/-2018)이면 '받음' 표시 — 메시지 문자열 매칭 금지(확실 분기).
         if (r.success || r.alreadyRedeemed) markRedeemed(code)
         // 다시 시도해도 소용없는 코드는 목록에서 뺀다. 재시도 가치가 있는 실패(쿠키·레이트리밋·네트워크)는

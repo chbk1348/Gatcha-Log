@@ -91,13 +91,14 @@ struct DashCardSkeleton: View {
     }
 }
 
-/// 홈 최상단 만료 배너 — 자동 출석에서 HoYoLAB 쿠키 만료가 감지되면 노출. (Android `TokenExpiredBanner`)
-struct TokenExpiredBanner: View {
+/// HoYoLAB 연동 만료 배너 — 홈 · 게임 정보 탭 맨 위. 글자는 공용 HoyoLinkAlert 가 정한다. (Android `HoyoLinkBanner`)
+struct HoyoLinkBanner: View {
+    let alert: HoyoLinkAlert
     let onReconnect: () -> Void
     @Environment(\.glgAccent) private var accent
     var body: some View {
         HomeTopBanner(icon: "exclamationmark.triangle.fill", tint: accent.primary,
-                      title: "HoYoLAB 토큰이 만료된 것 같아요", message: "재연동하지 않으면 자동 출석이 안 돼요",
+                      title: alert.title, message: alert.body,
                       cta: "재연동", action: onReconnect)
     }
 }

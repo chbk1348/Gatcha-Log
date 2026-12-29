@@ -135,7 +135,7 @@ final class SpendingStore {
         mirror(vm.scheduleReady, to: \.scheduleReady, .now)
         mirror(vm.newsReady, to: \.newsReady, .now)
         mirror(vm.newsFailed, to: \.newsFailed, .nowUnseeded)
-        mirror(vm.hoyoTokenExpired, to: \.hoyoTokenExpired, .now)
+        mirror(vm.hoyoLinkAlert, to: \.hoyoLinkAlert, .now)
         mirror(vm.readAlerts, to: \.readAlerts, .now)
         mirror(vm.dismissedAlerts, to: \.dismissedAlerts, .now)
         mirror(vm.challenge, to: \.challenge, .nowUnseeded) { $0 }
@@ -432,7 +432,8 @@ final class SpendingStore {
     // MARK: - HoYoLAB 연동 · 출석
 
     private(set) var hoyolabConfig: HoyolabConfig
-    private(set) var hoyoTokenExpired: Bool = false
+    /// 홈 · 게임 정보 탭 맨 위의 연동 만료 배너. 없으면 nil.
+    private(set) var hoyoLinkAlert: HoyoLinkAlert? = nil
     private(set) var autoCheckIn: Bool = false
     private(set) var attendanceStreak: Int = 0
     private(set) var attendanceHistory: [String: Set<String>] = [:]

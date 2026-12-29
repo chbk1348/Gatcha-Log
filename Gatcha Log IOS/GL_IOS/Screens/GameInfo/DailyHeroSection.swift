@@ -47,6 +47,9 @@ struct DailyHeroSection: View {
                            games: GLGGames.attendance)
 
             VStack(alignment: .leading, spacing: 0) {
+                if let alert = store.hoyoLinkAlert {
+                    HoyoLinkBanner(alert: alert, onReconnect: onConfig).padding(.bottom, 8)
+                }
                 headlineHero(headline)
 
                 VStack(alignment: .leading, spacing: 0) {

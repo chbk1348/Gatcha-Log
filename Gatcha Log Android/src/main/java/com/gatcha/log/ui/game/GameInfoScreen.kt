@@ -499,7 +499,9 @@ fun GameInfoScreen(
             item { Spacer(Modifier.height(0.dp)) }
             // 최상단 히어로 — 급한 할 일이 지면을 지배한다
             item {
+                val hoyoLinkAlert by viewModel.hoyoLinkAlert.collectAsStateWithLifecycle()
                 DailyHeroSection(
+                    linkAlert = hoyoLinkAlert,
                     topInset = topInset,
                     notes = notes,
                     noteErrors = noteErrors,

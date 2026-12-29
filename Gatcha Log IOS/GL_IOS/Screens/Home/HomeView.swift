@@ -134,8 +134,8 @@ struct HomeView: View {
     @ViewBuilder
     private var homeContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if store.hoyoTokenExpired {
-                TokenExpiredBanner { store.requestOpenHoyolabLink(); onSwitchTab(3) }
+            if let alert = store.hoyoLinkAlert {
+                HoyoLinkBanner(alert: alert) { store.requestOpenHoyolabLink(); onSwitchTab(3) }
                     .padding(.bottom, 8)
             }
             // 운영 공지 — 기간이 지나면 스스로 빠진다(AppNoticeApi). 아래 8 은 다음 배너 · 묶음 머리와의 간격(Android 와 같다).

@@ -10,6 +10,7 @@ import com.gatcha.log.data.DateUtil
 import com.gatcha.log.data.Game
 import com.gatcha.log.data.HoyoGachaFailure
 import com.gatcha.log.data.HoyoGachaLogic
+import com.gatcha.log.data.HoyolabConfig
 import com.gatcha.log.data.LedgerEntry
 import com.gatcha.log.data.LiveNote
 import com.gatcha.log.data.MonthlyLedger
@@ -452,15 +453,8 @@ object HoyolabApi {
         val query = "t=$t&lang=ko-kr&game_biz=${spec.gameBiz}&uid=$uid&region=$region&cdkey=$c"
         // 교환 인증: 1순위 = 로그인 시 캡처한 전체 쿠키(account_mid_v2 등 포함 → 브라우저와 동일).
         // 없으면(구버전 연동) 재구성 — account_id_v2 까지 넣어 v2 인증 누락(-1071/-100) 최소화.
-        val cookie = webCookie.ifBlank {
-            buildString {
-                append("ltuid=$ltuid; ltuid_v2=$ltuid; account_id=$ltuid; account_id_v2=$ltuid; ")
-                append("ltoken=$ltoken; ltoken_v2=$ltoken;")
-                if (cookieToken.isNotBlank()) append(" cookie_token=$cookieToken; cookie_token_v2=$cookieToken;")
-            }
-        }
         val headers = HoyoHeaders()
-            .withCookie(cookie)
+            .withCookie(redeemCookie(ltuid, ltoken, cookieToken, webCookie))
             .withUserAgent(UA_WEB)
             .withActOrigin()
             .build()
@@ -471,6 +465,40 @@ object HoyolabApi {
             onNetwork = { CodeResult(false, Err.NETWORK) },
             onParse = { CodeResult(false, Err.PARSE) },
         ) { retcode, msg, _ -> redeemResult(retcode, msg) }
+    }
+
+    /** 교환 인증 쿠키 — 교환([redeemCode])과 만료 확인([checkRedeemCookie])이 같은 것을 보낸다. */
+    private fun redeemCookie(ltuid: String, ltoken: String, cookieToken: String, webCookie: String): String = webCookie.ifBlank {
+        buildString {
+            append("ltuid=$ltuid; ltuid_v2=$ltuid; account_id=$ltuid; account_id_v2=$ltuid; ")
+            append("ltoken=$ltoken; ltoken_v2=$ltoken;")
+            if (cookieToken.isNotBlank()) append(" cookie_token=$cookieToken; cookie_token_v2=$cookieToken;")
+        }
+    }
+
+    /**
+     * 교환용 cookie_token 이 살아 있는가 — 코드를 쓰지 않고 계정 역할만 묻는다. 만료면 false, **모르면 null**(오프라인 · 모르는 응답).
+     * 교환용 쿠키를 받은 적이 없으면(소셜 로그인) 만료가 아니므로 null.
+     */
+    suspend fun checkRedeemCookie(cfg: HoyolabConfig): Boolean? {
+        if (!cfg.isLinked || (cfg.cookieToken.isBlank() && cfg.webCookie.isBlank())) return null
+        val headers = HoyoHeaders()
+            .withCookie(redeemCookie(cfg.ltuid, cfg.ltoken, cfg.cookieToken, cfg.webCookie))
+            .withUserAgent(UA_WEB)
+            .withActOrigin()
+            .build()
+        return Net.get("https://api-account-os.hoyoverse.com/account/binding/api/getUserGameRolesByCookieToken?game_biz=hk4e_global", headers).parse(
+            reportAuth = false,
+            onNetwork = { null },
+            onParse = { null },
+        ) { retcode, _, _ -> redeemCookieAlive(retcode) }
+    }
+
+    /** 이 주소의 -100 은 범용 거절이 아니라 「Login expired」다(12/29 실측). */
+    internal fun redeemCookieAlive(retcode: Int): Boolean? = when (retcode) {
+        0 -> true
+        in LOGIN_REQUIRED_RETCODES -> false
+        else -> null
     }
 
     /** 교환 응답 판정 — 서버 요청과 떼어 둔 순수 함수(테스트용). */
