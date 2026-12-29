@@ -46,6 +46,7 @@ import com.gatcha.log.ui.theme.LocalAccent
 import com.gatcha.log.ui.theme.LocalAccentDeep
 import com.gatcha.log.ui.theme.TextPrimary
 import com.gatcha.log.ui.theme.TextSecondary
+import com.gatcha.log.ui.theme.WarningBackground
 import com.gatcha.log.ui.theme.WarningText
 
 /**
@@ -183,7 +184,7 @@ private fun LinkStatusSection(status: HoyoLinkStatus, onLogin: () -> Unit) {
     val (icon, circle, tint) = when (status.state) {
         HoyoLinkState.LINKED -> Triple(Icons.Default.Check, LocalAccent.current.copy(alpha = 0.12f), LocalAccentDeep.current)
         HoyoLinkState.NOT_LINKED -> Triple(Icons.Default.Link, Color(0xFFF2F4F6), Color(0xFF4A5159))
-        else -> Triple(Icons.Default.WarningAmber, Color(0xFFFFF4E5), WarningText)
+        else -> Triple(Icons.Default.WarningAmber, WarningBackground, WarningText)
     }
     GldsSection(top = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {

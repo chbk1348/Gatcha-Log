@@ -107,6 +107,13 @@ import com.gatcha.log.ui.profile.BudgetScreen
 import com.gatcha.log.ui.components.BottomNavBar
 import com.gatcha.log.ui.theme.*
 import com.gatcha.log.util.num
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.semantics.Role
+import com.gatcha.log.ui.theme.LocalAccentDeep
+import com.gatcha.log.ui.theme.WarningBackground
+import com.gatcha.log.ui.theme.WarningText
 
 /**
  * 지출 에디터 페이지의 대상. 홀더 자체의 존재(null 아님)가 곧 "에디터가 열려 있다"이고,
@@ -880,14 +887,14 @@ private fun NotificationRow(
 
 /**
  * HoYoLAB 연동 만료 배너 — 홈 · 게임 정보 탭 맨 위. 글자는 공용 [HoyoLinkAlert] 가 정한다(iOS 와 같다).
- * CTA "재연동" — 홈은 마이페이지 ▸ 설정 ▸ HoYoLAB 연동까지 자동 진입, 게임 정보는 그 탭의 연동 페이지로.
+ * CTA "다시 연동" — 홈은 마이페이지 ▸ 설정 ▸ HoYoLAB 연동까지 자동 진입, 게임 정보는 그 탭의 연동 페이지로.
  */
 @Composable
 internal fun HoyoLinkBanner(alert: HoyoLinkAlert, onReconnect: () -> Unit) {
     HomeTopBanner(
-        icon = Icons.Default.Warning, tint = LocalAccent.current,
+        icon = Icons.Default.WarningAmber, fill = WarningBackground, ink = WarningText,
         title = alert.title, body = alert.body,
-        cta = "재연동", onCta = onReconnect,
+        cta = "다시 연동", onCta = onReconnect,
     )
 }
 
@@ -898,9 +905,14 @@ internal fun HoyoLinkBanner(alert: HoyoLinkAlert, onReconnect: () -> Unit) {
 @Composable
 private fun AppNoticeBanner(notice: AppNotice) {
     HomeTopBanner(
-        icon = if (notice.level == AppNoticeLevel.INFO) Icons.Default.Info else Icons.Default.Warning,
-        tint = when (notice.level) {
-            AppNoticeLevel.INFO -> LocalAccent.current
+        icon = if (notice.level == AppNoticeLevel.INFO) Icons.Outlined.Info else Icons.Default.WarningAmber,
+        fill = when (notice.level) {
+            AppNoticeLevel.INFO -> LocalAccent.current.copy(alpha = 0.10f)
+            AppNoticeLevel.WARN -> WarningBackground
+            AppNoticeLevel.URGENT -> Urgent.copy(alpha = 0.10f)
+        },
+        ink = when (notice.level) {
+            AppNoticeLevel.INFO -> LocalAccentDeep.current
             AppNoticeLevel.WARN -> WarningText
             AppNoticeLevel.URGENT -> Urgent
         },
@@ -910,24 +922,31 @@ private fun AppNoticeBanner(notice: AppNotice) {
 }
 
 /**
- * 홈 맨 위 띠 배너 — 카드 없이 화면 폭 [tint] 10% 면(iOS `HomeTopBanner` 와 같다).
- * 아이콘 24 · 제목 14 Bold · 내용 12 회색 · 버튼은 GLDS S. 아래 8 은 다음 배너 · 묶음 머리와의 간격이다.
+ * 홈 · 게임 정보 맨 위 배너 타일(12/29 시안 B, iOS `HomeTopBanner` 와 같다) — 좌우 20 안쪽 · 반경 16 · 안 14 · 16.
+ * 아이콘 20 → 8 → 제목 15 Bold · 글자 버튼 13 Bold, 본문 12 는 제목 시작선(28)에 맞춰 아래 줄 전체 폭을 쓴다.
+ * 버튼이 있으면 타일 전체가 눌린다. 아래 12 는 다음 배너 · 묶음 머리와의 간격이다.
  */
 @Composable
-private fun HomeTopBanner(icon: ImageVector, tint: Color, title: String, body: String, cta: String?, onCta: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).background(tint.copy(alpha = 0.10f)).padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun HomeTopBanner(icon: ImageVector, fill: Color, ink: Color, title: String, body: String, cta: String?, onCta: () -> Unit) {
+    Column(
+        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)).background(fill)
+            .then(if (cta != null) Modifier.clickable(role = Role.Button, onClickLabel = cta, onClick = onCta) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (body.isNotBlank()) Text(body, fontSize = 12.sp, color = TextSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+            Text(
+                title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+            if (cta != null) {
+                Text(cta, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink, modifier = Modifier.padding(start = 8.dp, end = 2.dp))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = ink, modifier = Modifier.size(16.dp))
+            }
         }
-        if (cta != null) {
-            Spacer(Modifier.width(8.dp))
-            GldsButton(cta, onCta, size = GldsSize.S)
+        if (body.isNotBlank()) {
+            Text(body, fontSize = 12.sp, lineHeight = 17.sp, color = Color(0xFF4A5159), modifier = Modifier.padding(start = 28.dp, top = 4.dp))
         }
     }
 }

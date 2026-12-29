@@ -48,7 +48,7 @@ struct DailyHeroSection: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 if let alert = store.hoyoLinkAlert {
-                    HoyoLinkBanner(alert: alert, onReconnect: onConfig).padding(.bottom, 8)
+                    HoyoLinkBanner(alert: alert, onReconnect: onConfig)
                 }
                 headlineHero(headline)
 
