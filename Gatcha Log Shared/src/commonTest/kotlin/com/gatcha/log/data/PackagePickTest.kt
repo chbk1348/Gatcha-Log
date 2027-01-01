@@ -36,6 +36,7 @@ class PackagePickTest {
         assertNull(currencyPullsOrNull("명일방주: 엔드필드", "오리지늄 조각"))
         // 다른 게임은 그대로 160개 = 1뽑.
         assertEquals(PullRate(160), GachaRateData.pullRate("genshin"))
+        assertEquals(PullRate(160), GachaRateData.pullRate("silver"))
         assertEquals(PullRate(160), GachaRateData.pullRate(null))
     }
 

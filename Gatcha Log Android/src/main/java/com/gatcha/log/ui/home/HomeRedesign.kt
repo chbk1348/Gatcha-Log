@@ -102,7 +102,8 @@ import com.gatcha.log.ui.components.GlgGameTag
 import com.gatcha.log.ui.components.GlassCard
 import com.gatcha.log.ui.components.GlgHeaderButtonGroup
 import com.gatcha.log.ui.components.GlgHeaderElementHeight
-import com.gatcha.log.ui.components.GlgHeaderGroupItem
+import com.gatcha.log.ui.components.GlgCircleIconButton
+import com.gatcha.log.ui.components.GlgHeaderItemGap
 import com.gatcha.log.ui.components.GlgLineIcons
 import com.gatcha.log.ui.components.ProfileAvatar
 import com.gatcha.log.ui.components.SkeletonBox
@@ -142,9 +143,8 @@ fun HomeHeader(
     onSignOut: () -> Unit,
     onSignIn: () -> Unit,
 ) {
-    // 프로필(아바타+닉네임) 탭 → 로그아웃 드롭다운. 그 옆 알림벨.
-    // 프로필과 알림을 **캡슐 하나**로 묶고 사이에 세로선을 둔다(C 「묶음 캡슐」, 10/15) — 둘 다 '나'에 관한 것이라 붙여 둔다.
-    // 캡슐은 왼쪽에 놓인다(시안 그대로). 오른쪽은 비운다.
+    // 프로필(아바타+닉네임) 탭 → 로그아웃 드롭다운. 알림벨은 따로 떨어진 버튼이다.
+    // 왼쪽 = 프로필 혼자 캡슐, 오른쪽 끝 = 알림 흰 원(다른 탭 헤더의 오른쪽 원과 같은 자리). iOS(HomeView 프로필 좌 · 알림 우)와 같은 구성.
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         // 다른 탭(GlgTabHeader)과 동일한 높이·세로 여백. 가로 여백은 없다 — 캡슐 왼쪽이 다른 탭 헤더와 같은 16 에 선다.
@@ -152,22 +152,24 @@ fun HomeHeader(
             .fillMaxWidth()
             .height(GlgTabHeaderHeight)
             .padding(top = 12.dp, bottom = GlgTabHeaderBottom),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 안쪽 여백 0 — 프로필 칸이 왼쪽 4 · 오른쪽 14 를, 알림 칸(52)이 오른쪽 둥근 끝을 스스로 갖는다.
+        // 안쪽 여백 0 — 프로필 칸이 왼쪽 4 · 오른쪽 16 을 스스로 갖는다(오른쪽 16 이 캡슐 끝).
         // 사진(36)은 캡슐 높이(48) 가운데에 선다 — 위아래 6.
-        GlgHeaderButtonGroup(contentPadding = PaddingValues(0.dp)) {
+        // weight(fill = false) — 닉네임이 길어도 알림 원 자리를 먼저 남기고 프로필만 줄어 말줄임이 된다.
+        GlgHeaderButtonGroup(modifier = Modifier.weight(1f, fill = false), contentPadding = PaddingValues(0.dp)) {
             Box {
                 Row(
                     modifier = Modifier
                         .height(GlgHeaderElementHeight)
                         .clickable { menuOpen = true }
-                        .padding(start = 4.dp, end = 14.dp),
+                        .padding(start = 4.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ProfileAvatar(photoUrl = photoUrl, size = 36.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(nickname, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
+                    Text(nickname, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 GlgDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     GlgDropdownItem(
@@ -178,14 +180,9 @@ fun HomeHeader(
                     )
                 }
             }
-            GlgHeaderGroupItem(
-                GlgLineIcons.Bell,
-                contentDescription = "알림",
-                width = GlgHeaderElementHeight + 4.dp,   // 52 — 둥근 오른쪽 끝을 더 받는다(시안 48 + 칸 커진 만큼)
-                badgeCount = alertCount,
-                onClick = onBellClick,
-            )
         }
+        Spacer(Modifier.width(GlgHeaderItemGap))
+        GlgCircleIconButton(GlgLineIcons.Bell, contentDescription = "알림", badgeCount = alertCount, onClick = onBellClick)
     }
 }
 

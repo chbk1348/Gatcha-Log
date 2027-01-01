@@ -441,6 +441,7 @@ private fun Title(text: String, sub: String? = null) {
 
 private data class GlyphTile(val key: String, @DrawableRes val icon: Int, val label: String, val from: Color, val to: Color, val labelColor: Color = Color.White)
 
+// TODO(silver): 환영 화면 부채꼴은 6장 그대로다 — 실버팰리스 글리프(ic_glyph_silver)와 7장 배치가 정해지면 iOS obTiles 와 같이 더한다.
 private val TILES = listOf(
     GlyphTile("genshin", R.drawable.ic_glyph_genshin, "원신", Color(0xFF6FA5FA), Color(0xFF3E76E0)),
     GlyphTile("hsr", R.drawable.ic_glyph_hsr, "스타레일", Color(0xFFC48CFF), Color(0xFF9350F0)),
@@ -695,12 +696,12 @@ internal fun BudgetAmountEditor(budget: Long, custom: Boolean, onBudget: (Long, 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PRESETS.forEach { (amt, label) ->
                 val on = !custom && value == amt
-                AmountChip(label, on, Modifier.weight(1f).height(48.dp)) { typing = false; onBudget(amt, false) }
+                AmountChip(label, on, Modifier.weight(1f).heightIn(min = 48.dp)) { typing = false; onBudget(amt, false) }
             }
         }
         Spacer(Modifier.height(8.dp))
         val customOn = custom || (value > 0 && PRESETS.none { it.first == value })
-        AmountChip("직접 입력", customOn, Modifier.fillMaxWidth().height(40.dp), icon = Icons.Filled.Edit, fg = Teal) {
+        AmountChip("직접 입력", customOn, Modifier.fillMaxWidth().heightIn(min = 40.dp), icon = Icons.Filled.Edit, fg = Teal) {
             onBudget(value, true); runCatching { focus.requestFocus() }
         }
     }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -208,6 +209,8 @@ fun AddSpendingModal(
     var quantity by rememberSaveable(spendingToEdit) {
         mutableIntStateOf(restoredItem?.quantity ?: SpendingEditLogic.MIN_QUANTITY)
     }
+    // 첫 구매(2배) — 재화량만 달라지고 금액은 그대로다. 스위치는 [PackagePick.canFirstPurchase] 인 상품에만 선다.
+    var firstPurchase by rememberSaveable(spendingToEdit) { mutableStateOf(restoredItem?.firstPurchase ?: false) }
     val showDatePicker = remember { mutableStateOf(false) }
     // N6 과소비 넛지 — 저장 직전 경고 메시지(있으면 확인 다이얼로그 노출 후 그래도 추가 시 저장).
     var nudgeMsg by remember { mutableStateOf<String?>(null) }
@@ -249,6 +252,7 @@ fun AddSpendingModal(
     fun applyPackage(pkg: GamePackage) {
         selectedPackageName = pkg.name
         quantity = 1
+        firstPurchase = false
         amount = pkg.price.toString()
         itemName = pkg.name
         amountRollTick++
@@ -261,12 +265,18 @@ fun AddSpendingModal(
         val qty = SpendingEditLogic.clampQuantity(q)
         quantity = qty
         selectedPackage?.let { pkg ->
-            val applied = SpendingEditLogic.applyQuantity(pkg.name, pkg.price, qty)
+            val applied = SpendingEditLogic.applyQuantity(pkg.name, pkg.price, qty, firstPurchase)
             amount = applied.amount.toString()
             itemName = applied.itemName
             amountRollTick++
             refreshNudgeNow()
         }
+    }
+
+    // 첫 구매 켜고 끄기 — 재화명만 고친다. 할인 등으로 손본 금액은 건드리지 않는다.
+    fun toggleFirstPurchase(on: Boolean) {
+        firstPurchase = on
+        selectedPackage?.let { pkg -> itemName = SpendingEditLogic.applyQuantity(pkg.name, pkg.price, quantity, on).itemName }
     }
 
     fun buildSpending(): Spending {
@@ -346,6 +356,7 @@ fun AddSpendingModal(
                         gameChanged = true
                         selectedPackageName = null
                         quantity = 1
+                        firstPurchase = false
                         itemName = ""
                         selectedPickups.clear()   // 픽업은 게임에 묶인 값이다
                         if (!editing) chargePlatform = SpendingDefaults.lastPlatform(recentSpendings, g.displayName) ?: ""
@@ -365,6 +376,7 @@ fun AddSpendingModal(
                             // 금액을 직접 손대면 자동 곱 상태를 해제(스텝퍼 계산과 어긋나지 않게).
                             selectedPackageName = null
                             quantity = 1
+                            firstPurchase = false
                         },
                         gameChosen = gameChosen,
                         onGameChange = chooseGame,
@@ -431,6 +443,7 @@ fun AddSpendingModal(
                                 ) {
                                     selectedPackageName = packages.firstOrNull { p -> p.name == f.itemName }?.name
                                     quantity = 1
+                                    firstPurchase = false
                                     itemName = f.itemName
                                     amount = f.amount.toString()
                                     amountRollTick++
@@ -468,9 +481,11 @@ fun AddSpendingModal(
                         selectedPackage?.let { pkg ->
                             Spacer(Modifier.height(16.dp))
                             PickSummaryFace(
-                                summary = PackagePick.summary(game, pkg, quantity, amount.toLongOrNull() ?: 0L),
+                                summary = PackagePick.summary(game, pkg, quantity, amount.toLongOrNull() ?: 0L, firstPurchase),
                                 quantity = quantity,
                                 onChange = { setQuantity(it) },
+                                firstPurchase = firstPurchase.takeIf { PackagePick.canFirstPurchase(pkg) },
+                                onFirstPurchase = { toggleFirstPurchase(it) },
                             )
                         }
                         Spacer(Modifier.height(if (selectedPackage != null) 12.dp else 16.dp))
@@ -750,7 +765,7 @@ private fun AmountHero(
                 val arrow by animateFloatAsState(if (pickGame) 180f else 0f, glgStandardSpec(), label = "gamePickArrow")
                 Icon(Icons.Default.KeyboardArrowDown, null, tint = gameColor, modifier = Modifier.size(18.dp).rotate(arrow))
             }
-            val pickerOrder = remember(myGames) { GameData.pickerGames(myGames).let { it.first + it.second } }
+            val pickerOrder = remember(myGames) { GameData.pickerGames(myGames) }
             GlgDropdownMenu(expanded = pickGame, onDismissRequest = { pickGame = false }) {
                 pickerOrder.forEach { g ->
                     GlgDropdownItem(
@@ -867,19 +882,15 @@ private fun SectionRowLabel(text: String) {
  * 가로 스크롤도 쓰지 않는다 — 접어 두면 화면 밖 게임은 있는 줄도 모른다.
  * 예전엔 게임마다 낱개 카드였지만 카드형을 걷으며 지출 목록과 같은 헤어라인 목록으로 바꿨다.
  * 구분은 게임색 배지가 먼저 해 준다.
- * 내 게임(온보딩 ② · 설정 ▸ 내 게임)이 위, 나머지는 「다른 게임」 아래 — 기록할 수 있는 게임은 줄이지 않는다.
+ * 내 게임(온보딩 ② · 설정 ▸ 내 게임)이 위로 오고, 전체 게임이 한 목록이다 — 따로 나누지 않는다(12/29).
  */
 @Composable
 private fun GamePickSection(myGames: Set<String>, onPick: (Game) -> Unit) {
-    val (mine, others) = remember(myGames) { GameData.pickerGames(myGames) }
+    val games = remember(myGames) { GameData.pickerGames(myGames) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)) {
         Text("어느 게임인가요?", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(horizontal = 20.dp))
         Text("게임을 선택해주세요", fontSize = 13.sp, color = TextSecondary, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 8.dp))
-        GamePickList(mine, onPick)
-        if (others.isNotEmpty()) {
-            Text("다른 게임", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextSecondary, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 2.dp))
-            GamePickList(others, onPick)
-        }
+        GamePickList(games, onPick)
     }
 }
 
@@ -1148,9 +1159,16 @@ private fun PlanRow(item: PackagePickItem, selected: Boolean, gameColor: Color, 
 /**
  * 고른 상품의 요약 면 — 위 줄에 [무엇을 몇 번 · 재화량] 과 횟수 스텝퍼, 선 아래에 [단가 × 횟수 · 합계].
  * 한 번에 같은 상품을 여러 번 산 경우 횟수만큼 금액 · 재화를 곱해 한 건으로 기록한다.
+ * [firstPurchase] 가 null 이 아니면 그 사이에 「첫 구매」 스위치 줄이 선다.
  */
 @Composable
-private fun PickSummaryFace(summary: PackagePickSummary, quantity: Int, onChange: (Int) -> Unit) {
+private fun PickSummaryFace(
+    summary: PackagePickSummary,
+    quantity: Int,
+    onChange: (Int) -> Unit,
+    firstPurchase: Boolean?,
+    onFirstPurchase: (Boolean) -> Unit,
+) {
     val accent = LocalAccent.current
     Column(
         Modifier.fillMaxWidth()
@@ -1172,6 +1190,21 @@ private fun PickSummaryFace(summary: PackagePickSummary, quantity: Int, onChange
                     textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 28.dp),
                 )
                 StepperBtn(PickIconPlus, "횟수 늘리기", enabled = quantity < SpendingEditLogic.MAX_QUANTITY) { onChange(quantity + 1) }
+            }
+        }
+        if (firstPurchase != null) {
+            Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(accent.copy(alpha = 0.22f)))
+            // 줄 전체가 토글 — 역할 · 상태는 줄이 싣고 스위치는 따로 읽히지 않게 한다(설정의 토글 줄과 같다).
+            Row(
+                Modifier.fillMaxWidth().toggleable(value = firstPurchase, role = Role.Switch, onValueChange = onFirstPurchase),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("첫 구매", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text("처음 한 번은 재화를 2배로 받아요", fontSize = 12.sp, color = PickSummarySub, modifier = Modifier.padding(top = 2.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                GlgSwitch(firstPurchase, onFirstPurchase, Modifier.clearAndSetSemantics {})
             }
         }
         Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(accent.copy(alpha = 0.22f)))

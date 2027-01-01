@@ -1,53 +1,61 @@
 package com.gatcha.log.ui.game
 
-import com.gatcha.log.ui.components.gldsToastObstacle
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gatcha.log.data.GameData
+import com.gatcha.log.data.HoyoLinkPage
+import com.gatcha.log.data.HoyoLinkState
+import com.gatcha.log.data.HoyoLinkStatus
 import com.gatcha.log.data.HoyolabConfig
-import androidx.compose.ui.draw.clip
-import com.gatcha.log.ui.components.GlgBackButton
-import com.gatcha.log.ui.components.GlgDetailHeaderOverlay
-import com.gatcha.log.ui.components.glgDetailContentTop
+import com.gatcha.log.ui.components.GldsBadge
+import com.gatcha.log.ui.components.GldsBadgeTone
+import com.gatcha.log.ui.components.GldsBand
 import com.gatcha.log.ui.components.GldsButton
+import com.gatcha.log.ui.components.GldsHairline
+import com.gatcha.log.ui.components.GldsSection
 import com.gatcha.log.ui.components.GldsSize
 import com.gatcha.log.ui.components.GldsTextField
+import com.gatcha.log.ui.components.GldsVariant
+import com.gatcha.log.ui.components.GlgDetailHeaderOverlay
+import com.gatcha.log.ui.components.GlgDialog
+import com.gatcha.log.ui.components.GlgGameTag
 import com.gatcha.log.ui.components.SecureWindow
+import com.gatcha.log.ui.components.glgDetailContentTop
 import com.gatcha.log.ui.theme.LocalAccent
+import com.gatcha.log.ui.theme.LocalAccentDeep
 import com.gatcha.log.ui.theme.TextPrimary
+import com.gatcha.log.ui.theme.TextSecondary
+import com.gatcha.log.ui.theme.WarningBackground
+import com.gatcha.log.ui.theme.WarningText
 
 /**
- * HoYoLAB 계정 연동 **페이지**(모달 대체). 상단 "로그인으로 자동 가져오기"(WebView 쿠키 추출) + 수동 입력 필드.
+ * HoYoLAB 계정 연동 **페이지** — 상태 · 할 일 → 게임별 현황 → 직접 입력(접힘) → 안내 → 연결 해제(12/29 시안 A + C). iOS `HoyolabLinkView` 와 같은 구성.
  */
 @Composable
-fun HoyolabLinkScreen(config: HoyolabConfig, onSave: (HoyolabConfig) -> Unit, onBack: () -> Unit) {
+fun HoyolabLinkScreen(config: HoyolabConfig, status: HoyoLinkStatus, onSave: (HoyolabConfig) -> Unit, onBack: () -> Unit) {
     // 저장된 토큰이 칸에 채워지는 화면이다 — 스크린샷 한 장으로 세션이 넘어가지 않게 캡처를 막고 값은 가린다(27.51.1).
     SecureWindow()
-    val accent = LocalAccent.current
     var ltuid by remember { mutableStateOf(config.ltuid) }
     var ltoken by remember { mutableStateOf(config.ltoken) }
     var cookieToken by remember { mutableStateOf(config.cookieToken) }
@@ -57,8 +65,10 @@ fun HoyolabLinkScreen(config: HoyolabConfig, onSave: (HoyolabConfig) -> Unit, on
     var zzz by remember { mutableStateOf(config.zzzUid) }
     var showLogin by remember { mutableStateOf(false) }
     var showEmailGuide by remember { mutableStateOf(false) }
+    var showDirect by remember { mutableStateOf(false) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
     BackHandler { onBack() }
-    // 저장 — 하단 「저장」과 로그인으로 가져온 직후가 같은 길을 탄다. 검증 · 안내 · 게임 UID 조회는 뷰모델이 한다.
+    // 저장 — 「직접 입력」의 「저장」과 로그인으로 가져온 직후가 같은 길을 탄다. 검증 · 안내 · 게임 UID 조회는 뷰모델이 한다.
     val save = {
         onSave(
             HoyolabConfig(
@@ -73,72 +83,61 @@ fun HoyolabLinkScreen(config: HoyolabConfig, onSave: (HoyolabConfig) -> Unit, on
     val scrollState = rememberScrollState()
     Box(Modifier.fillMaxSize().background(Color.White)) {
         Column(
-            // 스크롤 영역은 **저장 바 위에서 끝난다**(bottom 68 = 위 10 + 버튼 50 + 아래 8) — 바 밑까지 두면 포커스된 입력칸이 스크롤로 보이는
-            // 자리에 와도 바에 가렸다(9/30). 키보드가 뜨면 루트 imePadding 으로 영역이 줄고 입력칸이 스스로 스크롤돼 온다.
-            // GLDS 2.0(10/1) — 카드 없이 흰 바탕 · 화면 폭 섹션 · 섹션 사이 10 띠. 좌우 여백은 섹션(20)이 갖는다.
-            Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 68.dp).verticalScroll(scrollState)
-                .padding(top = glgDetailContentTop()),
+            Modifier.fillMaxSize().verticalScroll(scrollState).navigationBarsPadding().padding(top = glgDetailContentTop()),
         ) {
-            GiPageSection {
-                // 주의 문구는 맨 위 배너 하나로(9/30) — 흩어져 있던 세 문구를 합쳤다. iOS 와 같은 문구.
-                HoyolabNotice()
-                // 로그인으로 자동 가져오기 (WebView → 쿠키 추출) — 온보딩 ④와 같은 남색 히어로.
+            LinkStatusSection(status, onLogin = { showEmailGuide = true })
+            GldsBand()
+            GldsSection(
+                title = "게임", bottom = 6.dp, titleGap = 0.dp,
+                trailing = status.gameCount?.let { { Text(it, fontSize = 12.sp, color = TextSecondary) } },
+            ) {
+                GameData.attendanceGames.forEachIndexed { i, game ->
+                    if (i > 0) GldsHairline()
+                    LinkGameRow(game.displayName, config.uidByGame[game.key].orEmpty(), status.state)
+                }
+            }
+            GldsBand()
+            GldsSection(top = 4.dp, bottom = if (showDirect) 20.dp else 4.dp) {
                 Row(
-                    Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF0F1A33), Color(0xFF23345C))))
-                        .clickable { showEmailGuide = true }.padding(horizontal = 18.dp, vertical = 16.dp),
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button, onClickLabel = if (showDirect) "접기" else "펼치기") { showDirect = !showDirect }
+                        .heightIn(min = 48.dp).padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (config.isLinked) "연동됨 · 다시 가져오기" else "로그인으로 자동 가져오기", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8FE3DA))
-                        Text("HoYoLAB 로그인", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("ltuid · ltoken · cookie_token · UID 를 자동 입력해요", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f))
+                    Text("직접 입력", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.weight(1f))
+                    Text("토큰 · 게임 UID", fontSize = 12.sp, color = TextSecondary)
+                    Icon(
+                        if (showDirect) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null,
+                        tint = TextSecondary, modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (showDirect) {
+                    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GldsTextField(ltuid, { ltuid = it }, label = "ltuid", modifier = Modifier.fillMaxWidth())
+                        GldsTextField(ltoken, { ltoken = it }, label = "ltoken", modifier = Modifier.fillMaxWidth(), secure = true)
+                        GldsTextField(cookieToken, { cookieToken = it }, label = "cookie_token (리딤코드 교환용 · 선택)", modifier = Modifier.fillMaxWidth(), secure = true)
+                        GldsTextField(gi, { gi = it }, label = "원신 UID", modifier = Modifier.fillMaxWidth())
+                        GldsTextField(hsr, { hsr = it }, label = "스타레일 UID", modifier = Modifier.fillMaxWidth())
+                        GldsTextField(zzz, { zzz = it }, label = "젠레스 UID", modifier = Modifier.fillMaxWidth())
                     }
-                    Icon(Icons.AutoMirrored.Filled.Login, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    GldsButton("저장", save, Modifier.padding(top = 16.dp).fillMaxWidth())
                 }
             }
-            GiBand()
-            GiPageSection {
-                // 섹션 제목 17 Bold + 보조 13 — iOS 와 같은 크기.
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    Text("계정 토큰", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.alignByBaseline())
-                    Spacer(Modifier.width(6.dp))
-                    Text("직접 입력해도 돼요", fontSize = 13.sp, color = Color(0xFF7A8784), modifier = Modifier.alignByBaseline())
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GldsTextField(ltuid, { ltuid = it }, label = "ltuid", modifier = Modifier.fillMaxWidth())
-                    GldsTextField(ltoken, { ltoken = it }, label = "ltoken", modifier = Modifier.fillMaxWidth(), secure = true)
-                    GldsTextField(cookieToken, { cookieToken = it }, label = "cookie_token (리딤코드 교환용·선택)", modifier = Modifier.fillMaxWidth(), secure = true)
+            GldsBand()
+            GldsSection(title = "알아 두세요", titleGap = 10.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HoyoLinkPage.notes.forEach { Text(it, fontSize = 12.sp, lineHeight = 17.sp, color = TextSecondary) }
                 }
             }
-            GiBand()
-            GiPageSection {
-                // 섹션 제목 17 Bold + 보조 13 — iOS 와 같은 크기.
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    Text("게임 UID", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.alignByBaseline())
-                    Spacer(Modifier.width(6.dp))
-                    Text("로그인하면 자동으로 채워져요", fontSize = 13.sp, color = Color(0xFF7A8784), modifier = Modifier.alignByBaseline())
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GldsTextField(gi, { gi = it }, label = "원신 UID", modifier = Modifier.fillMaxWidth())
-                    GldsTextField(hsr, { hsr = it }, label = "스타레일 UID", modifier = Modifier.fillMaxWidth())
-                    GldsTextField(zzz, { zzz = it }, label = "젠레스 UID", modifier = Modifier.fillMaxWidth())
-                }
+            if (status.state != HoyoLinkState.NOT_LINKED) {
+                GldsButton(
+                    "연결 해제", { confirmDisconnect = true },
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp).fillMaxWidth(),
+                    variant = GldsVariant.Neutral, size = GldsSize.L,
+                )
             }
         }
-        // 「저장」은 하단에 상시 고정 — 예산 관리와 같은 바(스크롤해도 늘 보인다). iOS 와 같은 자리.
-        GldsButton(
-            "저장",
-            onClick = save,
-            size = GldsSize.L,
-            // 키보드 여백은 앱 루트(MainActivity)가 준다 — 여기서 더하면 두 배로 떴다(9/30 S23).
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .shadow(8.dp, RectangleShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000))
-                .background(Color.White).navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)
-                // 토스트의 가리는 것 — 흰 바 전체가 아니라 버튼 면이다(바 위 여백 10 안쪽). 토스트는 그 위 12(10/15).
-                .gldsToastObstacle(),
-        )
         GlgDetailHeaderOverlay("HoYoLAB 계정 연동", onBack, scrollState = scrollState)
     }
 
@@ -158,6 +157,18 @@ fun HoyolabLinkScreen(config: HoyolabConfig, onSave: (HoyolabConfig) -> Unit, on
         )
     }
 
+    if (confirmDisconnect) {
+        GlgDialog(
+            title = HoyoLinkPage.DISCONNECT_TITLE,
+            onDismiss = { confirmDisconnect = false },
+            confirmText = "연결 해제",
+            onConfirm = { confirmDisconnect = false; onSave(HoyolabConfig()) },
+            danger = true,
+        ) {
+            Text(HoyoLinkPage.DISCONNECT_BODY, fontSize = 14.sp, lineHeight = 20.sp, color = TextSecondary)
+        }
+    }
+
     // 이메일 로그인 강제 안내 — 온보딩 ④와 같은 창([HoyolabEmailLoginGuide]).
     if (showEmailGuide) {
         HoyolabEmailLoginGuide(
@@ -167,25 +178,58 @@ fun HoyolabLinkScreen(config: HoyolabConfig, onSave: (HoyolabConfig) -> Unit, on
     }
 }
 
-private val HoyolabNoticeLines = listOf(
-    "비공식 연동이에요. 토큰은 이 기기에만 저장되고 백업 · 동기화되지 않아요.",
-    "게임 UID 만 계정에 동기화돼요. 새 기기에서는 다시 로그인해 토큰을 가져와 주세요.",
-    "토큰은 개인 정보예요. 다른 사람과 공유하지 마세요."
-)
-
-/** 주의 배너 — 설정 경고 띠와 같은 주황 톤. */
+/** 맨 위 상태 — 아이콘 원 48 · 제목 20 · 설명 14 · 할 일 버튼 하나. */
 @Composable
-private fun HoyolabNotice(modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier.fillMaxWidth().clip(shape).background(Color(0xFFFFF4E8)).border(1.dp, Color(0xFFFED7AA), shape)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Icon(Icons.Default.WarningAmber, null, tint = Color(0xFFC2410C), modifier = Modifier.padding(top = 1.dp).size(16.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("연동 전에 확인해 주세요", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C))
-            HoyolabNoticeLines.forEach { Text("· $it", fontSize = 12.sp, lineHeight = 17.sp, color = Color(0xFF7C2D12)) }
+private fun LinkStatusSection(status: HoyoLinkStatus, onLogin: () -> Unit) {
+    val (icon, circle, tint) = when (status.state) {
+        HoyoLinkState.LINKED -> Triple(Icons.Default.Check, LocalAccent.current.copy(alpha = 0.12f), LocalAccentDeep.current)
+        HoyoLinkState.NOT_LINKED -> Triple(Icons.Default.Link, Color(0xFFF2F4F6), Color(0xFF4A5159))
+        else -> Triple(Icons.Default.WarningAmber, WarningBackground, WarningText)
+    }
+    GldsSection(top = 18.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).background(circle, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(status.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text(status.body, fontSize = 14.sp, color = TextSecondary, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        if (status.state == HoyoLinkState.LINKED) {
+            GldsButton("다시 연동", onLogin, Modifier.fillMaxWidth(), variant = GldsVariant.Secondary)
+        } else {
+            GldsButton("HoYoLAB 로그인", onLogin, Modifier.fillMaxWidth(), variant = GldsVariant.Inverse, size = GldsSize.L)
+        }
+    }
+}
+
+/** 게임 한 줄 — UID 와 되는 일. 전체 만료면 뱃지를 회색으로 식힌다. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinkGameRow(game: String, uid: String, state: HoyoLinkState) {
+    val found = state != HoyoLinkState.NOT_LINKED && uid.isNotBlank()
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        GlgGameTag(game)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(game, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.weight(1f))
+                when {
+                    found -> Text(uid, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    state == HoyoLinkState.NOT_LINKED -> Text("연동 전", fontSize = 12.sp, color = TextSecondary)
+                    else -> Text("계정에서 찾지 못했어요", fontSize = 12.sp, color = TextSecondary)
+                }
+            }
+            if (found) {
+                FlowRow(
+                    Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val tone = if (state == HoyoLinkState.EXPIRED) GldsBadgeTone.Neutral else GldsBadgeTone.Accent
+                    HoyoLinkPage.features.forEach { GldsBadge(it, tone = tone) }
+                }
+            }
         }
     }
 }

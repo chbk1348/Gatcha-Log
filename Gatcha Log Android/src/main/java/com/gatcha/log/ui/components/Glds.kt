@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -136,7 +136,7 @@ fun GldsButton(
 
     Box(
         modifier = modifier
-            .height(size.height)
+            .heightIn(min = size.height)   // 최소 높이 — 글자가 칸보다 커지면 칸도 커진다(글자는 앱 94% 고정)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(bg)
@@ -288,7 +288,7 @@ fun GldsTextField(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (singleLine) Modifier.height(size.height) else Modifier)
+                .then(if (singleLine) Modifier.heightIn(min = size.height) else Modifier)
                 .clip(shape)
                 .background(bg)
                 .border(1.5.dp, borderColor, shape)
@@ -433,7 +433,7 @@ fun GldsChip(
     val shape = RoundedCornerShape(50)
     Row(
         modifier
-            .height(40.dp)
+            .heightIn(min = 40.dp)
             .clip(shape)
             .background(Color.White.copy(alpha = 1f - t))
             .background(accent.copy(alpha = 0.12f * t))
@@ -462,7 +462,7 @@ private val GldsBadgeGoldText = Color(0xFF7A5810)
 
 /**
  * GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. iOS `GldsBadge` 와 같은 값.
- * 높이 20 고정 · 반경 6 · 좌우 7 · 12. Neutral 은 #F2F4F6 면 + #4A5159 SemiBold, Accent 는 강조색 12% 면 + deep Bold.
+ * 높이 20(최소) · 반경 6 · 좌우 7 · 12. Neutral 은 #F2F4F6 면 + #4A5159 SemiBold, Accent 는 강조색 12% 면 + deep Bold.
  * 말줄임 없음 — 여러 개는 FlowRow(사이 6 · 줄 사이 6)로 감싼다. 10sp `GlgBadge` 와는 다른 부품이다.
  * [surface] 는 색 면 위에 얹을 때만(캐릭터 상세 히어로 — 흰 면, 11/30 · Gold 는 #FAF2E2, 12/1). null 이면 톤의 면.
  */
@@ -472,7 +472,7 @@ fun GldsBadge(label: String, modifier: Modifier = Modifier, tone: GldsBadgeTone 
     val gold = tone == GldsBadgeTone.Gold
     Box(
         modifier
-            .height(20.dp)
+            .heightIn(min = 20.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(
                 surface ?: when (tone) {

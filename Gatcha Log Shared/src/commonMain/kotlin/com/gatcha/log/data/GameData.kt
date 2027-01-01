@@ -25,25 +25,26 @@ private fun currencyCalc(gameName: String, itemName: String): CurrencyAmountCalc
     // 끝의 "×N"(구매 횟수) 분리 — 상품 꼬리표의 "×N"(개수)과 다르다.
     val multMatch = RE_TRAILING_MULT.find(s)
     val mult = multMatch?.groupValues?.get(1)?.toLongOrNull() ?: 1L
-    val base = (if (multMatch != null) s.substring(0, multMatch.range.first) else s).trim()
+    val unmultiplied = (if (multMatch != null) s.substring(0, multMatch.range.first) else s).trim()
 
     val game = GameData.byNameOrNull(gameName)
+    val first = SpendingEditLogic.readFirstPurchase(s)
+    val base = if (first) SpendingDefaults.baseItemName(s) else unmultiplied
     val pkg = game?.let { g -> GameData.packagesFor(g).firstOrNull { it.name == base } }
 
     // 재화명 · 1회분 개수: ① 목록의 상품이면 그 값(보너스 포함) ② 아니면 이름 끝 숫자.
     val nameCountMatch = RE_TRAILING_NUM.find(base)
     val name: String
-    val unitCount: Long
+    val totalCount: Long
     if (pkg != null && pkg.count > 0) {
         name = pkg.currency
-        unitCount = pkg.count + pkg.bonusCount
+        totalCount = pkg.totalCount(mult, first)
     } else if (nameCountMatch != null) {
         name = base.substring(0, nameCountMatch.range.first).trim()
-        unitCount = nameCountMatch.groupValues[1].toLongOrNull() ?: return null
+        totalCount = (nameCountMatch.groupValues[1].toLongOrNull() ?: return null) * (if (first) mult + 1 else mult)
     } else {
         return null
     }
-    val totalCount = unitCount * mult
     val label = if (name.isEmpty()) num(totalCount) else "$name ${num(totalCount)}"
 
     // 약 N뽑 — 게임의 환산 비율([PullRate])로. 뽑기 1회 미만이면 생략.
@@ -94,7 +95,10 @@ enum class Game(
     ZZZ("zzz", "젠레스 존 제로", "젠레스", "ZZZ", 0xFFF5A623L, "폴리크롬 +60", launchYmd = "2024-07-04", newsSlug = "zenless", englishName = "ZENLESS ZONE ZERO", newsSource = NewsSource.ENNEAD),
     WUWA("wuwa", "명조", "명조", "WW", 0xFFE5007FL, "", launchYmd = "2024-05-23", englishName = "WUTHERING WAVES", newsSource = NewsSource.WUWA),
     ENDFIELD("endfield", "명일방주: 엔드필드", "엔드필드", "EF", 0xFF1CB8A8L, "", launchYmd = "2026-01-22", englishName = "ARKNIGHTS: ENDFIELD", newsSource = NewsSource.ENDFIELD),
-    NTE("nte", "이환", "이환", "NTE", 0xFF6C5CE7L, "", launchYmd = "2026-04-29", englishName = "NEVERNESS TO EVERNESS");
+    NTE("nte", "이환", "이환", "NTE", 0xFF6C5CE7L, "", launchYmd = "2026-04-29", englishName = "NEVERNESS TO EVERNESS"),
+    // 12/13 추가(지출 관리용). 충전 상품은 12/29 에 채웠고, 공식 확률표가 없어 확률표([GachaRateData]) · 공지([newsSource])는 비워 둔다.
+    // 출시일은 글로벌 2026-12-14. 남은 자리는 `grep -rn "TODO(silver)"` 로 모두 찾는다 — 확률표 · 공지 · 버전 · 온보딩 첫 화면 타일.
+    SILVER("silver", "실버팰리스", "실버팰리스", "SP", 0xFF5C6FA8L, "", launchYmd = "2026-12-14", englishName = "SILVER PALACE");
 
     /** 출석체크가 지원되는 게임(원신·스타레일·젠레스) */
     val supportsAttendance: Boolean get() = attendanceReward.isNotEmpty()
@@ -121,7 +125,11 @@ data class GamePackage(
     val count: Long = 0,
     val bonusCount: Long = 0,
     val currency: String = name,
-)
+) {
+    /** [quantity]번 산 재화 총량. [firstPurchase] 면 **첫 번만** 덤 대신 2배이고, 나머지는 평소 덤을 받는다. */
+    fun totalCount(quantity: Long, firstPurchase: Boolean): Long =
+        (count + bonusCount) * quantity + if (firstPurchase) count - bonusCount else 0L
+}
 
 /** 필터 칩의 분류 — [GamePackage.kind] 그대로. */
 val GamePackage.category: PkgCategory get() = kind
@@ -148,12 +156,10 @@ object GameData {
         return base.filter { it.key in myGames }.ifEmpty { base }
     }
 
-    /** 지출 입력 게임 목록 — 내 게임이 앞, 나머지는 뒤(「다른 게임」). 내 게임이 비어 있으면 전부 앞. */
-    fun pickerGames(myGames: Set<String>): Pair<List<Game>, List<Game>> =
-        if (myGames.isEmpty()) games to emptyList()
-        else games.partition { it.key in myGames }
+    /** 지출 입력 · 예산의 게임 목록 — 전체 게임을 한 목록으로, 내 게임이 앞. 묶음 안 순서는 [games] 그대로다. */
+    fun pickerGames(myGames: Set<String>): List<Game> = games.sortedByDescending { it.key in myGames }
 
-    /** 온보딩 ②에 나오는 게임 — 설정 ▸ 내 게임과 같은 6게임(9/29 이환 추가). */
+    /** 온보딩 ②에 나오는 게임 — 설정 ▸ 내 게임과 같은 7게임(9/29 이환 · 12/13 실버팰리스 추가). */
     val onboardingGames: List<Game> = games
 
     /** 결제 수단 — 카드 + 한국 간편결제 + 기타 (Android·iOS 공통). 레거시 값은 GatchaRepository 로드에서 정규화. */

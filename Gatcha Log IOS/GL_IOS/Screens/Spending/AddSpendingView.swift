@@ -27,6 +27,8 @@ struct AddSpendingView: View {
     @State private var selectedPkg: String? = nil
     // 한 번에 같은 상품을 여러 번 산 경우 — 횟수만큼 금액·재화를 곱해 한 건으로 기록.
     @State private var quantity: Int = 1
+    /// 첫 구매(2배) — 재화량만 달라지고 금액은 그대로다. 스위치는 PackagePick.canFirstPurchase 인 상품에만 선다.
+    @State private var firstPurchase = false
     @State private var showDate = false
     @State private var nudgeMsg: String? = nil
     /// 한 번만 저장한다 — 페이지가 닫히는 동안 버튼이 살아 있어, 빠르게 두 번 누르면 두 건이 들어갔다.
@@ -284,7 +286,7 @@ struct AddSpendingView: View {
                         let digits = String(newValue.filter(\.isNumber).prefix(11))
                         if digits != amount {
                             amount = digits
-                            selectedPkg = nil; quantity = 1   // 직접 고치면 자동 곱 상태 해제
+                            selectedPkg = nil; quantity = 1; firstPurchase = false   // 직접 고치면 자동 곱 상태 해제
                         }
                         // 친 그 자리에서 쉼표를 다시 박는다.
                         let shown = digits.isEmpty ? "" : grouped(Int64(digits) ?? 0)
@@ -351,7 +353,7 @@ struct AddSpendingView: View {
     /// **리스트형**(27.50.0) — 칩을 줄바꿈으로 늘어놓으면 이름 길이가 제각각이라 줄이 들쭉날쭉했다.
     /// 가로 스크롤도 쓰지 않는다 — 접어 두면 화면 밖 게임은 있는 줄도 모른다.
     /// 예전엔 게임마다 낱개 카드였지만 카드형을 걷으며 지출 목록과 같은 헤어라인 목록으로 바꿨다.
-    /// 내 게임(온보딩 ② · 설정 ▸ 내 게임)이 위, 나머지는 「다른 게임」 아래 — 기록할 수 있는 게임은 줄이지 않는다.
+    /// 내 게임(온보딩 ② · 설정 ▸ 내 게임)이 위로 오고, 전체 게임이 한 목록이다 — 따로 나누지 않는다(12/29).
     private var gamePickSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("어느 게임인가요?")
@@ -360,12 +362,7 @@ struct AddSpendingView: View {
             Text("게임을 선택해주세요")
                 .font(.pretendard(size: 13)).foregroundStyle(GLGColor.textSecondary)
                 .padding(.horizontal, 20).padding(.top, 3).padding(.bottom, 8)
-            gamePickList(pickerMine)
-            if !pickerOthers.isEmpty {
-                Text("다른 게임").font(.pretendard(size: 12, weight: .bold)).foregroundStyle(GLGColor.textSecondary)
-                    .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 2)
-                gamePickList(pickerOthers)
-            }
+            gamePickList(pickerMine + pickerOthers)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 12).padding(.bottom, 20)
@@ -415,7 +412,7 @@ struct AddSpendingView: View {
         let first = !gameChosen
         guard name != gameName || first else { return }
         gameName = name
-        selectedPkg = nil; quantity = 1; itemName = ""
+        selectedPkg = nil; quantity = 1; firstPurchase = false; itemName = ""
         selectedPickups = []   // 픽업은 게임에 묶인 값이다
         // 자주 사는 것은 **게임을 고르는 이 자리에서** 센다(10/13). 예전엔 섹션이 나타난 뒤(onChange)에 세어,
         // 첫 그림은 안내 문구로 섰다가 한 박자 뒤 「자주 사는 것」이 끼어들며 아래 재화 칸이 밀려 내려갔다.
@@ -511,7 +508,7 @@ struct AddSpendingView: View {
 
     /// 상품을 고른다 — 금액 · 재화명을 채우고 횟수를 1 로 되돌린다.
     private func applyPackage(_ pkg: GamePackage) {
-        selectedPkg = pkg.name; quantity = 1; setAmount(pkg.price, roll: true); itemName = pkg.name
+        selectedPkg = pkg.name; quantity = 1; firstPurchase = false; setAmount(pkg.price, roll: true); itemName = pkg.name
         refreshNudgeNow()
     }
 
@@ -548,6 +545,7 @@ struct AddSpendingView: View {
             // 목록에 있는 상품이면 그 상품을 고른 것으로 본다(요약 면 · 스텝퍼가 선다). 없으면 재화명만 채운다.
             selectedPkg = packages.first { $0.name == f.itemName }?.name
             quantity = 1
+            firstPurchase = false
             itemName = f.itemName
             setAmount(f.amount, roll: true)
             refreshNudgeNow()
@@ -642,7 +640,7 @@ struct AddSpendingView: View {
     /// 고른 상품의 요약 면 — 위 줄에 [무엇을 몇 번 · 재화량] 과 횟수 스텝퍼, 선 아래에 [단가 × 횟수 · 합계].
     /// 한 번에 같은 상품을 여러 번 산 경우 횟수만큼 금액 · 재화를 곱해 한 건으로 기록한다.
     private func summaryFace(_ pkg: GamePackage) -> some View {
-        let s = PackagePick.shared.summary(game: game, pkg: pkg, quantity: Int32(quantity), amount: Int64(amount) ?? 0)
+        let s = PackagePick.shared.summary(game: game, pkg: pkg, quantity: Int32(quantity), amount: Int64(amount) ?? 0, firstPurchase: firstPurchase)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -658,6 +656,16 @@ struct AddSpendingView: View {
                     Text("\(quantity)").font(.pretendard(size: 16, weight: .bold)).foregroundStyle(GLGColor.textPrimary).frame(minWidth: 28)
                     stepperBtn(.plus, "횟수 늘리기", enabled: quantity < Int(SpendingEditLogic.shared.MAX_QUANTITY)) { setQuantity(quantity + 1) }
                 }
+            }
+            if PackagePick.shared.canFirstPurchase(pkg: pkg) {
+                accent.primary.opacity(0.22).frame(height: 1).padding(.vertical, 10)
+                Toggle(isOn: Binding(get: { firstPurchase }, set: { toggleFirstPurchase($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("첫 구매").font(.pretendard(size: 14, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                        Text("처음 한 번은 재화를 2배로 받아요").font(.pretendard(size: 12)).foregroundStyle(Self.pickSummarySub)
+                    }
+                }
+                .tint(accent.primary)
             }
             accent.primary.opacity(0.22).frame(height: 1).padding(.vertical, 10)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -845,10 +853,18 @@ struct AddSpendingView: View {
         let qty = Int(SpendingEditLogic.shared.clampQuantity(quantity: Int32(q)))
         quantity = qty
         if let pkg = selectedPackage {
-            let applied = SpendingEditLogic.shared.applyQuantity(baseName: pkg.name, unitPrice: pkg.price, quantity: Int32(qty))
+            let applied = SpendingEditLogic.shared.applyQuantity(baseName: pkg.name, unitPrice: pkg.price, quantity: Int32(qty), firstPurchase: firstPurchase)
             setAmount(applied.amount, roll: true)
             itemName = applied.itemName
             refreshNudgeNow()
+        }
+    }
+
+    /// 첫 구매 켜고 끄기 — 재화명만 고친다. 할인 등으로 손본 금액은 건드리지 않는다.
+    private func toggleFirstPurchase(_ on: Bool) {
+        firstPurchase = on
+        if let pkg = selectedPackage {
+            itemName = SpendingEditLogic.shared.applyQuantity(baseName: pkg.name, unitPrice: pkg.price, quantity: Int32(quantity), firstPurchase: on).itemName
         }
     }
 
@@ -874,6 +890,7 @@ struct AddSpendingView: View {
             // 원신에 떨어뜨려 맞춰 봐서, 다른 게임의 지출에 원신 단가로 곱하는 스텝퍼가 붙을 수 있었다(Android 는 안 붙였다).
             let restored = SpendingEditLogic.shared.restoreItem(gameName: e.gameName, itemName: e.itemName)
             quantity = Int(restored.quantity)
+            firstPurchase = restored.firstPurchase
             selectedPkg = restored.packageName
             // 수정은 기록된 게임이 이미 있다 → 곧바로 전체 폼을 보여준다.
             gameChosen = true

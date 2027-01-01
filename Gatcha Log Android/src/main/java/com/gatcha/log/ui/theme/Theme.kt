@@ -154,6 +154,12 @@ private class PressScaleNode(
     }
 }
 
+/**
+ * 앱 전체 글꼴 배율 — 기기 글꼴 크기와 무관하게 항상 94%(iOS 텍스트 크기 .medium 과 같은 비율, 본문 17 → 16).
+ * [GatchaLogTheme] 의 LocalDensity 와 MainActivity.attachBaseContext(다이얼로그 · 시트 별도 창)가 같이 쓴다.
+ */
+const val GLG_FONT_SCALE = 16f / 17f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GatchaLogTheme(
@@ -176,7 +182,7 @@ fun GatchaLogTheme(
 
     // 기기 글꼴 크기(접근성 폰트 스케일)와 무관하게 앱 자체 크기를 유지 → 모든 화면 레이아웃 일관성 확보.
     val systemDensity = LocalDensity.current
-    val fixedDensity = remember(systemDensity.density) { Density(systemDensity.density, fontScale = 1f) }
+    val fixedDensity = remember(systemDensity.density) { Density(systemDensity.density, fontScale = GLG_FONT_SCALE) }
 
     // 저사양·접근성·절전 모션 감속 + 전역 공유 시머 클럭(스켈레톤 박스 1클럭 공유)
     val reduceMotion = rememberReduceMotion()
@@ -192,7 +198,7 @@ fun GatchaLogTheme(
         // 회색 박스/리플 대신 "눌린 느낌"(축소) 인디케이션을 전역 적용
         LocalIndication provides PressScaleIndication,
         LocalRippleConfiguration provides null,
-        // 기기 폰트 크기 영향 제거(고정 1.0)
+        // 기기 폰트 크기 영향 제거(고정 GLG_FONT_SCALE)
         LocalDensity provides fixedDensity,
         // 전역 글꼴 Pretendard — 개별 fontFamily 미지정 Text 전부 상속
         //

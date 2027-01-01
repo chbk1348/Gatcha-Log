@@ -230,8 +230,8 @@ struct HoyolandMapView: View {
      면 색이 **무엇을 하는 곳인지**를 먼저 말한다 — 게임 부스는 게임색, 무대·굿즈는 강조색,
      입장 동선은 먹색.
 
-     글자 크기는 **고정 pt** 다. 이 글자들은 문단이 아니라 칸에 매인 라벨이라, 시스템 글꼴을
-     키운 기기에서 글자만 커지면 칸을 넘쳐 배치도가 뭉개진다(`.dynamicTypeSize` 를 잠근다).
+     글자 크기는 **고정 pt** 다. 이 글자들은 문단이 아니라 칸에 매인 라벨이라, 앱 글자 크기
+     (지금은 94% 고정)와 칸이 따로 움직이면 글자만 커져 칸을 넘쳐 배치도가 뭉개진다(`.dynamicTypeSize` 를 잠근다).
      게임 부스만 크기를 고정하는 이유는 넷이 나란히 서는 자리라 크기 차이가 곧 중요도로
      읽히기 때문이다 — 나머지 칸은 서로 견줄 일이 없어 칸에 맞춰 줄어든다.
      */
@@ -273,12 +273,13 @@ struct HoyolandMapView: View {
                                                : (event.partnerForZone(label: z.label) != nil ? "partner" : nil))
                 }
             } label: {
+                // 크기 잠금은 label 에만 — 링크 전체에 걸면 이동한 목록 화면까지 .large 가 된다.
                 zoneFace(z, fill: fill, fg: fg)
+                    .dynamicTypeSize(.large)
             }
             .buttonStyle(.plain)
             // 글자색은 **링크 바깥에서** 건다 — 안쪽 `Text` 에만 걸면 링크 틴트가 덮는다.
             .tint(fg)
-            .dynamicTypeSize(.large)
         } else {
             zoneFace(z, fill: fill, fg: fg)
                 .dynamicTypeSize(.large)

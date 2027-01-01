@@ -58,7 +58,7 @@ data class GachaKindBlock(
 /** 값 + 라벨(통계 3열 · 보유 재화 칸). */
 data class GachaStat(val value: String, val label: String)
 
-/** 5성 · S급 기록 한 줄. [badge] 가 비면 배지 없음(상시 · 뱅부 · 초심자). */
+/** 5성 · S급 기록 한 줄. [badge] 가 비면 배지 없음(상시 · Bangboo · 초심자). */
 data class GachaPullRow(
     val name: String,
     val iconUrl: String,
@@ -81,6 +81,8 @@ data class HoyoGachaState(
     val view: HoyoGachaView? = null,
     val loading: Boolean = false,
     val failure: HoyoGachaFailure? = null,
+    /** [view] 를 받은 시각(epoch ms, 캐시에서 읽은 값 포함) — 「현재 천장」 옆 「N분 전 기준」. 없으면 null. */
+    val fetchedAt: Long? = null,
 )
 
 /** 뽑기 기록 페이지가 지금 그릴 것 — 두 플랫폼이 같은 갈래를 탄다. */
@@ -103,6 +105,11 @@ object HoyoGachaLogic {
 
     private const val TRUNCATED_NOTICE = "최근 기록까지만 보여요"
     private const val ZZZ_NOTICE = "S급 기록은 이번 버전 배너만 보여요"
+    private const val ZZZ_HIST_FAILED_NOTICE = "지난 버전 기록 일부를 불러오지 못했어요"
+    private const val ZZZ_PARTIAL_NOTICE = "오래된 기록은 일부만 보여요"
+
+    /** 젠레스 hist_pool_stat 한 번에 보낼 vers 상한 — 11개부터 -400005(2026-12-02 실측). */
+    internal const val ZZZ_HIST_VERS_MAX = 10
     private const val DASH = "—"
 
     /** 배너 종류 — [type] 은 요청 gacha_type, [code] 는 젠레스 index 의 문자열 종류. */
@@ -124,14 +131,11 @@ object HoyoGachaLogic {
         Kind(3, "W-엔진", 80, true, "GACHA_TYPE_WEAPON_UP"),
         Kind(103, "엔진 복각", 80, true, "GACHA_TYPE_WEAPON_RETURN"),
         Kind(1, "상시", 90, false, "GACHA_TYPE_PERMANENT"),
-        Kind(5, "뱅부", 80, false, "GACHA_TYPE_BANGBOO"),
+        Kind(5, "Bangboo", 80, false, "GACHA_TYPE_BANGBOO"),
     )
 
     /** 스타레일 요청 순서(gacha_type). */
     internal val HSR_TYPES: List<Int> = HSR_KINDS.map { it.type }
-
-    /** 젠레스 cur_pool_stat 요청 순서(gacha_type). */
-    internal val ZZZ_TYPES: List<Int> = ZZZ_KINDS.map { it.type }
 
     /** 젠레스 보유 재화 — 순서 · 이름. 모르는 ticket_type 은 숨긴다. */
     private val ZZZ_TICKETS = listOf(
@@ -343,12 +347,56 @@ object HoyoGachaLogic {
 
     // ── 젠레스 ──
 
-    /** raw = `{index, pools:[{type, list}]}` — index 는 index 응답 data, list 는 cur_pool_stat 의 list. */
+    /**
+     * cur_pool_stat 을 받을 종류(요청 순서) — index type_stats 의 total_count 가 0 인 종류는 화면이 숨기므로([zzzView]) 뺀다.
+     * total_count 를 못 읽거나 종류가 index 에 없으면 지금처럼 받는다.
+     */
+    internal fun zzzFetchTypes(index: JSONObject): List<Int> {
+        val stats = objects(index.optJSONArray("type_stats")).associateBy { it.optString("gacha_type") }
+        return ZZZ_KINDS.filter { k -> stats[k.code]?.let { longOf(it, "total_count") } != 0L }.map { it.type }
+    }
+
+    /**
+     * hist_pool_stat 에 보낼 지난 버전 — index type_stats 중 [type] 종류의 has_data_vers 를 최신순으로.
+     * index cur_ver 와 그 이후는 hist 가 돌려주지 않아 뺀다(cur_ver 가 없으면 빼지 않는다).
+     * 키가 없거나 배열이 아니면 null(요청하지 않는다), 빈 배열이면 빈 목록. 묶음(10개씩)은 부른 쪽이 나눈다.
+     */
+    internal fun zzzHistVers(index: JSONObject, type: Int): List<String>? {
+        val code = ZZZ_KINDS.firstOrNull { it.type == type }?.code ?: return null
+        val stat = objects(index.optJSONArray("type_stats")).firstOrNull { it.optString("gacha_type") == code } ?: return null
+        val vers = stat.optJSONArray("has_data_vers") ?: return null
+        val curVer = index.optString("cur_ver").trim()
+        return (0 until vers.length()).map { vers.optString(it).trim() }
+            .filter { it.isNotEmpty() && (curVer.isEmpty() || versionOrder.compare(it, curVer) < 0) }
+            .sortedWith(versionOrder.reversed())
+    }
+
+    /**
+     * histVers 에 기록하지 않을 버전 — 이번 cur 배너 version 에 나오는 버전("3.4~3.5" 는 ~ 로 나눈 각각, 아직 바뀔 수 있다).
+     * index 에 cur_ver 가 없으면 null — 이번 조회는 histVers 를 하나도 기록하지 않는다.
+     */
+    internal fun zzzOpenVers(index: JSONObject, cur: List<JSONArray>): Set<String>? {
+        if (index.optString("cur_ver").isBlank()) return null
+        return cur.flatMap { objects(it) }.flatMap { it.optString("version").split('~') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    /** "3.10" > "3.9" — 점으로 나눈 숫자끼리 비교한다(못 읽는 칸은 0). */
+    private val versionOrder = Comparator<String> { a, b ->
+        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+        (0 until maxOf(x.size, y.size)).map { x.getOrElse(it) { 0 }.compareTo(y.getOrElse(it) { 0 }) }.firstOrNull { it != 0 } ?: 0
+    }
+
+    /**
+     * raw = `{index, pools:[{type, list, hist?, histVers?, histFailed?}]}` — index 는 index 응답 data, list 는 cur_pool_stat 의 list,
+     * hist 는 hist_pool_stat 배너들(옛 캐시 · has_data_vers 없는 종류는 키 없음), histVers 는 hist 를 받아 둔 버전(다음 조회에서
+     * 다시 요청하지 않는다), histFailed 는 묶음 일부를 못 받았을 때. 기록 0 종류는 pool 이 없을 수 있다(어차피 숨긴다).
+     */
     private fun zzzView(raw: JSONObject, tz: TimeZone): HoyoGachaView {
         val index = raw.optJSONObject("index") ?: error("index 없음")
         val typeStats = objects(index.optJSONArray("type_stats") ?: error("type_stats 없음")).associateBy { it.optString("gacha_type") }
-        val pools = objects(raw.optJSONArray("pools") ?: error("pools 없음"))
-            .associate { it.optInt("type") to objects(it.optJSONArray("list") ?: error("list 없음")) }
+        val poolByType = objects(raw.optJSONArray("pools") ?: error("pools 없음")).associateBy { it.optInt("type") }
+        val pools = poolByType.mapValues { objects(it.value.optJSONArray("list") ?: error("list 없음")) }
         val pity = mutableListOf<GachaPityRow>()
         val kinds = mutableListOf<GachaKindBlock>()
         for (k in ZZZ_KINDS) {
@@ -356,7 +404,11 @@ object HoyoGachaLogic {
             if (longOf(stat, "total_count") == 0L) continue
             // 이번 버전 배너만 — 다음 버전 예정(NOT_START, 이름 빈 값)은 숨긴다.
             val entries = pools[k.type].orEmpty().filter { it.optString("gacha_state") != "GACHA_STATE_NOT_START" && bannerTitle(it).isNotBlank() }
-            val pulls = entries.flatMap { e -> objects(e.optJSONArray("cur_records")) }
+            val pool = poolByType[k.type]
+            val hist = pool?.optJSONArray("hist")
+            // 지난 버전 배너는 거르지 않고 모두 — 같은 기록이 겹쳐 오면 이번 버전 쪽을 남긴다.
+            val pulls = (entries + objects(hist)).flatMap { e -> objects(e.optJSONArray("cur_records")) }
+                .distinctBy { listOf("item_id", "record_time", "sort", "count").joinToString("|") { key -> it.optString(key) } }
                 .sortedWith(compareByDescending<JSONObject> { longOf(it, "record_time") ?: 0L }.thenByDescending { longOf(it, "sort") ?: 0L })
                 .map { o ->
                     Pull(
@@ -378,7 +430,12 @@ object HoyoGachaLogic {
                     GachaStat(up?.let { num(it) } ?: DASH, "픽업"),
                     GachaStat(if (up != null && up > 0 && avg != null) "${avg}회" else DASH, "픽업 1장당 평균"),
                 ),
-                notice = ZZZ_NOTICE,
+                notice = when {
+                    hist == null -> ZZZ_NOTICE
+                    pool.optBoolean("histFailed") -> ZZZ_HIST_FAILED_NOTICE
+                    longOf(stat, "s_count")?.let { pulls.size < it } == true -> ZZZ_PARTIAL_NOTICE
+                    else -> ""
+                },
                 recordTitle = "S급 기록",
                 records = pullRows(pulls, k.limited, tz),
                 banners = entries.map { e ->
@@ -427,6 +484,26 @@ object HoyoGachaLogic {
     internal fun longOf(o: JSONObject, key: String): Long? = o.optString(key).trim().toLongOrNull()
 
     private fun intOf(o: JSONObject, key: String): Int? = longOf(o, key)?.toInt()
+
+    // ── 받은 시각 ──
+
+    /** 「현재 천장」 trailing — 기기 시간대. Swift 는 기본 인자를 못 받아 둘로 나눴다. */
+    fun fetchedLabel(fetchedAt: Long?, now: Long): String = fetchedLabel(fetchedAt, now, DateUtil.timeZone)
+
+    /**
+     * 「방금 전 기준」(1분 미만 · 기기 시계가 어긋나 음수) · 「N분 전 기준」 · 「N시간 전 기준」(내림) · 24시간부터 「12/1 기준」.
+     * 모르면(null · 0 이하) 빈 값 — 그리지 않는다.
+     */
+    internal fun fetchedLabel(fetchedAt: Long?, now: Long, tz: TimeZone): String {
+        if (fetchedAt == null || fetchedAt <= 0) return ""
+        val min = (now - fetchedAt) / 60_000
+        return when {
+            min < 1 -> "방금 전 기준"
+            min < 60 -> "${min}분 전 기준"
+            min < 24 * 60 -> "${min / 60}시간 전 기준"
+            else -> local(fetchedAt / 1000, tz).let { "${it.month.number}/${it.day} 기준" }
+        }
+    }
 
     /** "4.7.0" → "4.7" */
     private fun shortVersion(v: String): String = v.split('.').take(2).joinToString(".")

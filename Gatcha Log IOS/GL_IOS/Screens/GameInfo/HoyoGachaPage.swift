@@ -108,7 +108,7 @@ struct HoyoGachaPage: View {
             skeleton
         case .content:
             // 게임마다 새로 세운다 — 첫 종류 · 접힘 · 칩 줄 스크롤 처음(Android rememberSaveable(game) · key(game) 과 같다).
-            if let game, let view = state?.view { HoyoGachaContent(game: game, view: view).id(game) }
+            if let game, let view = state?.view { HoyoGachaContent(game: game, view: view, fetchedAt: state?.fetchedAt).id(game) }
         }
     }
 
@@ -157,6 +157,10 @@ struct HoyoGachaPage: View {
 private struct HoyoGachaContent: View {
     let game: String
     let view: HoyoGachaView
+    /// 받은 시각(epoch ms) — 「현재 천장」 옆 「N분 전 기준」.
+    let fetchedAt: KotlinLong?
+    /// 분마다 다시 센다(Android `rememberStageNow`).
+    @State private var now: Int64 = nowMs()
     /// 고른 배너 종류 이름 — nil 이거나 사라졌으면 첫 종류.
     @State private var selectedKind: String?
     /// 펼친 목록(키 = 게임|종류|records · banners). 종류가 바뀌면 비운다(Android rememberSaveable(game, kind) 와 같다).
@@ -170,6 +174,12 @@ private struct HoyoGachaContent: View {
                         if i > 0 { GldsHairline() }
                         PityRowView(row: row)
                     }
+                }
+            } trailing: {
+                // 받은 시각 — 30분 캐시라 옛 값일 수 있어 단다. 비면 그리지 않는다.
+                let fetched = HoyoGachaLogic.shared.fetchedLabel(fetchedAt: fetchedAt, now: now)
+                if !fetched.isEmpty {
+                    Text(fetched).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary).monospacedDigit().lineLimit(1)
                 }
             }
             if let kind = currentKind {
@@ -192,6 +202,7 @@ private struct HoyoGachaContent: View {
             }
         }
         .onChange(of: currentKind?.name) { expanded = [] }
+        .hoyolandNowTicker($now)
     }
 
     private var currentKind: GachaKindBlock? {

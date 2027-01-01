@@ -27,6 +27,8 @@ data class SpendingItemRestore(
     val packageName: String?,
     /** 끝의 「×N」. 없으면 1. */
     val quantity: Int,
+    /** 「첫 구매」로 저장됐는가 — 첫 구매 2배가 있는 상품([PackagePick.canFirstPurchase])일 때만 true. */
+    val firstPurchase: Boolean = false,
 )
 
 /** 저장된 태그를 화면의 두 자리로 가른 결과. */
@@ -61,6 +63,9 @@ object SpendingEditLogic {
     /** 구매 횟수 상한. 스텝퍼의 + 버튼도 이 값에서 멈춘다. */
     const val MAX_QUANTITY = 99
 
+    /** 첫 구매(2배)로 산 상품명에 붙는 꼬리 — `"현자의 돌 300 (첫 구매)"`, 여러 번이면 `"… (첫 구매) ×3"`. */
+    const val FIRST_PURCHASE_TAIL = "(첫 구매)"
+
     /** 직접 입력 칸을 다시 채울 때 태그 사이에 넣는 글자 — [mergeTags] 가 쪼개는 구분자(쉼표 · 공백)로만 이뤄져야 한다. */
     private const val TAG_JOINER = ", "
 
@@ -74,10 +79,11 @@ object SpendingEditLogic {
      *
      * [baseName] 에 이미 꼬리가 있으면 **갈아 끼운다**(`"… ×2"` 에 3 → `"… ×3"`). 겹쳐 붙으면
      * 재화 환산이 마지막 꼬리만 횟수로 읽어, 앞 꼬리가 상품명에 섞인 채 계산이 깨진다.
+     * [firstPurchase] 면 횟수 앞에 [FIRST_PURCHASE_TAIL] 을 붙인다 — 값은 그대로이고 재화량만 달라진다.
      */
-    fun applyQuantity(baseName: String, unitPrice: Long, quantity: Int): SpendingQuantity {
+    fun applyQuantity(baseName: String, unitPrice: Long, quantity: Int, firstPurchase: Boolean = false): SpendingQuantity {
         val qty = clampQuantity(quantity)
-        val base = SpendingDefaults.baseItemName(baseName)
+        val base = SpendingDefaults.baseItemName(baseName) + if (firstPurchase) " $FIRST_PURCHASE_TAIL" else ""
         return SpendingQuantity(
             quantity = qty,
             itemName = if (qty > MIN_QUANTITY) "$base ×$qty" else base,
@@ -96,6 +102,10 @@ object SpendingEditLogic {
         return match.groupValues[1].toIntOrNull()?.let { clampQuantity(it) } ?: MIN_QUANTITY
     }
 
+    /** 재화명에 첫 구매 꼬리가 있는가(「×N」 앞). */
+    fun readFirstPurchase(itemName: String): Boolean =
+        SpendingDefaults.withoutQuantity(itemName).endsWith(FIRST_PURCHASE_TAIL)
+
     /**
      * 수정 진입 — 저장된 재화명(`"창세의 결정 300 ×3"`)에서 상품과 구매 횟수를 되읽는다.
      * 상품이 잡히면 화면이 스텝퍼를 그대로 다시 내놓는다.
@@ -108,7 +118,11 @@ object SpendingEditLogic {
         val base = SpendingDefaults.baseItemName(itemName)
         val pkg = GameData.byNameOrNull(gameName)
             ?.let { game -> GameData.packagesFor(game).firstOrNull { it.name == base } }
-        return SpendingItemRestore(packageName = pkg?.name, quantity = readQuantity(itemName))
+        return SpendingItemRestore(
+            packageName = pkg?.name,
+            quantity = readQuantity(itemName),
+            firstPurchase = pkg != null && PackagePick.canFirstPurchase(pkg) && readFirstPurchase(itemName),
+        )
     }
 
     // ---------------------------------------------------------------- 태그

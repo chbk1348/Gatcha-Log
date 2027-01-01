@@ -52,7 +52,9 @@ import com.gatcha.log.data.GameVersionLine
 import com.gatcha.log.data.GameVersions
 import com.gatcha.log.data.HoyoCalendar
 import com.gatcha.log.data.Game
+import com.gatcha.log.data.HoyoLinkAlert
 import com.gatcha.log.data.HoyolabConfig
+import com.gatcha.log.ui.home.HoyoLinkBanner
 import com.gatcha.log.data.LiveNote
 import com.gatcha.log.data.NoteStat
 import com.gatcha.log.data.TaskStats
@@ -86,6 +88,8 @@ import com.gatcha.log.ui.theme.*
 @Composable
 internal fun DailyHeroSection(
     topInset: Dp,
+    /** 연동 만료 배너 — 히어로 위에 선다. 없으면 null. */
+    linkAlert: HoyoLinkAlert? = null,
     notes: List<LiveNote>,
     /** 게임별 노트 실패 사유 — 노트가 비었을 때 "노트 없음" 대신 보여준다. */
     noteErrors: Map<String, String> = emptyMap(),
@@ -135,7 +139,11 @@ internal fun DailyHeroSection(
     }
 
     Column {
-        DailyHeadlineHero(headline, headTop, streak)
+        if (linkAlert != null) {
+            Spacer(Modifier.height(headTop))
+            HoyoLinkBanner(linkAlert, onConfigClick)
+        }
+        DailyHeadlineHero(headline, if (linkAlert != null) 8.dp else headTop, streak)
 
         Column {
             // 행동력 · 오늘 할 일 · 바로가기를 **한 덩어리**에 담는다(2026-09-28 지시). 셋 다 "오늘 뭘 하나" 라

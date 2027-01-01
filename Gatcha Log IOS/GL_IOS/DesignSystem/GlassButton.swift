@@ -86,7 +86,7 @@ struct GldsButton: View {
             }
             .padding(.horizontal, size.padH)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(height: size.height)
+            .frame(minHeight: size.height)   // 최소 높이 — 글자가 칸보다 커지면 칸도 커진다(글자는 앱 94% 고정)
         }
         .buttonStyle(GldsButtonStyle(variant: variant, size: size))
         .disabled(loading)
@@ -124,6 +124,8 @@ struct GldsButtonStyle: ButtonStyle {
             .foregroundStyle(enabled ? fg : GLGColor.textSecondary)
             .background(bg, in: RoundedRectangle(cornerRadius: size.radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size.radius, style: .continuous).fill(.black.opacity(dims ? 0.08 : 0)))
+            // 좁은 칸에서 넘친 글자는 면 모양으로 자른다(Android `clip(shape)` 과 같다). 누름 영역은 아래 contentShape 가 정한다.
+            .clipShape(RoundedRectangle(cornerRadius: size.radius, style: .continuous))
             .contentShape(hitShape)
             .scaleEffect(pressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: pressed)
@@ -162,7 +164,7 @@ struct GldsChipLabel: View {
         }
         .foregroundStyle(fg)
         .padding(.horizontal, 16)
-        .frame(height: 40)
+        .frame(minHeight: 40)
         // 색끼리 섞지 않고 불투명도만 옮긴다(Android GldsChip 과 같다) — 반투명 12% ↔ 흰 면 · clear(투명 검정) ↔ 회색 테두리를
         // 색으로 보간하면 중간에 진한 면 · 검은 테두리가 비쳐 이전 칩에 잔상이 남는다.
         .background(Capsule().fill(tint.opacity(0.12)).opacity(selected ? 1 : 0))
@@ -198,7 +200,7 @@ private struct GldsChipPress: ButtonStyle {
 
 // ════════════════════════════════════════════════════════════════════════════
 // GLDS 뱃지(27.60.0 주년 탭 시안 D) — 누르지 않는 정보 꼬리표. Android `GldsBadge` 와 같은 값.
-// 높이 20 고정 · 반경 6 · 좌우 7 · 12. neutral 은 #F2F4F6 면 + #4A5159 SemiBold, accent 는 강조색 12% 면 + deep Bold.
+// 높이 20(최소) · 반경 6 · 좌우 7 · 12. neutral 은 #F2F4F6 면 + #4A5159 SemiBold, accent 는 강조색 12% 면 + deep Bold.
 // 말줄임 없음 — 여러 개는 FlowLayout(spacing 6 · lineSpacing 6)으로 감싼다.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -235,7 +237,7 @@ struct GldsBadge: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 7)
-            .frame(height: 20)
+            .frame(minHeight: 20)
             .background(surface ?? fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
@@ -296,6 +298,8 @@ struct GlgDialog<Content: View>: View {
     var confirmText: String = "저장"
     var dismissText: String? = "취소"
     var dismissable: Bool = true
+    /// 되돌리기 어려운 확인 — 취소 Neutral · 확인 Danger.
+    var danger: Bool = false
     let onDismiss: () -> Void
     let onConfirm: () -> Void
     @ViewBuilder let content: () -> Content
@@ -334,9 +338,9 @@ struct GlgDialog<Content: View>: View {
             GeometryReader { geo in
                 let w = geo.size.width - 10
                 HStack(spacing: 10) {
-                    GldsButton(title: dismissText, variant: .secondary) { close(onDismiss) }
+                    GldsButton(title: dismissText, variant: danger ? .neutral : .secondary) { close(onDismiss) }
                         .frame(width: w / 2.4)
-                    GldsButton(title: confirmText) { close(onConfirm) }
+                    GldsButton(title: confirmText, variant: danger ? .danger : .primary) { close(onConfirm) }
                         .frame(width: w * 1.4 / 2.4)
                 }
             }

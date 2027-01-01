@@ -184,6 +184,20 @@ object GachaRateData {
             dailyFree = 60, weeklyFree = 60,
             pass = null,
         ),
+        // TODO(silver): 실버팰리스 — 출시 후 게임 안 「확률 상세」로 값을 채우고 주석을 푼다.
+        //  넣으면 가챠 확률표 · 비교표 · 천장 단계 · 「약 N뽑」 환산에 함께 오른다.
+        //  참고(출시 전 · 비공식, 12/13 조사): 5성 기본 0.8% · 픽업 5성 100회 확정(반천장 해석 엇갈림) ·
+        //  상시 · 무기 80회 설 · 1뽑 재화는 현자의 돌 160(12/29 확인).
+        // GachaGameRate(
+        //     key = "silver", name = "실버팰리스", shortName = "실버팰리스", grade = "5★",
+        //     color = 0xFF5C6FA8L, version = "1.x",
+        //     character = GachaBannerRate(base = 0.0, softPity = 0, hardPity = 0, currency = "", perPull = 0, has5050 = false, carryover = false),
+        //     weapon = null,     // 무기 배너가 있으면 GachaBannerRate(...)
+        //     standard = GachaBannerRate(base = 0.0, softPity = 0, hardPity = 0, currency = "", perPull = 0),
+        //     dailyFree = 0, weeklyFree = 0,
+        //     pass = null,       // 월정액이 있으면 GachaPass(일일 지급량, "가격원", "이름")
+        //     chargeYield = 1,   // 충전 재화 1개 = 뽑기 재화 몇 개
+        // ),
     )
 
     fun byKey(key: String): GachaGameRate? = games.firstOrNull { it.key == key }

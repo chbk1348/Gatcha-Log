@@ -25,6 +25,7 @@ struct GLGSelectableText: UIViewRepresentable {
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
         tv.dataDetectorTypes = [.link] // 공지 본문의 URL 은 탭으로 열리게
+        tv.adjustsFontForContentSizeCategory = true   // 창 trait(.medium 고정)를 따른다 — 앱 94% 고정과 같은 크기(UIFontMetrics 글꼴)
         tv.setContentCompressionResistancePriority(.required, for: .vertical)
         tv.setContentHuggingPriority(.required, for: .vertical)
         return tv
@@ -33,10 +34,17 @@ struct GLGSelectableText: UIViewRepresentable {
     func updateUIView(_ tv: UITextView, context: Context) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = lineSpacing
+        // 크기 기준은 SwiftUI 환경값 — glgFixedTypography 가 .medium 으로 고정한 값이고, 바뀌면 updateUIView 가 다시 불린다
+        // (tv.traitCollection 은 창에 붙기 전 첫 갱신에서 아직 고정이 안 걸린 값일 수 있다).
+        let sizeTrait = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(context.environment.dynamicTypeSize))
         tv.attributedText = NSAttributedString(
             string: text,
             attributes: [
-                .font: UIFont(name: "Pretendard-Regular", size: size) ?? .systemFont(ofSize: size),
+                // 앱 글자 크기를 따른다 — .medium 고정이라 `size` 의 94%(Android GLG_FONT_SCALE 과 같다).
+                .font: UIFontMetrics(forTextStyle: .body).scaledFont(
+                    for: UIFont(name: "Pretendard-Regular", size: size) ?? .systemFont(ofSize: size),
+                    compatibleWith: sizeTrait
+                ),
                 .foregroundColor: UIColor(GLGColor.textPrimary),
                 .paragraphStyle: paragraph,
             ]

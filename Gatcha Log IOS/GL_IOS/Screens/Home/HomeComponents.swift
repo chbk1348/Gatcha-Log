@@ -91,14 +91,14 @@ struct DashCardSkeleton: View {
     }
 }
 
-/// 홈 최상단 만료 배너 — 자동 출석에서 HoYoLAB 쿠키 만료가 감지되면 노출. (Android `TokenExpiredBanner`)
-struct TokenExpiredBanner: View {
+/// HoYoLAB 연동 만료 배너 — 홈 · 게임 정보 탭 맨 위. 글자는 공용 HoyoLinkAlert 가 정한다. (Android `HoyoLinkBanner`)
+struct HoyoLinkBanner: View {
+    let alert: HoyoLinkAlert
     let onReconnect: () -> Void
-    @Environment(\.glgAccent) private var accent
     var body: some View {
-        HomeTopBanner(icon: "exclamationmark.triangle.fill", tint: accent.primary,
-                      title: "HoYoLAB 토큰이 만료된 것 같아요", message: "재연동하지 않으면 자동 출석이 안 돼요",
-                      cta: "재연동", action: onReconnect)
+        HomeTopBanner(icon: "exclamationmark.triangle", fill: GLGColor.warningBackground, ink: GLGColor.warningText,
+                      title: alert.title, message: alert.body,
+                      cta: "다시 연동", action: onReconnect)
     }
 }
 
@@ -108,47 +108,78 @@ struct AppNoticeBanner: View {
     let notice: AppNotice
     @Environment(\.glgAccent) private var accent
     @Environment(\.openURL) private var openURL
-    private var tint: Color {
+    private var fill: Color {
+        switch notice.level {
+        case .warn: return GLGColor.warningBackground
+        case .urgent: return GLGColor.urgent.opacity(0.10)
+        default: return accent.primary.opacity(0.10)
+        }
+    }
+    private var ink: Color {
         switch notice.level {
         case .warn: return GLGColor.warningText
         case .urgent: return GLGColor.urgent
-        default: return accent.primary
+        default: return accent.deep
         }
     }
     var body: some View {
-        HomeTopBanner(icon: notice.level == .info ? "info.circle.fill" : "exclamationmark.triangle.fill", tint: tint,
+        HomeTopBanner(icon: notice.level == .info ? "info.circle" : "exclamationmark.triangle", fill: fill, ink: ink,
                       title: notice.title, message: notice.body,
                       cta: notice.url.isEmpty ? nil : notice.cta,
                       action: { if let url = glgSafeURL(notice.url) { openURL(url) } })
     }
 }
 
-/// 홈 맨 위 띠 배너 — 카드 없이 화면 폭 `tint` 10% 면(Android `HomeTopBanner` 와 같다).
-/// 아이콘 22 · 제목 14 Bold · 내용 12 회색 · 버튼은 GLDS S.
+/// 홈 · 게임 정보 맨 위 배너 타일(12/29 시안 B, Android `HomeTopBanner` 와 같다) — 좌우 20 안쪽 · 반경 16 · 안 14 · 16.
+/// 아이콘 20 → 8 → 제목 15 Bold · 글자 버튼 13 Bold, 본문 12 는 제목 시작선(28)에 맞춰 아래 줄 전체 폭을 쓴다.
+/// 버튼이 있으면 타일 전체가 눌린다. 아래 12 는 다음 배너 · 묶음 머리와의 간격이다.
 struct HomeTopBanner: View {
     let icon: String
-    let tint: Color
+    let fill: Color
+    let ink: Color
     let title: String
     let message: String
     let cta: String?
     let action: () -> Void
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.pretendard(size: 22)).foregroundStyle(tint)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.pretendard(size: 14, weight: .bold))
-                if !message.isEmpty {
-                    Text(message).font(.pretendard(size: 12)).foregroundStyle(GLGColor.textSecondary)
-                }
-            }
-            Spacer()
-            if let cta {
-                GldsButton(title: cta, size: .s, fullWidth: false, action: action)
+        Group {
+            if cta != nil {
+                Button(action: action) { tile }.buttonStyle(.plain)
+            } else {
+                tile
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(tint.opacity(0.10))
+        .padding(.horizontal, 20).padding(.bottom, 12)
+    }
+
+    private var tile: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(ink).frame(width: 20, height: 20)
+                    .accessibilityHidden(true)
+                Text(title).font(.pretendard(size: 15, weight: .bold)).foregroundStyle(GLGColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let cta {
+                    HStack(spacing: 4) {
+                        Text(cta).font(.pretendard(size: 13, weight: .bold))
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(ink).fixedSize()
+                }
+            }
+            if !message.isEmpty {
+                Text(message).font(.pretendard(size: 12)).foregroundStyle(Color(hex: 0xFF4A5159))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 28)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

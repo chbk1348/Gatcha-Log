@@ -487,7 +487,7 @@ private enum class GlgHeaderGroupSlot { Items, Dividers }
 
 /**
  * 헤더 **묶음 캡슐** — 붙어 있는 버튼 여럿을 캡슐 하나에 담고 칸 사이에 세로선(1 × 20 #E3E5EA)을 긋는다.
- * 칸은 보통 [GlgHeaderGroupItem](48 × 48)이고, 홈 프로필 · 하위 페이지 제목처럼 글자 칸도 그냥 넣으면 된다.
+ * 칸은 보통 [GlgHeaderGroupItem](48 × 48)이고, 하위 페이지 제목처럼 글자 칸도 그냥 넣으면 된다. 홈 프로필은 글자 칸 하나짜리 묶음이다.
  *
  * 세로선은 **실제로 그려진 칸 사이에만** 선다. 칸을 `if` 로 빼면(게임 정보의 리딤코드 — 연동했을 때만) 세로선도
  * 같이 빠진다 — 호출부가 선을 직접 넣으면 조건마다 선을 따로 챙겨야 해서 빠뜨리기 쉽다.
@@ -559,7 +559,7 @@ private fun GlgHeaderGroupDivider() {
  * 칸에는 면이 없다 — 면은 캡슐이 한 장으로 깐다. 눌림은 앱 전역 인디케이션(아이콘이 살짝 작아진다)이라
  * 칸에 회색 면을 따로 깔지 않는다. 칸이 48 × 48 이라 누름 영역 48 이 그대로 확보된다.
  *
- * @param width 칸 너비. 홈 알림 칸만 52(시안의 48 에 칸이 커진 만큼 더해 — 프로필 글자 칸 옆 끝 칸이라 둥근 끝을 더 받는다).
+ * @param width 칸 너비. 기본 48(시안 값).
  * @param tint 색이 깔린 히어로 위에서만. null 이면 본문색.
  * @param badgeCount 0 보다 크면 칸 오른쪽 위에 숫자 배지 — [GlgCircleIconButton] 과 같은 규격 · 같은 자리(끝 칸 기준).
  */
@@ -1002,16 +1002,20 @@ fun GldsTabs(
     ) {
         val cellWidth = maxWidth / labels.size
         val slide by animateDpAsState(cellWidth * sel, glgStandardSpec(), label = "segmentSlide")
-        Box(
-            Modifier
-                .offset(x = slide)
-                .width(cellWidth)
-                .height(cellHeight)
-                .dropShadow(pill, LiftShadow)
-                .background(Color.White, pill)
-                .border(1.dp, DividerColor, pill),
-        )
-        Row(Modifier.fillMaxWidth()) {
+        // 알약은 칸 줄의 실제 높이를 따른다 — subLabel 로 칸이 최소 높이보다 커져도 같이 커진다.
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .offset(x = slide)
+                    .width(cellWidth)
+                    .fillMaxHeight()
+                    .dropShadow(pill, LiftShadow)
+                    .background(Color.White, pill)
+                    .border(1.dp, DividerColor, pill),
+            )
+        }
+        // 칸이 줄 높이를 채우고 내용은 세로 가운데 — subLabel 있는 칸이 줄을 키워도 짧은 칸 글자가 위로 붙지 않는다(iOS HStack 과 같다).
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { i, label ->
                 val labelColor by animateColorAsState(
                     if (i == sel) selText else TextSecondary,
@@ -1021,7 +1025,8 @@ fun GldsTabs(
                 Column(
                     Modifier
                         .weight(1f)
-                        .height(cellHeight)
+                        .fillMaxHeight()
+                        .heightIn(min = cellHeight)
                         .clip(RoundedCornerShape(11.dp))
                         .clickable { onSelect(i) },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1073,6 +1078,8 @@ fun GlgDialog(
     confirmEnabled: Boolean = true,
     /** false 면 백버튼·외부 탭으로 닫히지 않는다(강제 업데이트 등 필수 다이얼로그용). */
     dismissable: Boolean = true,
+    /** 되돌리기 어려운 확인 — 취소 Neutral · 확인 Danger. */
+    danger: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // 화면이 짧은 단말에서 입력칸이 많으면 다이얼로그가 화면을 넘쳐 하단 버튼이 가려지던 문제 방지:
@@ -1115,8 +1122,8 @@ fun GlgDialog(
                     Spacer(Modifier.height(20.dp))
                     Row(Modifier.gldsToastObstacle(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (dismissText != null) {
-                            GldsButton(dismissText, onDismiss, Modifier.weight(1f), variant = GldsVariant.Secondary)
-                            GldsButton(confirmText, onConfirm, Modifier.weight(1.4f), enabled = confirmEnabled)
+                            GldsButton(dismissText, onDismiss, Modifier.weight(1f), variant = if (danger) GldsVariant.Neutral else GldsVariant.Secondary)
+                            GldsButton(confirmText, onConfirm, Modifier.weight(1.4f), variant = if (danger) GldsVariant.Danger else GldsVariant.Primary, enabled = confirmEnabled)
                         } else {
                             GldsButton(confirmText, onConfirm, Modifier.fillMaxWidth(), enabled = confirmEnabled)
                         }

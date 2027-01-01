@@ -134,6 +134,47 @@ class SpendingViewModel : ViewModel() {
     /** 워커가 백그라운드에서 플래그를 바꿨을 수 있어 화면 진입 시 다시 읽는다. */
     fun refreshHoyoTokenExpired() { _hoyoTokenExpired.value = appSettings.hoyoTokenExpired }
 
+    private fun setHoyoTokenExpired(expired: Boolean) {
+        appSettings.hoyoTokenExpired = expired
+        _hoyoTokenExpired.value = expired
+    }
+
+    private val _hoyoRedeemExpired = MutableStateFlow(appSettings.hoyoRedeemExpired)
+    private fun setHoyoRedeemExpired(expired: Boolean) {
+        appSettings.hoyoRedeemExpired = expired
+        _hoyoRedeemExpired.value = expired
+    }
+
+    /** 홈 · 게임 정보 탭 맨 위의 연동 만료 배너. 없으면 null. */
+    val hoyoLinkAlert: StateFlow<HoyoLinkAlert?> =
+        combine(_hoyolabConfig, _hoyoTokenExpired, _hoyoRedeemExpired) { cfg, token, redeem -> hoyoLinkAlertOf(cfg, token, redeem) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** HoYoLAB 연동 페이지의 상태. */
+    val hoyoLinkStatus: StateFlow<HoyoLinkStatus> =
+        combine(_hoyolabConfig, _hoyoTokenExpired, _hoyoRedeemExpired, HoyoLinkPage::status)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, HoyoLinkPage.status(_hoyolabConfig.value, _hoyoTokenExpired.value, _hoyoRedeemExpired.value))
+
+    private var lastRedeemCheckAt = 0L
+
+    /**
+     * 교환용 쿠키가 끊겼는지 **코드를 받으러 가기 전에** 확인한다(12/29) — 예전엔 교환이 실패해야 알 수 있었다.
+     * 앱을 열 때 · 새로고침할 때 부르고, [REDEEM_CHECK_MIN_MS] 안에는 다시 묻지 않는다([force] 제외).
+     */
+    private fun checkRedeemCookie(force: Boolean = false) {
+        val cfg = _hoyolabConfig.value
+        if (!cfg.isLinked) return
+        val now = currentTimeMillis()
+        if (!force && now - lastRedeemCheckAt < REDEEM_CHECK_MIN_MS) return
+        lastRedeemCheckAt = now
+        accountScope.launch {
+            val alive = withContext(Dispatchers.IO) { HoyolabApi.checkRedeemCookie(cfg) }
+            // 묻는 사이 다시 연동했으면 옛 쿠키의 답이다.
+            if (_hoyolabConfig.value.webCookie != cfg.webCookie || _hoyolabConfig.value.cookieToken != cfg.cookieToken) return@launch
+            if (alive == null) lastRedeemCheckAt = 0L else setHoyoRedeemExpired(!alive)
+        }
+    }
+
     /** 홈 배너 CTA → 마이페이지·설정·HoYoLAB 연동까지 자동 진입시키기 위한 1회성 신호. */
     private val _pendingOpenHoyolabLink = MutableStateFlow(false)
     val pendingOpenHoyolabLink: StateFlow<Boolean> = _pendingOpenHoyolabLink.asStateFlow()
@@ -594,6 +635,7 @@ class SpendingViewModel : ViewModel() {
             }
             val notes = deferred.mapNotNull { it.await() }   // 이미 완료 — 집계용
             if (notes.isEmpty()) return@launch
+            setHoyoTokenExpired(false)   // 행동력을 받았으면 토큰이 살아 있다
             lastLiveNoteAt = currentTimeMillis()
             withContext(Dispatchers.IO) { runCatching { repo.saveLiveNotes(_liveNotes.value) } }
             recordTaskProgress(notes)
@@ -869,8 +911,9 @@ class SpendingViewModel : ViewModel() {
 
     /** 토큰 만료 배너를 내린다 — 연동 해제 · 계정 전환처럼 "다시 연동하라"는 말이 더는 맞지 않을 때. */
     private fun clearHoyoTokenExpired() {
-        appSettings.hoyoTokenExpired = false
-        _hoyoTokenExpired.value = false
+        setHoyoTokenExpired(false)
+        setHoyoRedeemExpired(false)
+        lastRedeemCheckAt = 0L
     }
 
     /** HoYoLAB 계정에 딸린 화면 상태 — 연동이 바뀌면 다른 사람 것이 된다. */
@@ -1071,8 +1114,7 @@ class SpendingViewModel : ViewModel() {
         if (config.isLinked != prev.isLinked || config.ltuid != prev.ltuid || config.canCheckIn != prev.canCheckIn) rescheduleTimedAlerts()
         // 새 토큰이 들어왔으면 만료 플래그 자동 클리어 — 홈 상단 배너 즉시 사라짐.
         if (config.isLinked && config.ltoken.isNotBlank()) {
-            appSettings.hoyoTokenExpired = false
-            _hoyoTokenExpired.value = false
+            clearHoyoTokenExpired()
         }
         // 연동 성공/실패 넛징(전역 토스트). 토큰이 있으면 실제 유효성 검증 후 안내.
         if (!config.isLinked) {
@@ -1901,6 +1943,10 @@ class SpendingViewModel : ViewModel() {
      * 않으면 화면의 출석 상태([AttendanceController])가 낡은 채로 남는다.
      */
     private fun observeAttendance() {
+        // 행동력 · 직접 출석에서 난 연동 만료도 배너로 — 예전엔 자동 출석이 실패했을 때만 켜졌다(12/29).
+        viewModelScope.launch {
+            ErrorBus.events.collect { if (it.kind == ErrorBus.Kind.AUTH && _hoyolabConfig.value.isLinked) setHoyoTokenExpired(true) }
+        }
         // 앱을 켜 둔 채 베이징 자정(출석 초기화)을 넘기면 '오늘 출석'이 어제 값으로 남았다 —
         // 복귀 갱신([onAppForeground])은 백그라운드를 거쳐야만 돈다. 자정마다 저장소에서 다시 읽는다.
         viewModelScope.launch {
@@ -2061,6 +2107,7 @@ class SpendingViewModel : ViewModel() {
                     if (_gameNews.value.isEmpty()) _newsFailed.value = true
                     return@launch
                 }
+                checkRedeemCookie()
                 // ennead(공개 API·인증 불필요) 가 한 게임이라도 실패하면 신선도 캐시를 짧게 잡아 곧 재시도한다.
                 // HoYoLAB 계열(노트·원장·전투)은 여기 넣지 않는다 — 쿠키 만료·미연동처럼 **계속** 실패하는
                 // 사유가 흔해서, 그걸로 재시도를 걸면 탭을 오갈 때마다 18건짜리 요청 세트가 계속 나간다.
@@ -2139,6 +2186,7 @@ class SpendingViewModel : ViewModel() {
                         // 전자는 화면이 답할 수 있다(미연동이면 아래 요청 자체가 없어 여기로 바로 온다).
                         _gameInfoReady.value = true
                         if (notes.isNotEmpty()) {
+                            setHoyoTokenExpired(false)   // 행동력을 받았으면 토큰이 살아 있다
                             lastLiveNoteAt = currentTimeMillis()
                             // 행동력이 가득 차는 시각을 알림 예약에 쓰려면 로컬 캐시가 필요하다(네트워크 없이 계산).
                             // 캐시 쓰기는 IO 로 — 화면에 값은 이미 올라갔고, 여기서 메인을 잡을 이유가 없다.
@@ -2427,7 +2475,10 @@ class SpendingViewModel : ViewModel() {
     }
 
     // ----------------------------------------------------------------- 선물코드 (자동 수집 + 교환)
-    private val giftCodes = GiftCodeController(viewModelScope, { repo }, { _hoyolabConfig.value }) { msg, kind -> emitStatus(msg, kind) }
+    private val giftCodes = GiftCodeController(
+        viewModelScope, { repo }, { _hoyolabConfig.value },
+        cookieResult = { ok -> if (ok == null) checkRedeemCookie(force = true) else setHoyoRedeemExpired(!ok) },
+    ) { msg, kind -> emitStatus(msg, kind) }
     val redeemState: StateFlow<RedeemState> = giftCodes.redeemState
 
     /** 자동 수집된 활성 코드. */
@@ -2750,6 +2801,8 @@ class SpendingViewModel : ViewModel() {
          * 0.6개 차이라 "가득 찼나"를 오판할 만큼은 아니다.
          */
         const val LIVE_NOTE_MAX_AGE_MS = 5L * 60 * 1000
+        /** 교환용 쿠키 만료 확인 간격. */
+        const val REDEEM_CHECK_MIN_MS = 6L * 60 * 60 * 1000
         /** 행동력 지름길을 다시 시도하기까지의 최소 간격 — 실패가 이어져도 이보다 자주 보내지 않는다. */
         const val LIVE_NOTE_RETRY_MIN_MS = 60L * 1000
 

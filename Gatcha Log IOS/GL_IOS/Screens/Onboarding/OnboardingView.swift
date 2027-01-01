@@ -24,7 +24,7 @@ private enum OB {
     static let hoyoKeys: Set<String> = ["genshin", "hsr", "zzz"]
     static let presets: [(Int64, String)] = [(50_000, "5만원"), (100_000, "10만원"), (150_000, "15만원"), (300_000, "30만원")]
     static let warnBudget: Int64 = 500_000
-    /// 온보딩 ② 게임 — 설정 ▸ 내 게임과 같은 6게임(9/29 이환 추가). GameData.onboardingGames 와 같다.
+    /// 온보딩 ② 게임 — 설정 ▸ 내 게임과 같은 7게임(9/29 이환 · 12/13 실버팰리스 추가). GameData.onboardingGames 와 같다.
     static let games: [Game] = GameData.shared.onboardingGames
 }
 
@@ -49,6 +49,7 @@ private struct GlyphTile {
     var labelColor: Color = .white
 }
 
+// TODO(silver): 환영 화면 부채꼴은 6장 그대로다 — 실버팰리스 글리프(GlyphSilver)와 7장 배치가 정해지면 Android TILES 와 같이 더한다.
 private let obTiles: [GlyphTile] = [
     GlyphTile(key: "genshin", asset: "GlyphGenshin", label: "원신", from: Color(hex: 0xFF6FA5FA), to: Color(hex: 0xFF3E76E0)),
     GlyphTile(key: "hsr", asset: "GlyphHsr", label: "스타레일", from: Color(hex: 0xFFC48CFF), to: Color(hex: 0xFF9350F0)),
@@ -755,15 +756,14 @@ struct BudgetAmountEditor: View {
 
             HStack(spacing: 8) {
                 ForEach(OB.presets, id: \.0) { amt, label in
-                    chip(label, on: !custom && value == amt) { pick(amt) }.frame(height: 48)
+                    chip(label, on: !custom && value == amt, minHeight: 48) { pick(amt) }
                 }
             }
             .padding(.top, 14)
             let customOn = custom || (value > 0 && !OB.presets.contains { $0.0 == value })
-            chip("직접 입력", on: customOn, icon: "pencil", fg: OB.teal) {
+            chip("직접 입력", on: customOn, icon: "pencil", fg: OB.teal, minHeight: 40) {
                 custom = true; focused = true
             }
-            .frame(height: 40)
             .padding(.top, 8)
         }
         .animation(.easeOut(duration: 0.3), value: warn)
@@ -816,13 +816,13 @@ struct BudgetAmountEditor: View {
         }
     }
 
-    private func chip(_ label: String, on: Bool, icon: String? = nil, fg: Color = OB.ink, action: @escaping () -> Void) -> some View {
+    private func chip(_ label: String, on: Bool, icon: String? = nil, fg: Color = OB.ink, minHeight: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.teal) }
                 Text(label).font(.pretendard(size: 13, weight: .bold)).foregroundStyle(on ? OB.teal : fg)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: minHeight)   // 최소 높이 — 글자가 칸보다 커지면 칸도 커진다(글자는 앱 94% 고정)
             .background(on ? OB.tealTint : OB.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? OB.tealBright : .clear, lineWidth: 2))
             .contentShape(Rectangle())

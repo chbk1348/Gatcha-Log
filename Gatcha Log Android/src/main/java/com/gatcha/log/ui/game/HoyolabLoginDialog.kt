@@ -5,6 +5,7 @@ import com.gatcha.log.ui.components.SecureWindow
 import com.gatcha.log.ui.components.GldsToastLayer
 import com.gatcha.log.util.SafeUrl
 import android.annotation.SuppressLint
+import android.content.res.Resources
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 import com.gatcha.log.ui.components.GlgDialog
 import com.gatcha.log.ui.theme.TextSecondary
 import com.gatcha.log.ui.theme.LocalAccentTint
@@ -96,6 +98,8 @@ fun HoyolabLoginDialog(onCollected: (String, String, String, String) -> Unit, on
                         cm.setAcceptThirdPartyCookies(this, true)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        // 앱은 글자 94% 고정이지만 웹 페이지는 기기 글꼴 크기를 따른다 — Resources.getSystem() 은 attachBaseContext 덮기를 받지 않는다
+                        settings.textZoom = (Resources.getSystem().configuration.fontScale * 100).roundToInt()
                         var collected = false
                         var ctRetries = 0
                         webViewClient = object : WebViewClient() {

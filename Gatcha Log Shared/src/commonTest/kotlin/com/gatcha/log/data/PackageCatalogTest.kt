@@ -71,6 +71,13 @@ class PackageCatalogTest {
             ),
             triples(Game.ENDFIELD),
         )
+        assertEquals(
+            listOf(
+                Triple("현자의 돌 60", null, 1_200L), Triple("현자의 돌 300", "+30", 5_900L), Triple("현자의 돌 980", "+110", 19_000L),
+                Triple("현자의 돌 1980", "+260", 37_000L), Triple("현자의 돌 3280", "+600", 65_000L), Triple("현자의 돌 6480", "+1600", 119_000L),
+            ),
+            triples(Game.SILVER),
+        )
     }
 
     @Test
@@ -92,6 +99,28 @@ class PackageCatalogTest {
         // 월정액 · 패스는 재화 개수가 없다.
         assertNull(currencyAmountOrNull("원신", "공월의 축복"))
         assertEquals("약 2뽑 가능", currencyPullsOrNull("원신", "창세의 결정 300"))
+    }
+
+    @Test
+    fun 첫_구매는_첫_번만_두_배다() {
+        // 가격표(12/29) — 이후 구매 60 · 330 · 1,090 · 2,240 · 3,880 · 8,080, 첫 구매는 개수의 2배.
+        val pkgs = GameData.packagesFor(Game.SILVER)
+        assertEquals(listOf(60L, 330L, 1_090L, 2_240L, 3_880L, 8_080L), pkgs.map { it.totalCount(1, false) })
+        assertEquals(listOf(120L, 600L, 1_960L, 3_960L, 6_560L, 12_960L), pkgs.map { it.totalCount(1, true) })
+        assertEquals("현자의 돌 330", currencyAmountOrNull("실버팰리스", "현자의 돌 300"))
+        assertEquals("현자의 돌 600", currencyAmountOrNull("실버팰리스", "현자의 돌 300 (첫 구매)"))
+        assertEquals("현자의 돌 1,260", currencyAmountOrNull("실버팰리스", "현자의 돌 300 (첫 구매) ×3"))   // 600 + 330 × 2
+        assertEquals("약 81뽑 가능", currencyPullsOrNull("실버팰리스", "현자의 돌 6480 (첫 구매)"))
+        val p300 = pkgs.first { it.name == "현자의 돌 300" }
+        assertEquals("1,260개 · 약 7뽑 가능", PackagePick.summary(Game.SILVER, p300, 3, 17_700, true).sub)
+        // 다른 게임도 같은 규칙이다.
+        assertEquals("창세의 결정 600", currencyAmountOrNull("원신", "창세의 결정 300 (첫 구매)"))
+        assertEquals("오리지늄 세트 78", currencyAmountOrNull("명일방주: 엔드필드", "오리지늄 세트 (첫 구매) ×2"))   // 52 + 26
+        assertEquals("결정석 120", currencyAmountOrNull("원신", "결정석 60 (첫 구매)"))   // 목록에 없는 이름
+        // 스위치는 모든 게임의 충전 재화에 서고, 월정액 · 패스에는 없다.
+        GameData.games.flatMap { GameData.packagesFor(it) }.forEach {
+            assertEquals(it.kind == PkgCategory.CURRENCY, PackagePick.canFirstPurchase(it), it.name)
+        }
     }
 
     @Test

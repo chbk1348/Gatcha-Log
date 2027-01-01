@@ -15,6 +15,8 @@ enum class NewsSource {
     WUWA,
     /** 엔드필드 — Gryphline 응답의 커뮤니티 아카이브(HTML 본문 동봉) */
     ENDFIELD,
+    // TODO(silver): 실버팰리스 공지 경로가 정해지면 여기에 출처를 더하고, `SilverNewsApi`(EndfieldNewsApi 꼴)를 만들어
+    //  [Game.SILVER] 에 newsSource 를 붙인다. 출처가 없으면 이환처럼 null 로 둔다.
 }
 
 /**

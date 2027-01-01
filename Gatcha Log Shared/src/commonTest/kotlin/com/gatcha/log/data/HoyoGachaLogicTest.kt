@@ -170,7 +170,7 @@ class HoyoGachaLogicTest {
     @Test
     fun zzzPityStatsAndGuarantee() {
         val v = HoyoGachaLogic.view("zzz", zzzRaw, seoul)
-        assertEquals(listOf("한정 에이전트", "에이전트 복각", "W-엔진", "엔진 복각", "상시", "뱅부"), v.pity.map { it.name })
+        assertEquals(listOf("한정 에이전트", "에이전트 복각", "W-엔진", "엔진 복각", "상시", "Bangboo"), v.pity.map { it.name })
         assertEquals(listOf("6", "8", "1", "3", "46", "4"), v.pity.map { it.current })
         assertEquals("다음 픽업까지 최대 84회 · 폴리크롬 13,440", v.pity[0].note)
         assertEquals("다음 픽업까지 최대 79회 · 폴리크롬 12,640", v.pity[2].note)
@@ -223,6 +223,94 @@ class HoyoGachaLogicTest {
         )
     }
 
+    // ── 젠레스 지난 버전(hist_pool_stat, 2026-12-02 실측 꼴) ──
+
+    private fun rec(id: String, name: String, up: Boolean, count: String, time: String, sort: String, type: String = "ItemType_Avatar") =
+        """{"item_id":"$id","name":"$name","icon":"https://x/$name.png","item_type":"$type","rarity":"S","is_up":$up,"up_tag":"UP_TAG_NONE","count":"$count","record_time":"$time","sort":"$sort"}"""
+
+    private fun histBanner(type: String, ver: String, records: List<String>) =
+        """{"gacha_type":"$type","gacha_state":"GACHA_STATE_ENDED","start_ts":0,"end_ts":0,"sup_lock_show":false,"left_start_ts":0,"left_end_ts":0,"version":"$ver","cur_item_list":[],"cur_records":[${records.joinToString(",")}]}"""
+
+    private val sun = rec("1601", "태양을 가져온 자", true, "16", "1796177790", "4204")
+
+    /** 한정 에이전트: 이번 버전 2 + 지난 버전 2(+ 겹친 1) · W-엔진: 이번 버전 없음 + 지난 픽뚫(묶음 실패) · Bangboo: 다 받음 · 상시: hist 없음. */
+    private val zzzHistRaw = JSONObject(
+        """{"index":{"type_stats":[
+            ${typeStat("GACHA_TYPE_CHARACTER_UP", "4111", "46", "89.2", 6, "64")},
+            ${typeStat("GACHA_TYPE_WEAPON_UP", "1509", "22", "66.1", 1, "29")},
+            ${typeStat("GACHA_TYPE_PERMANENT", "685", "0", "63.9", 46, "10")},
+            ${typeStat("GACHA_TYPE_BANGBOO", "1448", "32", "45.1", 4, "1")}
+          ],"cur_ver":"3.4"},"pools":[
+            {"type":2,"list":[
+                ${entry("GACHA_STATE_IN_PROGRESS", 1796173200, 1799737199, "3.4", listOf(item("태양을 가져온 자", true)),
+                    listOf(sun, rec("1101", "콜레다", false, "83", "1796177720", "4188")))}
+            ],"hist":[
+                ${histBanner("GACHA_TYPE_CHARACTER_UP", "3.4", listOf(sun))},
+                ${histBanner("GACHA_TYPE_CHARACTER_UP", "3.3", listOf(rec("1641", "피닉스", true, "78", "1792728504", "4105")))},
+                ${histBanner("GACHA_TYPE_CHARACTER_UP", "3.2", listOf(rec("1021", "고양이", false, "70", "1790000000", "4000")))}
+            ]},
+            {"type":3,"list":[
+                ${entry("GACHA_STATE_IN_PROGRESS", 1796173200, 1799737199, "3.4", listOf(item("엔진", true, type = "ItemType_Weapon")), emptyList())}
+            ],"hist":[
+                ${histBanner("GACHA_TYPE_WEAPON_UP", "3.3", listOf(rec("14102", "서프레서 Ⅵ형", false, "53", "1793420700", "3900", "ItemType_Weapon")))}
+            ],"histFailed":true},
+            {"type":1,"list":[]},
+            {"type":5,"list":[],"hist":[${histBanner("GACHA_TYPE_BANGBOO", "3.3", listOf(rec("54001", "뱅부", true, "40", "1793000000", "3800", "ItemType_Buddy")))}]}
+        ]}""",
+    )
+
+    @Test
+    fun zzzHistMergesSortsAndDedupes() {
+        val v = HoyoGachaLogic.view("zzz", zzzHistRaw, seoul)
+        val agent = v.kinds.first { it.name == "한정 에이전트" }
+        // 겹친 「태양을 가져온 자」는 한 번만, 최신순. 지난 버전 픽뚫(고양이) 다음 픽업(피닉스)은 확정으로 얻음.
+        assertEquals(listOf("태양을 가져온 자", "콜레다", "피닉스", "고양이"), agent.records.map { it.name })
+        assertEquals(listOf("확정으로 얻음", "픽뚫", "확정으로 얻음", "픽뚫"), agent.records.map { it.badge })
+        assertEquals("2026.10.23", agent.records[2].date)
+        assertFalse(v.pity[0].guaranteed)
+        // 배너 회차는 이번 버전(cur)만.
+        assertEquals(listOf("태양을 가져온 자"), agent.banners.map { it.title })
+        // 이번 버전 S급이 없어도 지난 버전 마지막이 픽뚫이면 다음 픽업 확정.
+        assertTrue(v.pity.first { it.name == "W-엔진" }.guaranteed)
+        assertEquals(listOf("서프레서 Ⅵ형"), v.kinds.first { it.name == "W-엔진" }.records.map { it.name })
+    }
+
+    @Test
+    fun zzzHistNotices() {
+        val kinds = HoyoGachaLogic.view("zzz", zzzHistRaw, seoul).kinds.associate { it.name to it.notice }
+        assertEquals("오래된 기록은 일부만 보여요", kinds["한정 에이전트"])          // 4 < 64
+        assertEquals("지난 버전 기록 일부를 불러오지 못했어요", kinds["W-엔진"])     // 1 < 29 이지만 실패 문구 우선
+        assertEquals("S급 기록은 이번 버전 배너만 보여요", kinds["상시"])          // hist 키 없음
+        assertEquals("", kinds["Bangboo"])                                            // 1 = 1
+        // 옛 캐시(hist 없음)는 모든 종류가 지금 문구 그대로.
+        assertTrue(HoyoGachaLogic.view("zzz", zzzRaw, seoul).kinds.all { it.notice == "S급 기록은 이번 버전 배너만 보여요" })
+    }
+
+    @Test
+    fun zzzHistVersNewestFirstBelowCurVer() {
+        val many = (listOf("1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7") + (0..7).map { "2.$it" } + (0..4).map { "3.$it" })
+        val index = JSONObject(
+            """{"type_stats":[
+                {"gacha_type":"GACHA_TYPE_CHARACTER_UP","has_data_vers":[${many.joinToString(",") { "\"$it\"" }}]},
+                {"gacha_type":"GACHA_TYPE_CHARACTER_RETURN","has_data_vers":["3.9","3.10","2.5"]},
+                {"gacha_type":"GACHA_TYPE_WEAPON_UP","has_data_vers":[]},
+                {"gacha_type":"GACHA_TYPE_WEAPON_RETURN"}
+            ]}""",
+        )
+        val batches = HoyoGachaLogic.zzzHistVers(index, 2)!!.chunked(HoyoGachaLogic.ZZZ_HIST_VERS_MAX)
+        assertEquals(listOf(10, 10, 1), batches.map { it.size })
+        assertEquals("3.4", batches[0][0])
+        assertEquals("1.0", batches[2][0])
+        assertEquals(listOf("3.10", "3.9", "2.5"), HoyoGachaLogic.zzzHistVers(index, 102))
+        assertEquals(emptyList(), HoyoGachaLogic.zzzHistVers(index, 3))
+        assertNull(HoyoGachaLogic.zzzHistVers(index, 103))
+        assertNull(HoyoGachaLogic.zzzHistVers(index, 1))
+        // cur_ver 와 그 이후는 hist 가 돌려주지 않아 요청하지 않는다.
+        val withCur = JSONObject(index.toString()).put("cur_ver", "3.9")
+        assertEquals(listOf("2.5"), HoyoGachaLogic.zzzHistVers(withCur, 102))
+        assertEquals("3.4", HoyoGachaLogic.zzzHistVers(withCur, 2)!!.first())
+    }
+
     // ── 캐시 · 갈래 ──
 
     @Test
@@ -233,6 +321,28 @@ class HoyoGachaLogicTest {
         assertNull(HoyoGachaLogic.cacheRaw(entry, "800000002"))
         assertNull(HoyoGachaLogic.cacheRaw(JSONObject(entry.toString()).put("v", 2), "800000001"))
         assertNull(HoyoGachaLogic.cacheRaw(null, "800000001"))
+    }
+
+    @Test
+    fun fetchedLabelBoundaries() {
+        val at = 1_764_547_200_000L // 2025-12-01 09:00 서울
+        fun label(d: Long) = HoyoGachaLogic.fetchedLabel(at, at + d, seoul)
+        val s = 1_000L
+        val m = 60 * s
+        val h = 60 * m
+        assertEquals("방금 전 기준", label(59 * s))
+        assertEquals("1분 전 기준", label(60 * s))
+        assertEquals("59분 전 기준", label(59 * m + 59 * s))
+        assertEquals("1시간 전 기준", label(60 * m))
+        assertEquals("23시간 전 기준", label(23 * h + 59 * m))
+        assertEquals("12/1 기준", label(24 * h))
+        // 서울 12/2 03:00 = UTC 12/1 18:00 — 날짜가 갈리는 시각이라 시간대를 가려낸다.
+        val dawn = at + 18 * h
+        assertEquals("12/2 기준", HoyoGachaLogic.fetchedLabel(dawn, dawn + 25 * h, seoul))
+        assertEquals("12/1 기준", HoyoGachaLogic.fetchedLabel(dawn, dawn + 25 * h, TimeZone.UTC))
+        assertEquals("방금 전 기준", label(-5 * m))
+        assertEquals("", HoyoGachaLogic.fetchedLabel(null, at, seoul))
+        assertEquals("", HoyoGachaLogic.fetchedLabel(0L, at, seoul))
     }
 
     @Test
